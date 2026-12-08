@@ -68,6 +68,9 @@
           <button id="btn-sound" class="hud-btn icon-only" type="button" title="音效開關" aria-label="音效開關">
             <span id="sound-icon">🔊</span>
           </button>
+          <button id="btn-guide" class="hud-btn icon-only" type="button" title="新手玩法教學" aria-label="新手玩法教學">
+            <span>❓</span>
+          </button>
         </div>
       </header>
 
@@ -416,6 +419,59 @@
         </div>
         <button id="btn-create-room" class="btn btn-cheer btn-block" type="button">✨ 建立新群島並取得邀請連結</button>
       </div>
+    </div>
+  </section>
+
+  <!-- ==================== Sheet 5: Player Guide / Tutorial ==================== -->
+  <section id="sheet-guide" class="sheet" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div>
+        <h2>❓ 新手玩法教學</h2>
+        <div style="font-size:12px;color:var(--text-secondary);">搶救肝膽計劃 · 1 分鐘看懂怎麼玩</div>
+      </div>
+      <button class="sheet-close" type="button" data-close-sheet aria-label="關閉">✕</button>
+    </div>
+    <div class="sheet-body" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+        <div style="font-size:14px;font-weight:800;color:var(--amber);">🚀 3 步驟快速開始</div>
+        <div style="font-size:13px;line-height:1.65;color:var(--text-primary);">
+          1. 點左上角 <strong>房間碼</strong> 加入朋友房間（或建立新房間），輸入暱稱與每週運動目標。<br />
+          2. 運動完點底部 <strong>「⚡ ＋ 記錄運動」</strong>，支援快速打卡、計時器或 AI 鏡頭自動計數。<br />
+          3. <strong>強烈建議附上運動照 📸</strong>：自動壓上運動浮水印，再送 <strong>+25 暴擊能量</strong>與<strong>雙倍解密線索</strong>！
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+        <div style="font-size:14px;font-weight:800;color:#c084fc;">👾 每週「爆肝怪獸」團隊共鬥</div>
+        <div style="font-size:13px;line-height:1.65;color:var(--text-primary);">
+          • 每週一台灣時間 00:00 自動輪替新魔王（熬夜爆肝魔、久坐沙發巨獸、手搖全糖怪等）。<br />
+          • 運動打卡＝對魔王造成傷害，<strong>附照片打卡觸發暴擊！</strong>送鼓勵、留言、解謎也能補刀。<br />
+          • 點頂部 <strong>Boss 血條</strong>或天空中的 3D 魔王，可看本週輸出排行與歷史討伐名人堂。
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+        <div style="font-size:14px;font-weight:800;color:#fb7185;">⚠️ 卡關求救＆照片牆互相打氣</div>
+        <div style="font-size:13px;line-height:1.65;color:var(--text-primary);">
+          • 超過 72 小時沒運動會自動標示 <strong>「⚠️ 卡關中」</strong>，也能手動舉手求救寫下原因。<br />
+          • 3D 島上卡關朋友會亮起求救光環，點他按 <strong>「👏 拉他一把」</strong>即可放出慶祝粒子幫他補氣。<br />
+          • 在 <strong>「👥 同伴 / 卡關」</strong>可逛打卡照片牆按 🔥💪❤️ 與留言，還能按 <strong>「📤 分享戰報」</strong>貼回 LINE！
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+        <div style="font-size:14px;font-weight:800;color:#38bdf8;">🔍 島嶼解密＆3D 探索</div>
+        <div style="font-size:13px;line-height:1.65;color:var(--text-primary);">
+          • 運動打卡與收集島上 8 顆發光水晶可獲得線索，湊齊後點 <strong>「🔍 解密」</strong>輸入 4 位數密碼破關（+80 能量與暴擊）！<br />
+          • 破完 4 關後，隨時可點 <strong>「✨ 我來出題給朋友猜」</strong>自訂新關卡考大家。<br />
+          • <strong>手機操作</strong>：單指拖曳旋轉、雙指縮放、點 <strong>「🪂 滑翔」</strong>開啟虛擬搖桿（建議加到手機主畫面像 App 一樣開！）。
+        </div>
+      </div>
+
+      <button id="btn-guide-start" class="btn btn-primary btn-block" type="button">
+        ⚡ 我懂了，馬上開始記錄運動！
+      </button>
     </div>
   </section>
 

@@ -1552,6 +1552,8 @@ function bindEvents() {
     $('sound-icon').textContent = nextMuted ? '🔇' : '🔊';
     if (!nextMuted) audio.playUiTap();
   });
+  $('btn-guide')?.addEventListener('click', () => openSheet('guide'));
+  $('btn-guide-start')?.addEventListener('click', () => openSheet('workout'));
 
   // Bottom Action Bar
   $('btn-open-team').addEventListener('click', () => openSheet('team'));
