@@ -1019,9 +1019,9 @@ function focusOnMember(memberId) {
     updateCameraButton();
   }
   audio.playUiTap();
-  if (state.activeSheet === 'team') {
-    renderTeamSheet();
-  }
+  const member = state.room?.members?.find((m) => m.id === memberId);
+  closeSheets();
+  showToast(`📍 鏡頭已飛到「${member?.name || '同伴'}」的 3D 角色！點頭像名牌可送鼓勵`);
 }
 
 function openCheerComposer(memberId) {
