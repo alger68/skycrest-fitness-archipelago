@@ -390,9 +390,10 @@ function getShareableUrl() {
   try {
     const url = new URL(window.location.href);
     url.searchParams.set('room', state.roomCode);
+    url.searchParams.set('openExternalBrowser', '1');
     return url.toString();
   } catch {
-    return `?room=${encodeURIComponent(state.roomCode)}`;
+    return `?room=${encodeURIComponent(state.roomCode)}&openExternalBrowser=1`;
   }
 }
 
@@ -1067,7 +1068,7 @@ async function shareWorkoutPhoto(workoutId) {
 
   const who = w.memberName || '同伴';
   const detail = w.reps > 0 ? `${w.reps} 下` : `${w.minutes} 分鐘`;
-  const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(state.roomCode)}`;
+  const shareUrl = getShareableUrl();
   const shareText = `🏝️ 搶救肝膽計劃打卡！${who} 完成了「${w.exercise} ${detail}」${w.note ? `（${w.note}）` : ''} 💪\n一起加入群島：${shareUrl}`;
 
   try {
@@ -4133,6 +4134,11 @@ initIntroVignette();
 applySkyPreset('daylight', true);
 updateCameraButton();
 fetchRoomState(true);
+if (typeof navigator !== 'undefined' && /Line\//i.test(navigator.userAgent || '')) {
+  setTimeout(() => {
+    showToast('📱 建議點右下角 ⋯ →「以預設瀏覽器開啟」，即可享完整音樂音效與 AI 鏡頭！', 'warn');
+  }, 1500);
+}
 
 // Poll room state every 4 seconds for responsive online presence & chat
 setInterval(() => {
