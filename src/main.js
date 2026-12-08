@@ -1247,6 +1247,65 @@ function stopCameraCounterUI() {
   $('btn-cam-start').textContent = '▶ 啟動鏡頭偵測';
   $('cam-placeholder').classList.remove('hidden');
   $('cam-hint').textContent = '鏡頭已停止';
+  if ($('btn-cam-snap')) $('btn-cam-snap').disabled = true;
+}
+
+function captureCameraSnapshot(silent = false) {
+  const video = $('cam-video');
+  if (!video || !video.videoWidth || !video.videoHeight) {
+    if (!silent) showToast('請先啟動鏡頭偵測再拍照', 'warn');
+    return null;
+  }
+
+  const maxDim = 640;
+  let w = video.videoWidth;
+  let h = video.videoHeight;
+  if (w > maxDim || h > maxDim) {
+    const ratio = Math.min(maxDim / w, maxDim / h);
+    w = Math.max(1, Math.round(w * ratio));
+    h = Math.max(1, Math.round(h * ratio));
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Draw live video frame (un-mirrored or natural frame)
+  ctx.drawImage(video, 0, 0, w, h);
+
+  // Stamp Strava-style watermark if checked
+  const addWm = Boolean($('check-photo-watermark')?.checked);
+  if (addWm) {
+    const me = getActiveMember();
+    const exLabel = CAM_EX_LABELS[state.camExercise] || '深蹲';
+    const reps = state.camReps || 0;
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+    const barH = Math.max(36, Math.round(h * 0.12));
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.fillRect(0, h - barH, w, barH);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `bold ${Math.max(13, Math.round(barH * 0.44))}px -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif`;
+    ctx.textBaseline = 'middle';
+    const text = `天際健身群島 • 🎥 ${exLabel} ${reps}下 • ${me?.name || '同伴'} • ${dateStr}`;
+    ctx.fillText(text, 12, h - barH / 2, w - 24);
+  }
+
+  let dataUrl = canvas.toDataURL('image/jpeg', 0.74);
+  if (dataUrl.length > 160000) {
+    dataUrl = canvas.toDataURL('image/jpeg', 0.56);
+  }
+
+  state.pendingPhotoSourceImg = null;
+  setPendingPhoto(dataUrl);
+  if (!silent) {
+    audio.playCrystal();
+    showToast('📸 已拍下當下畫面！存入紀錄時會一起上架照片牆（+25 暴擊 & +2 線索）');
+  }
+  return dataUrl;
 }
 
 async function toggleCameraCounterUI() {
@@ -1283,6 +1342,7 @@ async function toggleCameraCounterUI() {
     state.camController = ctrl;
     $('cam-placeholder').classList.add('hidden');
     $('btn-cam-start').textContent = '⏹ 停止偵測';
+    if ($('btn-cam-snap')) $('btn-cam-snap').disabled = false;
   } catch (err) {
     $('cam-error-text').textContent = err.message || '無法啟動鏡頭偵測，請改用快速打卡。';
     $('cam-error').classList.remove('hidden');
@@ -2292,6 +2352,7 @@ function bindEvents() {
   });
 
   $('btn-cam-start').addEventListener('click', toggleCameraCounterUI);
+  $('btn-cam-snap')?.addEventListener('click', () => captureCameraSnapshot(false));
   $('btn-cam-reset').addEventListener('click', () => {
     state.camReps = 0;
     $('cam-rep-count').textContent = '0';
@@ -2307,6 +2368,9 @@ function bindEvents() {
     const reps = state.camReps;
     const label = CAM_EX_LABELS[state.camExercise] || '深蹲';
     const estMins = Math.max(1, Math.round(reps * 0.08));
+    if (!state.pendingPhotoDataUrl) {
+      captureCameraSnapshot(true);
+    }
     stopCameraCounterUI();
 
     try {
