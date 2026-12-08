@@ -4,7 +4,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createAppServer, WEEKLY_BOSSES, getIsoWeekKey, AVATAR_STYLES, ISLAND_FACILITIES, ISLAND_THEMES } from '../server.mjs';
+import {
+  createAppServer,
+  WEEKLY_BOSSES,
+  getIsoWeekKey,
+  AVATAR_STYLES,
+  ISLAND_FACILITIES,
+  ISLAND_THEMES,
+  AVATAR_BACK_GEAR,
+  AVATAR_HAND_GEAR,
+  AVATAR_HEAD_GEAR,
+} from '../server.mjs';
 
 async function startIsolatedServer() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skycrest-api-test-'));
@@ -102,6 +112,17 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(body.dailyQuests && Array.isArray(body.dailyQuests.items) && body.dailyQuests.items.length === 3);
     assert.ok(body.guardianPet && body.guardianPet.stage === 2, 'DEMO01 guardianPet should start at Stage 2');
     assert.equal(body.guardianPet.stageTitle, '🦊 元氣小狐');
+
+    // v13: Seeded avatarGear on DEMO01 & exported gear lists
+    assert.deepEqual(AVATAR_BACK_GEAR, ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura']);
+    assert.deepEqual(AVATAR_HAND_GEAR, ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern']);
+    assert.deepEqual(AVATAR_HEAD_GEAR, ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor']);
+    for (const m of body.members) {
+      assert.ok(m.avatarGear && AVATAR_BACK_GEAR.includes(m.avatarGear.back));
+      assert.ok(AVATAR_HAND_GEAR.includes(m.avatarGear.hand));
+      assert.ok(AVATAR_HEAD_GEAR.includes(m.avatarGear.head));
+    }
+    assert.deepEqual(ming.avatarGear, { back: 'cyber_wings', hand: 'sun_blade', head: 'cyber_visor' });
   });
 
   // 2. POST /api/rooms (create a new room)
@@ -918,5 +939,43 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       hitB.body.room.messages.some((m) => typeof m.text === 'string' && m.text.includes('跨空羈絆合擊')),
       'Dual Sync Combo should append a celebratory combo announcement to room.messages'
     );
+  });
+
+  // 22. v13: Mix-and-Match 3D Character Gear (update, partial merge, invalid sanitization, persistence)
+  await t.test('v13 POST /api/rooms/:code/members/:memberId/style updates avatarGear, sanitizes invalid values, and persists', async () => {
+    const res1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/members/${founderId}/style`, {
+      method: 'POST',
+      body: JSON.stringify({
+        avatarGear: { back: 'angel_wings', hand: 'star_staff', head: 'gold_crown' },
+      }),
+    });
+    assert.equal(res1.status, 200);
+    assert.deepEqual(res1.body.member.avatarGear, {
+      back: 'angel_wings',
+      hand: 'star_staff',
+      head: 'gold_crown',
+    });
+
+    // Partial update + invalid value sanitization
+    const res2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/members/${founderId}/style`, {
+      method: 'POST',
+      body: JSON.stringify({
+        avatarGear: { hand: 'sun_blade', head: 'not_a_real_hat' },
+      }),
+    });
+    assert.equal(res2.status, 200);
+    assert.deepEqual(res2.body.member.avatarGear, {
+      back: 'angel_wings',
+      hand: 'sun_blade',
+      head: 'default',
+    });
+
+    const getRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    assert.equal(getRes.status, 200);
+    assert.deepEqual(getRes.body.members.find((m) => m.id === founderId).avatarGear, {
+      back: 'angel_wings',
+      hand: 'sun_blade',
+      head: 'default',
+    });
   });
 });

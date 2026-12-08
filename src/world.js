@@ -1924,6 +1924,18 @@ export function createWorld(scene) {
   }
 
   const VALID_AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
+  const VALID_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura'];
+  const VALID_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern'];
+  const VALID_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor'];
+
+  function normalizeAvatarGear(gear) {
+    const g = gear && typeof gear === 'object' ? gear : {};
+    return {
+      back: VALID_BACK_GEAR.includes(g.back) ? g.back : 'none',
+      hand: VALID_HAND_GEAR.includes(g.hand) ? g.hand : 'none',
+      head: VALID_HEAD_GEAR.includes(g.head) ? g.head : 'default',
+    };
+  }
 
   function createChatBubbleTexture(text) {
     if (typeof document === 'undefined') return null;
@@ -2015,6 +2027,8 @@ export function createWorld(scene) {
     const avatarStyle = VALID_AVATAR_STYLES.includes(member.avatarStyle)
       ? member.avatarStyle
       : 'explorer';
+    const avatarGear = normalizeAvatarGear(member.avatarGear);
+    const appearanceKey = `${avatarStyle}|${avatarGear.back}|${avatarGear.hand}|${avatarGear.head}`;
     const styleExtras = {};
 
     const pedestalMat = new THREE.MeshStandardMaterial({
@@ -2080,7 +2094,7 @@ export function createWorld(scene) {
     band.position.y = 2.12;
     bodyGroup.add(band);
 
-    // --- 6 Distinct 3D Character Style Silhouettes & Accessories ---
+    // --- Upgraded RPG Hero Base Clothing (Pauldrons, Chest Crystal Emblem, Waist Sash, Boots) ---
     const goldMat = new THREE.MeshStandardMaterial({
       color: 0xfbbf24,
       emissive: 0xf59e0b,
@@ -2089,6 +2103,55 @@ export function createWorld(scene) {
       metalness: 0.65,
       flatShading: true,
     });
+    const bootMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2f2f,
+      roughness: 0.72,
+      metalness: 0.25,
+      flatShading: true,
+    });
+
+    const pauldronGeo = new THREE.SphereGeometry(0.22, 7, 7);
+    const leftPauldron = new THREE.Mesh(pauldronGeo, goldMat);
+    leftPauldron.position.set(-0.56, 1.48, 0);
+    leftPauldron.scale.set(1.15, 0.75, 1.05);
+    const rightPauldron = new THREE.Mesh(pauldronGeo, goldMat);
+    rightPauldron.position.set(0.56, 1.48, 0);
+    rightPauldron.scale.set(1.15, 0.75, 1.05);
+    bodyGroup.add(leftPauldron, rightPauldron);
+
+    const chestCrystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.15, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 0.95,
+        roughness: 0.2,
+        flatShading: true,
+      })
+    );
+    chestCrystal.position.set(0, 1.18, 0.48);
+    chestCrystal.scale.set(0.9, 1.25, 0.55);
+    bodyGroup.add(chestCrystal);
+
+    const waistSash = new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.08, 6, 14), goldMat);
+    waistSash.rotation.x = Math.PI / 2;
+    waistSash.position.y = 0.72;
+    bodyGroup.add(waistSash);
+
+    const bootGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.32, 7);
+    const leftBoot = new THREE.Mesh(bootGeo, bootMat);
+    leftBoot.position.set(-0.22, 0.24, 0.06);
+    const rightBoot = new THREE.Mesh(bootGeo, bootMat);
+    rightBoot.position.set(0.22, 0.24, 0.06);
+    const bootTrimGeo = new THREE.TorusGeometry(0.16, 0.035, 5, 10);
+    bootTrimGeo.rotateX(Math.PI / 2);
+    const leftBootTrim = new THREE.Mesh(bootTrimGeo, goldMat);
+    leftBootTrim.position.set(-0.22, 0.38, 0.06);
+    const rightBootTrim = new THREE.Mesh(bootTrimGeo, goldMat);
+    rightBootTrim.position.set(0.22, 0.38, 0.06);
+    bodyGroup.add(leftBoot, rightBoot, leftBootTrim, rightBootTrim);
+
+    // --- 6 Distinct 3D Character Style Silhouettes & Accessories ---
 
     if (avatarStyle === 'explorer') {
       // Wide-brim adventurer hat + 3D hiking backpack + neckerchief scarf
@@ -2296,6 +2359,291 @@ export function createWorld(scene) {
       styleExtras.cape = capePivot;
     }
 
+    // --- Mix-and-Match 3D Back Gear (angel_wings, royal_cape, cyber_wings, sakura_aura) ---
+    if (avatarGear.back === 'angel_wings') {
+      const wingMat = new THREE.MeshBasicMaterial({
+        color: 0xfffbeb,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const wingGoldMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const makeAngelWing = (side) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.25, 1.32, -0.45);
+        const upper = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.85, 4), wingMat);
+        upper.rotation.z = side > 0 ? -Math.PI * 0.38 : Math.PI * 0.38;
+        upper.scale.set(1, 1, 0.18);
+        upper.position.set(side * 0.78, 0.35, -0.15);
+        const lower = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.35, 4), wingGoldMat);
+        lower.rotation.z = side > 0 ? -Math.PI * 0.56 : Math.PI * 0.56;
+        lower.scale.set(1, 1, 0.16);
+        lower.position.set(side * 0.62, -0.15, -0.18);
+        pivot.add(upper, lower);
+        bodyGroup.add(pivot);
+        return pivot;
+      };
+      styleExtras.backWings = [makeAngelWing(-1), makeAngelWing(1)];
+    } else if (avatarGear.back === 'royal_cape') {
+      const rCapePivot = new THREE.Group();
+      rCapePivot.position.set(0, 1.54, -0.44);
+      const rCape = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.22, 1.48),
+        new THREE.MeshStandardMaterial({
+          color: 0xb91c1c,
+          emissive: 0x450a0a,
+          emissiveIntensity: 0.25,
+          roughness: 0.55,
+          side: THREE.DoubleSide,
+          flatShading: true,
+        })
+      );
+      rCape.position.set(0, -0.72, -0.12);
+      rCape.rotation.x = 0.22;
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.12, 0.04), goldMat);
+      trim.position.set(0, -1.42, -0.26);
+      const claspL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), goldMat);
+      claspL.position.set(-0.46, -0.02, 0.06);
+      const claspR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), goldMat);
+      claspR.position.set(0.46, -0.02, 0.06);
+      rCapePivot.add(rCape, trim, claspL, claspR);
+      bodyGroup.add(rCapePivot);
+      styleExtras.gearCape = rCapePivot;
+    } else if (avatarGear.back === 'cyber_wings') {
+      const cyanBladeMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const magBladeMat = new THREE.MeshBasicMaterial({
+        color: 0xe879f9,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const makeCyberWing = (side) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.28, 1.35, -0.48);
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, 0.06), cyanBladeMat);
+        b1.position.set(side * 0.88, 0.42, -0.12);
+        b1.rotation.z = side * 0.38;
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.18, 0.06), magBladeMat);
+        b2.position.set(side * 0.72, 0.02, -0.14);
+        b2.rotation.z = side * 0.12;
+        const b3 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.06), cyanBladeMat);
+        b3.position.set(side * 0.56, -0.34, -0.16);
+        b3.rotation.z = -side * 0.16;
+        pivot.add(b1, b2, b3);
+        bodyGroup.add(pivot);
+        return pivot;
+      };
+      styleExtras.backWings = [makeCyberWing(-1), makeCyberWing(1)];
+    } else if (avatarGear.back === 'sakura_aura') {
+      const auraGroup = new THREE.Group();
+      auraGroup.position.set(0, 1.35, -0.52);
+      const auraRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.18, 0.06, 6, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xf9a8d4,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      auraGroup.add(auraRing);
+      const petalGeo = new THREE.OctahedronGeometry(0.16, 0);
+      const petalMat = new THREE.MeshBasicMaterial({ color: 0xfbcfe8 });
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2;
+        const pt = new THREE.Mesh(petalGeo, petalMat);
+        pt.position.set(Math.cos(a) * 1.22, Math.sin(a) * 1.22, 0.05);
+        auraGroup.add(pt);
+      }
+      bodyGroup.add(auraGroup);
+      styleExtras.backAura = auraGroup;
+    }
+
+    // --- Mix-and-Match 3D Hand Gear (star_staff, sun_blade, gold_dumbbells, lantern) ---
+    if (avatarGear.hand === 'star_staff') {
+      const staffGroup = new THREE.Group();
+      staffGroup.position.set(0.14, -0.12, 0.22);
+      staffGroup.rotation.x = 0.25;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 2.35, 7), goldMat);
+      shaft.position.y = 0.45;
+      const starCrystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.28, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x67e8f9,
+          emissiveIntensity: 1.25,
+          roughness: 0.15,
+          flatShading: true,
+        })
+      );
+      starCrystal.position.y = 1.78;
+      const staffHalo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.38, 0.04, 6, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      staffHalo.position.y = 1.78;
+      staffGroup.add(shaft, starCrystal, staffHalo);
+      rightArm.add(staffGroup);
+      styleExtras.staffCrystal = starCrystal;
+    } else if (avatarGear.hand === 'sun_blade') {
+      const swordGroup = new THREE.Group();
+      swordGroup.position.set(0.12, -0.22, 0.26);
+      swordGroup.rotation.x = 0.48;
+      const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.42, 6), goldMat);
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.14), goldMat);
+      guard.position.y = 0.22;
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 1.62, 0.06),
+        new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: 0xfbbf24,
+          emissiveIntensity: 0.85,
+          roughness: 0.2,
+          metalness: 0.5,
+          flatShading: true,
+        })
+      );
+      blade.position.y = 1.05;
+      const edgeGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 1.5, 0.08),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      edgeGlow.position.y = 1.05;
+      swordGroup.add(hilt, guard, blade, edgeGlow);
+      rightArm.add(swordGroup);
+    } else if (avatarGear.hand === 'gold_dumbbells') {
+      const makeGoldDb = () => {
+        const db = new THREE.Group();
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.66, 6), goldMat);
+        bar.rotation.z = Math.PI / 2;
+        const pGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.12, 8);
+        pGeo.rotateZ(Math.PI / 2);
+        const p1 = new THREE.Mesh(pGeo, goldMat);
+        p1.position.x = -0.25;
+        const p2 = new THREE.Mesh(pGeo, goldMat);
+        p2.position.x = 0.25;
+        db.add(bar, p1, p2);
+        return db;
+      };
+      const gDbL = makeGoldDb();
+      gDbL.position.set(0, -0.38, 0.18);
+      leftArm.add(gDbL);
+      const gDbR = makeGoldDb();
+      gDbR.position.set(0, -0.38, 0.18);
+      rightArm.add(gDbR);
+    } else if (avatarGear.hand === 'lantern') {
+      const lanGroup = new THREE.Group();
+      lanGroup.position.set(0.14, -0.15, 0.24);
+      lanGroup.rotation.x = 0.2;
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.055, 1.95, 6),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 })
+      );
+      pole.position.y = 0.4;
+      const hook = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.42), goldMat);
+      hook.position.set(0, 1.38, 0.18);
+      const lanternCrystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.26, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 1.35,
+          roughness: 0.15,
+        })
+      );
+      lanternCrystal.position.set(0, 1.05, 0.34);
+      lanGroup.add(pole, hook, lanternCrystal);
+      rightArm.add(lanGroup);
+    }
+
+    // --- Mix-and-Match 3D Head Gear (gold_crown, star_halo, flower_wreath, cyber_visor) ---
+    if (avatarGear.head === 'gold_crown') {
+      const crownGroup = new THREE.Group();
+      crownGroup.position.y = 2.48;
+      const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.18, 10), goldMat);
+      crownGroup.add(baseRing);
+      const pointGeo = new THREE.ConeGeometry(0.1, 0.28, 4);
+      const gemColors = [0xef4444, 0x10b981, 0x38bdf8, 0xef4444, 0x10b981];
+      for (let i = 0; i < 5; i += 1) {
+        const a = (i / 5) * Math.PI * 2;
+        const pt = new THREE.Mesh(pointGeo, goldMat);
+        pt.position.set(Math.cos(a) * 0.35, 0.2, Math.sin(a) * 0.35);
+        crownGroup.add(pt);
+        const gem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.075, 0),
+          new THREE.MeshBasicMaterial({ color: gemColors[i] })
+        );
+        gem.position.set(Math.cos(a) * 0.41, 0.02, Math.sin(a) * 0.41);
+        crownGroup.add(gem);
+      }
+      bodyGroup.add(crownGroup);
+    } else if (avatarGear.head === 'star_halo') {
+      const hRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.56, 0.055, 8, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xfde047,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      hRing.rotation.x = Math.PI / 2;
+      hRing.position.y = 2.78;
+      bodyGroup.add(hRing);
+      styleExtras.headHalo = hRing;
+    } else if (avatarGear.head === 'flower_wreath') {
+      const wreathGroup = new THREE.Group();
+      wreathGroup.position.y = 2.34;
+      const vineRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.47, 0.055, 6, 16),
+        new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.7 })
+      );
+      vineRing.rotation.x = Math.PI / 2;
+      wreathGroup.add(vineRing);
+      const fCols = [0xf472b6, 0xfde047, 0x7dd3fc, 0xfb7185, 0xfef9c3, 0xc084fc];
+      const fGeo = new THREE.OctahedronGeometry(0.11, 0);
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i / 6) * Math.PI * 2;
+        const fl = new THREE.Mesh(fGeo, new THREE.MeshBasicMaterial({ color: fCols[i] }));
+        fl.position.set(Math.cos(a) * 0.48, 0.06, Math.sin(a) * 0.48);
+        wreathGroup.add(fl);
+      }
+      bodyGroup.add(wreathGroup);
+    } else if (avatarGear.head === 'cyber_visor') {
+      const cVisor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.82, 0.22, 0.36),
+        new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      cVisor.position.set(0, 2.05, 0.38);
+      bodyGroup.add(cVisor);
+    }
+
     // Status ring around feet/waist
     const statusRingMat = new THREE.MeshBasicMaterial({
       color: 0x34d399,
@@ -2382,6 +2730,7 @@ export function createWorld(scene) {
     return {
       memberId: member.id,
       avatarStyle,
+      appearanceKey,
       styleExtras,
       group,
       bodyGroup,
@@ -3194,8 +3543,10 @@ export function createWorld(scene) {
       const nextStyle = VALID_AVATAR_STYLES.includes(member.avatarStyle)
         ? member.avatarStyle
         : 'explorer';
+      const nextGear = normalizeAvatarGear(member.avatarGear);
+      const nextAppearanceKey = `${nextStyle}|${nextGear.back}|${nextGear.hand}|${nextGear.head}`;
       let entry = memberAvatarMap.get(member.id);
-      if (entry && entry.avatarStyle !== nextStyle) {
+      if (entry && entry.appearanceKey !== nextAppearanceKey) {
         if (entry.labelMat?.map) entry.labelMat.map.dispose();
         if (entry.chatMat?.map) entry.chatMat.map.dispose();
         avatarGroupRoot.remove(entry.group);
@@ -3638,6 +3989,24 @@ export function createWorld(scene) {
       }
       if (entry.styleExtras?.cape) {
         entry.styleExtras.cape.rotation.x = Math.sin(t * 5.0 + entry.phase) * 0.16;
+      }
+      if (entry.styleExtras?.gearCape) {
+        entry.styleExtras.gearCape.rotation.x = Math.sin(t * 4.4 + entry.phase) * 0.14;
+      }
+      if (entry.styleExtras?.backWings) {
+        const wFlap = Math.sin(t * 4.2 + entry.phase) * 0.28;
+        entry.styleExtras.backWings[0].rotation.y = -0.22 + wFlap;
+        entry.styleExtras.backWings[1].rotation.y = 0.22 - wFlap;
+      }
+      if (entry.styleExtras?.backAura) {
+        entry.styleExtras.backAura.rotation.z += safeDt * 1.1;
+      }
+      if (entry.styleExtras?.staffCrystal) {
+        entry.styleExtras.staffCrystal.rotation.y += safeDt * 2.4;
+      }
+      if (entry.styleExtras?.headHalo) {
+        entry.styleExtras.headHalo.rotation.z += safeDt * 1.4;
+        entry.styleExtras.headHalo.position.y = 2.78 + Math.sin(t * 2.4 + entry.phase) * 0.08;
       }
 
       // Floating 3D chat speech bubble fade & auto-hide

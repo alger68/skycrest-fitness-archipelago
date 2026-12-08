@@ -8,10 +8,29 @@ export const ISLAND_FACILITIES = [
 ];
 export const DEFAULT_ROOM_CODE = 'DEMO01';
 export const AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
+export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura'];
+export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern'];
+export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor'];
 export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
 export const LUCKY_EXERCISES = ['伸展', '健走', '深蹲', '跑步', '瑜珈', '重訓', '開合跳'];
 
-const STORAGE_KEY = 'skycrest_offline_rooms_v11';
+const STORAGE_KEY = 'skycrest_offline_rooms_v13';
+
+export function sanitizeAvatarGear(gear, existing = null) {
+  const base = existing && typeof existing === 'object' ? existing : {};
+  const src = gear && typeof gear === 'object' ? gear : {};
+  const backRaw = src.back !== undefined ? src.back : base.back;
+  const handRaw = src.hand !== undefined ? src.hand : base.hand;
+  const headRaw = src.head !== undefined ? src.head : base.head;
+  const back = String(backRaw || '').trim().toLowerCase();
+  const hand = String(handRaw || '').trim().toLowerCase();
+  const head = String(headRaw || '').trim().toLowerCase();
+  return {
+    back: AVATAR_BACK_GEAR.includes(back) ? back : 'none',
+    hand: AVATAR_HAND_GEAR.includes(hand) ? hand : 'none',
+    head: AVATAR_HEAD_GEAR.includes(head) ? head : 'default',
+  };
+}
 
 function getTaipeiDateKey(date = new Date()) {
   const d = date instanceof Date ? date : new Date(date);
@@ -795,6 +814,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
         name: '阿明',
         avatarColor: '#38bdf8',
         avatarStyle: 'runner',
+        avatarGear: { back: 'cyber_wings', hand: 'sun_blade', head: 'cyber_visor' },
         weeklyGoalMins: 150,
         streakDays: 5,
         isManualStuck: false,
@@ -807,6 +827,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
         name: '小美',
         avatarColor: '#f472b6',
         avatarStyle: 'yogi',
+        avatarGear: { back: 'sakura_aura', hand: 'star_staff', head: 'flower_wreath' },
         weeklyGoalMins: 120,
         streakDays: 3,
         isManualStuck: false,
@@ -819,6 +840,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
         name: '阿豪',
         avatarColor: '#fb923c',
         avatarStyle: 'cat',
+        avatarGear: { back: 'angel_wings', hand: 'lantern', head: 'gold_crown' },
         weeklyGoalMins: 120,
         streakDays: 0,
         isManualStuck: true,
@@ -1069,6 +1091,7 @@ function serializeRoom(room, nowMs = Date.now()) {
       hasStreakShield: Boolean(m.hasStreakShield),
       avatarColor: m.avatarColor || '#38bdf8',
       avatarStyle: sanitizeAvatarStyle(m.avatarStyle),
+      avatarGear: sanitizeAvatarGear(m.avatarGear),
       weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
       weeklyMinutes,
       streakDays,
@@ -1215,12 +1238,12 @@ export function getExportUrl(code = DEFAULT_ROOM_CODE) {
   return `/api/rooms/${encodeURIComponent(normalized)}/export`;
 }
 
-export async function createRoom({ roomName, memberName, avatarColor, avatarStyle, islandTheme, weeklyGoalMins } = {}) {
+export async function createRoom({ roomName, memberName, avatarColor, avatarStyle, avatarGear, islandTheme, weeklyGoalMins } = {}) {
   return requestJson(
     '/api/rooms',
     {
       method: 'POST',
-      body: JSON.stringify({ roomName, memberName, avatarColor, avatarStyle, islandTheme, weeklyGoalMins }),
+      body: JSON.stringify({ roomName, memberName, avatarColor, avatarStyle, avatarGear, islandTheme, weeklyGoalMins }),
     },
     () => {
       const store = loadOfflineStore();
@@ -1232,6 +1255,7 @@ export async function createRoom({ roomName, memberName, avatarColor, avatarStyl
         name: String(memberName || '隊長').trim().slice(0, 24) || '隊長',
         avatarColor: String(avatarColor || '#38bdf8').trim() || '#38bdf8',
         avatarStyle: sanitizeAvatarStyle(avatarStyle),
+        avatarGear: sanitizeAvatarGear(avatarGear),
         weeklyGoalMins: clampNumber(weeklyGoalMins, 10, 2000, 120),
         streakDays: 0,
         isManualStuck: false,
@@ -1337,13 +1361,13 @@ export async function getRoom(code = DEFAULT_ROOM_CODE, activeMemberId = '', liv
   );
 }
 
-export async function joinRoom(code, { memberId, memberName, avatarColor, avatarStyle, weeklyGoalMins } = {}) {
+export async function joinRoom(code, { memberId, memberName, avatarColor, avatarStyle, avatarGear, weeklyGoalMins } = {}) {
   const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
   return requestJson(
     `/api/rooms/${encodeURIComponent(normalized)}/join`,
     {
       method: 'POST',
-      body: JSON.stringify({ memberId, memberName, avatarColor, avatarStyle, weeklyGoalMins }),
+      body: JSON.stringify({ memberId, memberName, avatarColor, avatarStyle, avatarGear, weeklyGoalMins }),
     },
     () => {
       const store = loadOfflineStore();
@@ -1364,6 +1388,7 @@ export async function joinRoom(code, { memberId, memberName, avatarColor, avatar
         if (cleanName) member.name = cleanName;
         if (avatarColor) member.avatarColor = String(avatarColor).trim();
         if (avatarStyle !== undefined) member.avatarStyle = sanitizeAvatarStyle(avatarStyle);
+        if (avatarGear !== undefined) member.avatarGear = sanitizeAvatarGear(avatarGear, member.avatarGear);
         if (weeklyGoalMins !== undefined) {
           member.weeklyGoalMins = clampNumber(weeklyGoalMins, 10, 2000, member.weeklyGoalMins);
         }
@@ -1373,6 +1398,7 @@ export async function joinRoom(code, { memberId, memberName, avatarColor, avatar
           name: cleanName || `旅人${room.members.length + 1}`,
           avatarColor: String(avatarColor || '#34d399').trim() || '#34d399',
           avatarStyle: sanitizeAvatarStyle(avatarStyle),
+          avatarGear: sanitizeAvatarGear(avatarGear),
           weeklyGoalMins: clampNumber(weeklyGoalMins, 10, 2000, 120),
           streakDays: 0,
           isManualStuck: false,
@@ -2157,6 +2183,9 @@ export async function updateMemberStyle(code, memberId, payload = {}) {
       }
       if (payload.avatarColor && typeof payload.avatarColor === 'string' && payload.avatarColor.trim()) {
         member.avatarColor = payload.avatarColor.trim();
+      }
+      if (payload.avatarGear !== undefined) {
+        member.avatarGear = sanitizeAvatarGear(payload.avatarGear, member.avatarGear);
       }
       room.updatedAt = new Date().toISOString();
       saveOfflineStore(store);

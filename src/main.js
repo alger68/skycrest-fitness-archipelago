@@ -71,6 +71,30 @@ const CHARACTER_STYLE_LIST = [
   { id: 'knight', icon: '🛡️', label: '肝膽騎士' },
 ];
 
+const GEAR_BACK_LIST = [
+  { id: 'none', label: '無' },
+  { id: 'angel_wings', label: '🪽 天使光翼' },
+  { id: 'royal_cape', label: '🧣 皇家披風' },
+  { id: 'cyber_wings', label: '⚡ 霓虹星翼' },
+  { id: 'sakura_aura', label: '🌸 櫻花光環' },
+];
+
+const GEAR_HAND_LIST = [
+  { id: 'none', label: '無' },
+  { id: 'star_staff', label: '🪄 星辰法杖' },
+  { id: 'sun_blade', label: '⚔️ 烈陽聖劍' },
+  { id: 'gold_dumbbells', label: '🏋️ 黃金雙啞鈴' },
+  { id: 'lantern', label: '🏮 秘境提燈' },
+];
+
+const GEAR_HEAD_LIST = [
+  { id: 'default', label: '預設' },
+  { id: 'gold_crown', label: '👑 傳說金冠' },
+  { id: 'star_halo', label: '😇 聖光頭環' },
+  { id: 'flower_wreath', label: '💐 精靈花冠' },
+  { id: 'cyber_visor', label: '🕶️ 未來光鏡' },
+];
+
 function getStyleMeta(styleId) {
   return CHARACTER_STYLE_LIST.find((s) => s.id === styleId) || CHARACTER_STYLE_LIST[0];
 }
@@ -1554,6 +1578,16 @@ function renderStylePicker(containerEl, selectedStyleId, dataAttr) {
   ).join('');
 }
 
+function renderGearPicker(containerEl, list, selectedId, slot) {
+  if (!containerEl) return;
+  containerEl.innerHTML = list
+    .map(
+      (item) =>
+        `<button type="button" class="gear-chip-btn ${item.id === selectedId ? 'selected' : ''}" data-gear-slot="${slot}" data-gear-val="${item.id}" data-gear-label="${escapeHtml(item.label)}">${escapeHtml(item.label)}</button>`
+    )
+    .join('');
+}
+
 function renderRoomSheet() {
   const room = state.room;
   if (!room) return;
@@ -1582,9 +1616,13 @@ function renderRoomSheet() {
     switchEl.appendChild(btn);
   }
 
-  // Instant 3D Character Style Picker for active member + Join/Create pickers
+  // Instant 3D Character Style Picker + Mix-and-Match Gear Pickers + Join/Create pickers
   const me = getActiveMember();
+  const gear = me?.avatarGear || { back: 'none', hand: 'none', head: 'default' };
   renderStylePicker($('my-style-picker'), me?.avatarStyle || 'explorer', 'data-my-style');
+  renderGearPicker($('gear-back-picker'), GEAR_BACK_LIST, gear.back || 'none', 'back');
+  renderGearPicker($('gear-hand-picker'), GEAR_HAND_LIST, gear.hand || 'none', 'hand');
+  renderGearPicker($('gear-head-picker'), GEAR_HEAD_LIST, gear.head || 'default', 'head');
   renderStylePicker($('join-style-picker'), state.selectedJoinStyle, 'data-join-style');
   renderStylePicker($('create-style-picker'), state.selectedCreateStyle, 'data-create-style');
 }
@@ -3356,6 +3394,40 @@ function bindEvents() {
     renderChatSheet(false);
   });
 
+  // --- Room Sheet Mix-and-Match 3D Wardrobe Pickers ---
+  async function applyAvatarGearUpdate(avatarGear, labelMsg) {
+    const me = getActiveMember();
+    if (!me) return;
+    try {
+      const res = await updateMemberStyle(state.roomCode, me.id, { avatarGear });
+      applyRoomData(res);
+      audio.playCrystal();
+      world.triggerAvatarCelebrate?.(me.id);
+      showToast(labelMsg || '✨ 華麗裝備已換裝完成！', 'success');
+    } catch (err) {
+      showToast(`換裝失敗：${err.message}`, 'warn');
+    }
+  }
+
+  ['gear-back-picker', 'gear-hand-picker', 'gear-head-picker'].forEach((id) => {
+    $(id)?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-gear-slot]');
+      if (!btn) return;
+      const slot = btn.dataset.gearSlot;
+      const val = btn.dataset.gearVal;
+      const lbl = btn.dataset.gearLabel || val;
+      applyAvatarGearUpdate({ [slot]: val }, `✨ 已裝備「${lbl}」！`);
+    });
+  });
+
+  $('btn-random-gear')?.addEventListener('click', () => {
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)].id;
+    const back = pick(GEAR_BACK_LIST.slice(1));
+    const hand = pick(GEAR_HAND_LIST.slice(1));
+    const head = pick(GEAR_HEAD_LIST.slice(1));
+    applyAvatarGearUpdate({ back, hand, head }, '🎲 已套用隨機華麗傳說穿搭！');
+  });
+
   // --- Room Sheet Character Style Pickers ---
   $('my-style-picker')?.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-my-style]');
@@ -3607,6 +3679,7 @@ window.__SKYCREST__ = {
       bossDefeated: Boolean(state.room?.weeklyBoss?.defeated),
       chatCount: state.room?.messages?.length ?? 0,
       activeAvatarStyle: getActiveMember()?.avatarStyle ?? 'explorer',
+      activeAvatarGear: getActiveMember()?.avatarGear ?? null,
       builtFacilities: state.room?.facilities?.builtIds ?? [],
       islandTheme: state.room?.islandTheme ?? world.getActiveIslandTheme?.() ?? 'emerald',
       petStage: state.room?.guardianPet?.stage ?? 1,
