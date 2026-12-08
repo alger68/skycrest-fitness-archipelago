@@ -2796,6 +2796,17 @@ function animate(now) {
   elapsedSec += dt;
 
   const pState = player.update(dt);
+  if (pState?.position && state.activeMemberId && world.setActiveMemberPose) {
+    const syncedOwn = world.setActiveMemberPose(
+      state.activeMemberId,
+      pState.position,
+      player.mesh ? player.mesh.rotation.y : 0,
+      Boolean(pState.isGliding)
+    );
+    if (player.mesh) {
+      player.mesh.visible = !syncedOwn || Boolean(pState.isGliding);
+    }
+  }
   world.update(dt, elapsedSec);
   if (pState?.position) {
     checkCrystalProximity(pState.position);

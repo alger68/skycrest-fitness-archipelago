@@ -2462,6 +2462,17 @@ export function createWorld(scene) {
     });
   }
 
+  function setActiveMemberPose(memberId, pos, yaw = 0, isGliding = false) {
+    if (!memberId || !pos) return false;
+    const entry = memberAvatarMap.get(memberId);
+    if (!entry) return false;
+    entry.group.visible = !isGliding;
+    entry.group.position.set(pos.x, pos.y, pos.z);
+    entry.baseY = pos.y;
+    entry.group.rotation.y = yaw;
+    return true;
+  }
+
   function getActiveSkyPreset() {
     return activeSkyPreset;
   }
@@ -2470,6 +2481,7 @@ export function createWorld(scene) {
     setSkyPreset,
     getActiveSkyPreset,
     syncTeamState,
+    setActiveMemberPose,
     triggerCheerBurst,
     triggerMysteryBurst,
     getCrystalMeshes,
