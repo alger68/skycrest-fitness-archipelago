@@ -1326,7 +1326,87 @@ export function createWorld(scene) {
   const avatarBandGeo = new THREE.TorusGeometry(0.44, 0.09, 6, 14);
   const avatarRingGeo = new THREE.TorusGeometry(1.35, 0.1, 8, 24);
   const avatarSosGeo = new THREE.OctahedronGeometry(0.38, 0);
-  const avatarHitGeo = new THREE.CylinderGeometry(1.25, 1.25, 3.4, 8);
+  const avatarHitGeo = new THREE.CylinderGeometry(1.5, 1.5, 4.6, 8);
+  const avatarEyeGeo = new THREE.SphereGeometry(0.065, 6, 6);
+  const avatarEyeMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+  const avatarBeamGeo = new THREE.CylinderGeometry(0.28, 0.72, 11, 10, 1, true);
+
+  function createAvatarBadgeTexture(member, isStuck) {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 384;
+    canvas.height = 112;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const accent = isStuck ? '#ff5a5f' : (member.avatarColor || '#34d399');
+    const r = 28;
+    const w = canvas.width - 12;
+    const h = canvas.height - 12;
+    const x = 6;
+    const y = 6;
+
+    // Frosted dark pill background
+    ctx.fillStyle = isStuck ? 'rgba(69, 10, 15, 0.86)' : 'rgba(15, 23, 42, 0.84)';
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+
+    // Colored circular avatar dot with initial
+    const cx = 54;
+    const cy = 56;
+    ctx.fillStyle = member.avatarColor || '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    const nameStr = String(member.name || '同伴');
+    const initial = nameStr.slice(0, 1);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(initial, cx, cy + 2);
+
+    // Name + status text
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 28px sans-serif';
+    const crown = member.isAdmin ? '👑 ' : '';
+    ctx.fillText(`${crown}${nameStr.slice(0, 8)}`, 98, 40);
+
+    ctx.font = 'bold 22px sans-serif';
+    if (isStuck) {
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillText('⚠️ 卡關求救！點我加油', 98, 76);
+    } else {
+      ctx.fillStyle = '#6ee7b7';
+      const streak = member.streakDays || 0;
+      const mins = member.weeklyMinutes || 0;
+      ctx.fillText(streak > 0 ? `🔥 連勝 ${streak} 天 · ${mins}分` : `✨ 本週 ${mins} 分鐘`, 98, 76);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
 
   function tagInteractable(obj, memberId, memberName) {
     obj.userData = { type: 'member', memberId, memberName };
@@ -1383,6 +1463,14 @@ export function createWorld(scene) {
     head.castShadow = true;
     bodyGroup.add(head);
 
+    const leftEye = new THREE.Mesh(avatarEyeGeo, avatarEyeMat);
+    leftEye.position.set(-0.16, 2.02, 0.42);
+    bodyGroup.add(leftEye);
+
+    const rightEye = new THREE.Mesh(avatarEyeGeo, avatarEyeMat);
+    rightEye.position.set(0.16, 2.02, 0.42);
+    bodyGroup.add(rightEye);
+
     const bandMat = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
@@ -1421,6 +1509,36 @@ export function createWorld(scene) {
     sosBeacon.visible = false;
     group.add(sosBeacon);
 
+    // Tall translucent SOS light pillar so stuck friends are spotted across the island
+    const sosBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xff5a5f,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sosBeam = new THREE.Mesh(avatarBeamGeo, sosBeamMat);
+    sosBeam.position.y = 5.5;
+    sosBeam.visible = false;
+    group.add(sosBeam);
+
+    // Floating 3D billboard nameplate sprite above avatar head
+    const initTex = createAvatarBadgeTexture(member, false);
+    const labelMat = new THREE.SpriteMaterial({
+      map: initTex,
+      transparent: true,
+      depthTest: false,
+    });
+    const labelSprite = new THREE.Sprite(labelMat);
+    labelSprite.position.set(0, 4.15, 0);
+    labelSprite.scale.set(4.5, 1.32, 1);
+    labelSprite.renderOrder = 10;
+    group.add(labelSprite);
+
+    // Make friend avatars prominent and easy to spot on the 3D island
+    group.scale.setScalar(1.45);
+
     // Invisible tap/click hitbox for forgiving mobile raycasting
     const hitMat = new THREE.MeshBasicMaterial({
       transparent: true,
@@ -1428,7 +1546,7 @@ export function createWorld(scene) {
       depthWrite: false,
     });
     const hitMesh = new THREE.Mesh(avatarHitGeo, hitMat);
-    hitMesh.position.y = 1.7;
+    hitMesh.position.y = 2.2;
     group.add(hitMesh);
 
     tagInteractable(group, member.id, member.name || '');
@@ -1445,6 +1563,10 @@ export function createWorld(scene) {
       statusRing,
       statusRingMat,
       sosBeacon,
+      sosBeam,
+      labelSprite,
+      labelMat,
+      labelKey: '',
       isStuck: false,
       baseY: 0,
       phase: Math.random() * Math.PI * 2,
@@ -1494,11 +1616,23 @@ export function createWorld(scene) {
       const stuck = Boolean(member.isStuck || member.autoStuck || member.isManualStuck);
       entry.isStuck = stuck;
       entry.sosBeacon.visible = stuck;
+      if (entry.sosBeam) entry.sosBeam.visible = stuck;
 
       if (stuck) {
         entry.statusRingMat.color.setHex(0xff5a5f);
       } else {
         entry.statusRingMat.color.setHex(0x34d399);
+      }
+
+      const nextLabelKey = `${member.name}|${member.avatarColor}|${member.isAdmin}|${stuck}|${member.streakDays}|${member.weeklyMinutes}`;
+      if (entry.labelKey !== nextLabelKey && entry.labelMat) {
+        const nextTex = createAvatarBadgeTexture(member, stuck);
+        if (nextTex) {
+          if (entry.labelMat.map) entry.labelMat.map.dispose();
+          entry.labelMat.map = nextTex;
+          entry.labelMat.needsUpdate = true;
+          entry.labelKey = nextLabelKey;
+        }
       }
 
       tagInteractable(entry.group, member.id, member.name || '');
