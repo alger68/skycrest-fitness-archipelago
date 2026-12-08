@@ -1,0 +1,354 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { createAppServer } from '../server.mjs';
+
+async function startIsolatedServer() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skycrest-api-test-'));
+  const dataFile = path.join(tmpDir, 'rooms.json');
+  const server = createAppServer({ dataFile });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  return {
+    baseUrl,
+    dataFile,
+    close: async () => {
+      await new Promise((resolve) => server.close(resolve));
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    },
+  };
+}
+
+async function jsonRequest(baseUrl, urlPath, options = {}) {
+  const res = await fetch(`${baseUrl}${urlPath}`, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  });
+  const body = await res.json();
+  return { status: res.status, body, headers: res.headers };
+}
+
+test('Skycrest REST API end-to-end room lifecycle', async (t) => {
+  const ctx = await startIsolatedServer();
+  t.after(async () => {
+    await ctx.close();
+  });
+
+  // 1. GET /api/rooms/DEMO01 (pre-seeded demo room)
+  await t.test('GET /api/rooms/DEMO01 returns pre-seeded room with stuck teammate', async () => {
+    const { status, body } = await jsonRequest(ctx.baseUrl, '/api/rooms/DEMO01');
+    assert.equal(status, 200);
+    assert.equal(body.code, 'DEMO01');
+    assert.ok(Array.isArray(body.members) && body.members.length >= 3);
+    assert.ok(Array.isArray(body.workouts) && body.workouts.length > 0);
+    assert.ok(Array.isArray(body.cheers) && body.cheers.length > 0);
+    assert.ok(typeof body.teamEnergy === 'number' && body.teamEnergy >= 0);
+    assert.ok(body.unlockedIslands >= 1 && body.unlockedIslands <= 4);
+
+    const stuckMembers = body.members.filter((m) => m.isStuck || m.autoStuck || m.isManualStuck);
+    assert.ok(stuckMembers.length >= 1, 'DEMO01 should include at least one stuck teammate');
+
+    const photoWorkouts = body.workouts.filter((w) => typeof w.photoDataUrl === 'string' && w.photoDataUrl.startsWith('data:image/'));
+    assert.ok(photoWorkouts.length >= 2, 'DEMO01 should include at least 2 seeded photo workouts');
+    assert.ok(body.mysteries && body.mysteries.cluesFound >= 2, 'DEMO01 should start with >= 2 cluesFound');
+    assert.equal(body.mysteries.chapters.length, 4, 'Should expose 4 mystery chapters');
+    for (const ch of body.mysteries.chapters) {
+      assert.equal('answer' in ch, false, `Unsolved chapter ${ch.id} must not leak raw answer`);
+    }
+  });
+
+  // 2. POST /api/rooms (create a new room)
+  let roomCode;
+  let founderId;
+  let teammateId;
+
+  await t.test('POST /api/rooms creates a new room and founder member', async () => {
+    const { status, body } = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomName: '測試天際健身團',
+        memberName: '小杰',
+        avatarColor: '#38bdf8',
+        weeklyGoalMins: 150,
+      }),
+    });
+
+    assert.equal(status, 201);
+    assert.ok(body.room && body.room.code);
+    assert.equal(body.room.name, '測試天際健身團');
+    assert.equal(body.room.teamEnergy, 0);
+    assert.equal(body.room.unlockedIslands, 1);
+    assert.ok(body.member && body.member.id);
+    assert.equal(body.member.name, '小杰');
+
+    roomCode = body.room.code;
+    founderId = body.member.id;
+  });
+
+  // 3. POST /api/rooms/:code/join
+  await t.test('POST /api/rooms/:code/join adds a teammate to the room', async () => {
+    const { status, body } = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/join`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberName: '安安',
+        avatarColor: '#f472b6',
+        weeklyGoalMins: 120,
+      }),
+    });
+
+    assert.equal(status, 200);
+    assert.equal(body.room.members.length, 2);
+    assert.equal(body.member.name, '安安');
+    teammateId = body.member.id;
+  });
+
+  // 4. POST /api/rooms/:code/workouts (energy increase + island unlock)
+  await t.test('POST /api/rooms/:code/workouts increases team energy and unlocks island 2', async () => {
+    const { status, body } = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: founderId,
+        exercise: '跑步',
+        minutes: 20,
+        reps: 0,
+        mode: 'quick',
+        note: '河濱慢跑 20 分鐘',
+      }),
+    });
+
+    assert.equal(status, 201);
+    assert.ok(body.energyGained >= 150, `Expected >= 150 energy for 20 mins, got ${body.energyGained}`);
+    assert.equal(body.room.teamEnergy, body.energyGained);
+    assert.equal(body.room.unlockedIslands, 2, '200 energy should unlock sky island #2 (>= 150)');
+    assert.equal(body.newlyUnlockedIsland, 2);
+    assert.equal(body.workout.exercise, '跑步');
+  });
+
+  // 5. POST /api/rooms/:code/stuck (toggle stuck + verify visible in room state)
+  await t.test('POST /api/rooms/:code/stuck toggles stuck status and persists in GET room state', async () => {
+    const reason = '今天加班太累，想偷懶';
+    const setRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/stuck`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: teammateId,
+        isStuck: true,
+        stuckReason: reason,
+      }),
+    });
+
+    assert.equal(setRes.status, 200);
+    const stuckMember = setRes.body.room.members.find((m) => m.id === teammateId);
+    assert.ok(stuckMember);
+    assert.equal(stuckMember.isManualStuck, true);
+    assert.equal(stuckMember.isStuck, true);
+    assert.equal(stuckMember.stuckReason, reason);
+
+    // Verify GET /api/rooms/:code reflects stuck status
+    const getRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    assert.equal(getRes.status, 200);
+    const fetchedMember = getRes.body.members.find((m) => m.id === teammateId);
+    assert.equal(fetchedMember.isStuck, true);
+    assert.equal(fetchedMember.stuckReason, reason);
+  });
+
+  // 6. POST /api/rooms/:code/cheers (cheer recorded + morale energy boost)
+  await t.test('POST /api/rooms/:code/cheers records cheer and boosts team energy', async () => {
+    const beforeRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    const energyBefore = beforeRes.body.teamEnergy;
+
+    const cheerRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/cheers`, {
+      method: 'POST',
+      body: JSON.stringify({
+        fromMemberId: founderId,
+        toMemberId: teammateId,
+        emoji: '💪',
+        message: '伸展五分鐘也算贏！',
+      }),
+    });
+
+    assert.equal(cheerRes.status, 201);
+    assert.ok(cheerRes.body.cheer);
+    assert.equal(cheerRes.body.cheer.fromMemberId, founderId);
+    assert.equal(cheerRes.body.cheer.toMemberId, teammateId);
+    assert.equal(cheerRes.body.cheer.emoji, '💪');
+    assert.equal(cheerRes.body.room.teamEnergy, energyBefore + 5, 'Cheer should add +5 morale energy');
+    assert.ok(cheerRes.body.room.cheers.some((c) => c.id === cheerRes.body.cheer.id));
+  });
+
+  // 7. POST /api/rooms/:code/workouts with photoDataUrl (+25 bonus energy, +2 clues, returned in GET)
+  await t.test('POST /api/rooms/:code/workouts with photoDataUrl awards +25 bonus energy and +2 clues', async () => {
+    const beforeRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    const energyBefore = beforeRes.body.teamEnergy;
+    const cluesBefore = beforeRes.body.mysteries.cluesFound;
+
+    const samplePhoto = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#34d399"/></svg>').toString('base64')}`;
+    const res = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: founderId,
+        exercise: '深蹲',
+        minutes: 10,
+        reps: 20,
+        mode: 'quick',
+        note: '拍照打卡驗證',
+        photoDataUrl: samplePhoto,
+      }),
+    });
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.photoBonus, 25);
+    assert.equal(res.body.cluesGained, 2);
+    assert.equal(res.body.energyGained, 10 * 10 + 20 * 0.5 + 25);
+    assert.equal(res.body.room.teamEnergy, energyBefore + res.body.energyGained);
+    assert.equal(res.body.room.mysteries.cluesFound, cluesBefore + 2);
+    assert.equal(res.body.workout.photoDataUrl, samplePhoto);
+
+    const getRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    const persisted = getRes.body.workouts.find((w) => w.id === res.body.workout.id);
+    assert.ok(persisted);
+    assert.equal(persisted.photoDataUrl, samplePhoto);
+  });
+
+  // 8. POST /api/rooms/:code/relics (idempotent discovery)
+  await t.test('POST /api/rooms/:code/relics is idempotent and grants +1 clue and +10 energy once', async () => {
+    const beforeRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    const energyBefore = beforeRes.body.teamEnergy;
+    const cluesBefore = beforeRes.body.mysteries.cluesFound;
+
+    const first = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/relics`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId, relicId: 'crystal-1' }),
+    });
+    assert.equal(first.status, 200);
+    assert.equal(first.body.newlyDiscovered, true);
+    assert.equal(first.body.energyGained, 10);
+    assert.equal(first.body.cluesGained, 1);
+    assert.equal(first.body.room.teamEnergy, energyBefore + 10);
+    assert.equal(first.body.room.mysteries.cluesFound, cluesBefore + 1);
+    assert.ok(first.body.room.mysteries.discoveredRelics.includes('crystal-1'));
+
+    const second = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/relics`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId, relicId: 'crystal-1' }),
+    });
+    assert.equal(second.status, 200);
+    assert.equal(second.body.newlyDiscovered, false);
+    assert.equal(second.body.energyGained, 0);
+    assert.equal(second.body.cluesGained, 0);
+    assert.equal(second.body.room.teamEnergy, energyBefore + 10);
+    assert.equal(second.body.room.mysteries.cluesFound, cluesBefore + 1);
+  });
+
+  // 9. POST /api/rooms/:code/mysteries/1/solve (wrong hint vs correct 0600 +80 energy)
+  await t.test('POST /api/rooms/:code/mysteries/1/solve returns hint on wrong answer and +80 energy on 0600', async () => {
+    const beforeRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    const energyBefore = beforeRes.body.teamEnergy;
+
+    const wrongRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/mysteries/1/solve`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId, answer: '9999' }),
+    });
+    assert.equal(wrongRes.status, 200);
+    assert.equal(wrongRes.body.ok, true);
+    assert.equal(wrongRes.body.correct, false);
+    assert.ok(typeof wrongRes.body.hint === 'string' && wrongRes.body.hint.length > 0);
+
+    const rightRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/mysteries/1/solve`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId, answer: ' 0600 ' }),
+    });
+    assert.equal(rightRes.status, 200);
+    assert.equal(rightRes.body.ok, true);
+    assert.equal(rightRes.body.correct, true);
+    assert.equal(rightRes.body.energyGained, 80);
+    assert.ok(typeof rightRes.body.storyUnlocked === 'string' && rightRes.body.storyUnlocked.length > 0);
+    assert.equal(rightRes.body.room.teamEnergy, energyBefore + 80);
+    assert.ok(rightRes.body.room.mysteries.solvedChapters.includes(1));
+  });
+
+  // 10. POST /api/rooms/:code/workouts/:workoutId/react (emoji reaction + comment + energy boost)
+  await t.test('POST /api/rooms/:code/workouts/:workoutId/react toggles emoji, persists comment, and adds +2 energy', async () => {
+    const beforeRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    const energyBefore = beforeRes.body.teamEnergy;
+    const targetWorkout = beforeRes.body.workouts[0];
+    assert.ok(targetWorkout && targetWorkout.id);
+
+    const reactRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/workouts/${targetWorkout.id}/react`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: teammateId,
+        emoji: '🔥',
+        comment: '超猛！這張打卡照太帥了！',
+      }),
+    });
+
+    assert.equal(reactRes.status, 200);
+    assert.equal(reactRes.body.energyBoost, 2);
+    assert.equal(reactRes.body.room.teamEnergy, energyBefore + 2);
+    assert.ok(Array.isArray(reactRes.body.workout.reactions['🔥']));
+    assert.ok(reactRes.body.workout.reactions['🔥'].includes(teammateId));
+    assert.ok(reactRes.body.workout.comments.some((c) => c.text === '超猛！這張打卡照太帥了！' && c.memberId === teammateId));
+
+    // Verify persisted in GET room state
+    const getRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    const persisted = getRes.body.workouts.find((w) => w.id === targetWorkout.id);
+    assert.ok(persisted.reactions['🔥'].includes(teammateId));
+    assert.ok(persisted.comments.some((c) => c.text === '超猛！這張打卡照太帥了！'));
+  });
+
+  // 11. POST /api/rooms/:code/mysteries/custom + solve chapter 5
+  await t.test('POST /api/rooms/:code/mysteries/custom creates chapter 5 without leaking answer, and /mysteries/5/solve unlocks it', async () => {
+    const createRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/mysteries/custom`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: founderId,
+        title: '測試自訂關卡',
+        riddle: '我們每週目標是幾天運動？請輸入四位數 0007',
+        clues: ['提示一：一週有七天', '提示二：前面補三個零'],
+        answer: '0007',
+        story: '恭喜解開自訂好友謎題！',
+        requiredClues: 1,
+      }),
+    });
+
+    assert.equal(createRes.status, 201);
+    assert.equal(createRes.body.chapter.id, 5);
+    assert.equal(createRes.body.chapter.isCustom, true);
+    assert.equal('answer' in createRes.body.chapter, false, 'Custom chapter response must not leak raw answer');
+
+    const getRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    const ch5 = getRes.body.mysteries.chapters.find((c) => c.id === 5);
+    assert.ok(ch5, 'Chapter 5 should appear in room.mysteries.chapters');
+    assert.equal('answer' in ch5, false, 'Unsolved custom chapter must not leak raw answer in GET');
+
+    const energyBefore = getRes.body.teamEnergy;
+    const solveRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/mysteries/5/solve`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: teammateId, answer: '0007' }),
+    });
+
+    assert.equal(solveRes.status, 200);
+    assert.equal(solveRes.body.ok, true);
+    assert.equal(solveRes.body.correct, true);
+    assert.equal(solveRes.body.energyGained, 80);
+    assert.equal(solveRes.body.storyUnlocked, '恭喜解開自訂好友謎題！');
+    assert.equal(solveRes.body.room.teamEnergy, energyBefore + 80);
+    assert.ok(solveRes.body.room.mysteries.solvedChapters.includes(5));
+  });
+
+  // 12. GET /api/rooms/:code/export
+  await t.test('GET /api/rooms/:code/export returns full JSON room snapshot', async () => {
+    const { status, body } = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/export`);
+    assert.equal(status, 200);
+    assert.equal(body.code, roomCode);
+    assert.ok(body.exportedAt);
+    assert.ok(body.room && body.room.code === roomCode);
+    assert.ok(Array.isArray(body.room.members) && body.room.members.length === 2);
+  });
+});

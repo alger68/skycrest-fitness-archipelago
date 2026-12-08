@@ -1,0 +1,2051 @@
+/**
+ * src/main.js
+ * Main integrator for Skycrest Fitness Archipelago (天際健身群島).
+ */
+import * as THREE from 'three';
+import {
+  ISLAND_THRESHOLDS,
+  DEFAULT_ROOM_CODE,
+  getRoomCodeFromUrl,
+  createRoom,
+  getRoom,
+  joinRoom,
+  logWorkout,
+  updateStuckStatus,
+  sendCheer,
+  discoverRelic,
+  solveMystery,
+  reactToWorkout,
+  createCustomMystery,
+} from './api_client.js';
+import { SKY_PRESETS, createWorld } from './world.js';
+import { createPlayerController } from './player.js';
+import { createAudioManager } from './audio.js';
+import { startCameraCounter } from './fitness_cam.js';
+
+const AVATAR_COLORS = [
+  '#38bdf8',
+  '#34d399',
+  '#fbbf24',
+  '#fb7185',
+  '#a78bfa',
+  '#f97316',
+  '#2dd4bf',
+];
+
+const SKY_META = {
+  daylight: { icon: '☀️', label: '白晝' },
+  sunset: { icon: '🌅', label: '夕陽' },
+  starlight: { icon: '🌌', label: '星光' },
+};
+
+const CAM_EX_LABELS = {
+  squat: '深蹲',
+  jumping_jack: '開合跳',
+  arm_raise: '雙手上舉',
+};
+
+const CHEER_COLORS = {
+  '💪': '#38bdf8',
+  '🔥': '#f97316',
+  '❤️': '#fb7185',
+  '🌟': '#fbbf24',
+};
+
+const $ = (id) => document.getElementById(id);
+
+const LAST_ROOM_STORAGE_KEY = 'skycrest_last_room';
+
+function resolveInitialRoomCode() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = (params.get('room') || '').trim().toUpperCase();
+    if (fromUrl) return fromUrl;
+    const saved = (localStorage.getItem(LAST_ROOM_STORAGE_KEY) || '').trim().toUpperCase();
+    if (saved) return saved;
+  } catch {
+    // ignore
+  }
+  return getRoomCodeFromUrl(DEFAULT_ROOM_CODE);
+}
+
+function saveLastRoomCode(code) {
+  if (!code) return;
+  try {
+    localStorage.setItem(LAST_ROOM_STORAGE_KEY, code);
+  } catch {
+    // ignore
+  }
+}
+
+// ============================================================================
+// App State
+// ============================================================================
+const state = {
+  roomCode: resolveInitialRoomCode(),
+  room: null,
+  offline: false,
+  activeMemberId: null,
+  skyPreset: 'daylight',
+  cameraMode: 'follow',
+  activeSheet: null, // 'team' | 'workout' | 'room' | 'mystery' | null
+  focusedMemberId: null,
+  cheerTargetId: null,
+  cheerEmoji: '💪',
+  selectedExercise: '跑步',
+  selectedColor: AVATAR_COLORS[0],
+  collectedCrystals: 0,
+  glideControlsOpen: false,
+  // Timer state
+  timerMode: 'up', // 'up' | 'down'
+  timerRunning: false,
+  timerElapsedSec: 0,
+  timerCountdownTotalSec: 300,
+  timerRemainingSec: 300,
+  timerIntervalId: null,
+  // Camera counter state
+  camExercise: 'squat',
+  camController: null,
+  camReps: 0,
+  // Workout photo & mystery state
+  pendingPhotoFile: null,
+  pendingPhotoDataUrl: null,
+  lightboxWorkoutId: null,
+  focusedMysteryChapterId: null,
+  mysteryHints: {},
+};
+
+const virtualInput = { moveX: 0, moveY: 0, jump: false, boost: false };
+
+// ============================================================================
+// Three.js Scene, Renderer, World, Player, Audio
+// ============================================================================
+const canvas = $('game-canvas');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(
+  58,
+  window.innerWidth / Math.max(1, window.innerHeight),
+  0.1,
+  600
+);
+
+const world = createWorld(scene);
+const audio = createAudioManager();
+const player = createPlayerController(scene, camera, canvas, {
+  handleCameraHotkey: false,
+  onCameraModeChange(mode) {
+    state.cameraMode = mode;
+    updateCameraButton();
+  },
+});
+
+// ============================================================================
+// Toast & Helpers
+// ============================================================================
+function showToast(message, type = 'info') {
+  const container = $('toast-container');
+  const el = document.createElement('div');
+  el.className = `toast ${type !== 'info' ? `toast-${type}` : ''}`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.classList.add('toast-out');
+    setTimeout(() => el.remove(), 260);
+  }, 2800);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getActiveMember() {
+  if (!state.room || !state.room.members?.length) return null;
+  const found = state.room.members.find((m) => m.id === state.activeMemberId);
+  return found || state.room.members[0];
+}
+
+function saveActiveMemberId(code, memberId) {
+  state.activeMemberId = memberId;
+  try {
+    localStorage.setItem(`skycrest_member_${code}`, memberId);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadSavedMemberId(code) {
+  try {
+    return localStorage.getItem(`skycrest_member_${code}`);
+  } catch {
+    return null;
+  }
+}
+
+function updateUrlRoomParam(code) {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', code);
+    window.history.replaceState({}, '', url.toString());
+  } catch {
+    // ignore in file:// or restricted contexts
+  }
+}
+
+function getShareableUrl() {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', state.roomCode);
+    return url.toString();
+  } catch {
+    return `?room=${encodeURIComponent(state.roomCode)}`;
+  }
+}
+
+async function copyInviteLink() {
+  const shareUrl = getShareableUrl();
+  const roomName = state.room?.name || state.roomCode;
+  const text = shareUrl;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    audio.playUiTap();
+    showToast(`🔗 已複製「${roomName}」邀請連結，快貼到 LINE 找朋友！`, 'success');
+  } catch {
+    showToast(`房間代碼：${state.roomCode}`, 'info');
+  }
+}
+
+// ============================================================================
+// Sky & Camera Controls
+// ============================================================================
+function applySkyPreset(presetName, silent = false) {
+  const valid = SKY_PRESETS.includes(presetName) ? presetName : SKY_PRESETS[0];
+  const applied = world.setSkyPreset(valid) || valid;
+  state.skyPreset = applied;
+  document.body.dataset.sky = applied;
+  const meta = SKY_META[applied] || SKY_META.daylight;
+  $('sky-icon').textContent = meta.icon;
+  $('sky-label').textContent = meta.label;
+  if (!silent) {
+    audio.playUiTap();
+    showToast(`${meta.icon} 已切換天色：${meta.label}`);
+  }
+  return applied;
+}
+
+function cycleSkyPreset() {
+  const idx = SKY_PRESETS.indexOf(state.skyPreset);
+  const next = SKY_PRESETS[(idx + 1) % SKY_PRESETS.length];
+  return applySkyPreset(next);
+}
+
+function updateCameraButton() {
+  $('camera-label').textContent = state.cameraMode === 'orbit' ? '環繞' : '跟隨';
+}
+
+function toggleCamera() {
+  state.cameraMode = player.toggleCameraMode();
+  updateCameraButton();
+  audio.playUiTap();
+  showToast(state.cameraMode === 'orbit' ? '🎥 切換為 360° 環繞視角' : '🎥 切換為滑翔跟隨視角');
+}
+
+// ============================================================================
+// Sheet Management
+// ============================================================================
+function openSheet(name) {
+  closeSheets(true);
+  state.activeSheet = name;
+  const sheetEl = $(`sheet-${name}`);
+  if (!sheetEl) return;
+  $('sheet-backdrop').classList.add('open');
+  sheetEl.classList.add('open');
+  sheetEl.setAttribute('aria-hidden', 'false');
+  audio.playUiTap();
+
+  if (name === 'team') renderTeamSheet();
+  if (name === 'workout') renderWorkoutSheet();
+  if (name === 'room') renderRoomSheet();
+  if (name === 'mystery') renderMysterySheet();
+}
+
+function closeSheets(silent = false) {
+  if (state.camController) {
+    stopCameraCounterUI();
+  }
+  state.activeSheet = null;
+  $('sheet-backdrop').classList.remove('open');
+  document.querySelectorAll('.sheet.open').forEach((el) => {
+    el.classList.remove('open');
+    el.setAttribute('aria-hidden', 'true');
+  });
+  if (!silent) audio.playUiTap();
+}
+
+// ============================================================================
+// Room Data Sync & HUD Rendering
+// ============================================================================
+function applyRoomData(data) {
+  if (!data) return;
+  const room = data.room || data;
+  if (!room || !room.code) return;
+
+  state.room = room;
+  state.roomCode = room.code;
+  state.offline = Boolean(data.offline);
+  saveLastRoomCode(room.code);
+
+  const savedId = loadSavedMemberId(room.code);
+  const members = room.members || [];
+  if (savedId && members.some((m) => m.id === savedId)) {
+    state.activeMemberId = savedId;
+  } else if (!state.activeMemberId || !members.some((m) => m.id === state.activeMemberId)) {
+    if (members.length > 0) {
+      saveActiveMemberId(room.code, members[0].id);
+    }
+  }
+
+  const discoveredCount = room.mysteries?.discoveredRelics?.length || 0;
+  if (discoveredCount > state.collectedCrystals) {
+    state.collectedCrystals = discoveredCount;
+  }
+
+  world.syncTeamState(room);
+  renderTopHud();
+  if (state.activeSheet === 'team') renderTeamSheet();
+  if (state.activeSheet === 'workout') renderWorkoutSheet();
+  if (state.activeSheet === 'room') renderRoomSheet();
+  if (state.activeSheet === 'mystery') renderMysterySheet();
+  if (state.lightboxWorkoutId) renderLightboxSocial();
+}
+
+async function fetchRoomState(showError = false) {
+  try {
+    const res = await getRoom(state.roomCode);
+    applyRoomData(res);
+  } catch (err) {
+    if (showError) {
+      showToast(`無法讀取房間 ${state.roomCode}：${err.message || '請稍後再試'}`, 'warn');
+    }
+  }
+}
+
+function renderTopHud() {
+  const room = state.room;
+  if (!room) return;
+
+  $('room-label').textContent = room.name || room.code;
+  $('conn-dot').classList.toggle('offline', state.offline);
+
+  const energy = room.teamEnergy || 0;
+  const unlocked = room.unlockedIslands || 1;
+  const thresholds = room.islandThresholds || ISLAND_THRESHOLDS;
+  const nextThreshold = room.nextIslandEnergy ?? thresholds[unlocked] ?? thresholds[thresholds.length - 1];
+  const prevThreshold = thresholds[Math.max(0, unlocked - 1)] || 0;
+
+  $('island-counter').textContent = `${unlocked}/4 浮空島`;
+  if (unlocked >= 4) {
+    $('energy-value').textContent = `${energy} 能量 (全解鎖!)`;
+    $('energy-bar-fill').style.width = '100%';
+  } else {
+    $('energy-value').textContent = `${energy} / ${nextThreshold} 能量`;
+    const span = Math.max(1, nextThreshold - prevThreshold);
+    const pct = Math.max(4, Math.min(100, ((energy - prevThreshold) / span) * 100));
+    $('energy-bar-fill').style.width = `${pct.toFixed(1)}%`;
+  }
+
+  $('crystal-counter').textContent = `💎 ${state.collectedCrystals}/8`;
+
+  // Stuck count badge on bottom bar
+  const stuckCount =
+    typeof room.stuckCount === 'number'
+      ? room.stuckCount
+      : (room.members || []).filter((m) => m.isStuck || m.autoStuck || m.isManualStuck).length;
+  const badge = $('stuck-badge');
+  if (stuckCount > 0) {
+    badge.textContent = String(stuckCount);
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+
+  // Mystery clues / ready badge on bottom bar
+  const mBadge = $('mystery-badge');
+  const mysteries = room.mysteries;
+  if (mBadge && mysteries) {
+    const hasReady = (mysteries.chapters || []).some((ch) => ch.readyToSolve && !ch.solved);
+    if (mysteries.allSolved) {
+      mBadge.textContent = '✓';
+      mBadge.classList.remove('hidden', 'ready');
+    } else if (mysteries.cluesFound > 0 || hasReady) {
+      mBadge.textContent = hasReady ? '!' : String(mysteries.cluesFound);
+      mBadge.classList.remove('hidden');
+      mBadge.classList.toggle('ready', hasReady);
+    } else {
+      mBadge.classList.add('hidden');
+    }
+  }
+}
+
+// ============================================================================
+// Sheet 1: Team Progress & Stuck Board
+// ============================================================================
+function renderTeamSheet() {
+  const room = state.room;
+  if (!room) return;
+  const me = getActiveMember();
+
+  // My status card
+  if (me) {
+    const myStuck = Boolean(me.isStuck || me.isManualStuck || me.autoStuck);
+    $('my-status-title').textContent = `我的身份：${me.name}（連續 ${me.streakDays || 0} 天）`;
+    $('my-status-sub').textContent = myStuck
+      ? `目前狀態：⚠️ 卡關中 — ${me.stuckNote || me.stuckReason || '等待同伴拉一把'}`
+      : `本週累積 ${me.weeklyMinutes || 0} / ${me.weeklyGoalMins || 120} 分鐘，繼續保持！`;
+    const toggleBtn = $('btn-toggle-my-stuck');
+    if (me.isManualStuck) {
+      toggleBtn.textContent = '✅ 我已突破卡關';
+      toggleBtn.className = 'btn btn-sm btn-primary';
+    } else {
+      toggleBtn.textContent = '🙋 我卡關了 / 舉手求救';
+      toggleBtn.className = 'btn btn-sm btn-danger';
+    }
+  }
+
+  // Sort members so stuck friends appear first for quick help
+  const members = [...(room.members || [])].sort((a, b) => {
+    const aStuck = a.isStuck || a.autoStuck || a.isManualStuck ? 1 : 0;
+    const bStuck = b.isStuck || b.autoStuck || b.isManualStuck ? 1 : 0;
+    return bStuck - aStuck;
+  });
+
+  const listEl = $('team-list');
+  listEl.innerHTML = '';
+
+  for (const m of members) {
+    const isMe = me && m.id === me.id;
+    const isStuck = Boolean(m.isStuck || m.autoStuck || m.isManualStuck);
+    const goal = Math.max(1, m.weeklyGoalMins || 120);
+    const mins = m.weeklyMinutes || 0;
+    const pct = Math.min(100, Math.round((mins / goal) * 100));
+    const initial = (m.name || '?').slice(0, 1);
+
+    const card = document.createElement('div');
+    card.className = `card ${isStuck ? 'stuck-card' : ''} ${
+      state.focusedMemberId === m.id ? 'focused-card' : ''
+    }`;
+    card.dataset.memberId = m.id;
+
+    const reasonText =
+      m.stuckNote ||
+      m.stuckReason ||
+      (m.autoStuck ? '已超過 3 天未記錄運動，快送個鼓勵拉他一把！' : '');
+
+    card.innerHTML = `
+      <div class="member-header" data-focus-member="${escapeHtml(m.id)}">
+        <div class="member-id-row">
+          <span class="avatar-dot" style="background:${escapeHtml(m.avatarColor || '#38bdf8')}">${escapeHtml(initial)}</span>
+          <div>
+            <div class="member-name">
+              <span>${escapeHtml(m.name)}</span>
+              ${isMe ? '<span class="me-tag">我</span>' : ''}
+              ${isStuck ? '<span class="stuck-pill">⚠️ 卡關中</span>' : ''}
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+              ${escapeHtml(m.lastWorkoutSummary || '尚無近期運動紀錄')}
+            </div>
+          </div>
+        </div>
+        <span class="streak-pill">🔥 ${m.streakDays || 0} 天</span>
+      </div>
+
+      <div class="member-sub">
+        <span>本週目標進度</span>
+        <span>${mins} / ${goal} 分 (${pct}%)</span>
+      </div>
+      <div class="progress-track" style="margin-top:5px;">
+        <div class="progress-fill" style="width:${pct}%;"></div>
+      </div>
+
+      ${reasonText ? `<div class="stuck-reason-box">🆘 ${escapeHtml(reasonText)}</div>` : ''}
+
+      <div class="member-actions">
+        <button type="button" class="btn btn-sm" data-focus-btn="${escapeHtml(m.id)}">📍 看 3D 頭像</button>
+        ${
+          !isMe
+            ? `<button type="button" class="btn btn-sm btn-cheer" data-cheer-btn="${escapeHtml(m.id)}">👏 拉他一把 / 送鼓勵</button>`
+            : ''
+        }
+      </div>
+    `;
+    listEl.appendChild(card);
+  }
+
+  // Teammate Workout Photo Wall
+  renderPhotoWall(room);
+
+  // Recent cheers & workouts feed
+  const feedEl = $('recent-feed');
+  feedEl.innerHTML = '';
+  const memberById = new Map((room.members || []).map((m) => [m.id, m.name]));
+  const items = [];
+  for (const c of (room.cheers || []).slice(-6)) {
+    const fromName = c.fromName || memberById.get(c.fromMemberId) || '同伴';
+    const toName = c.toName || memberById.get(c.toMemberId) || '同伴';
+    items.push({
+      ts: new Date(c.createdAt || 0).getTime(),
+      text: `${c.emoji || '💪'} ${fromName} 鼓勵了 ${toName}：${c.message || '加油！'}`,
+    });
+  }
+  for (const w of (room.workouts || []).slice(-6)) {
+    const who = w.memberName || memberById.get(w.memberId) || '同伴';
+    const detail = w.reps > 0 ? `${w.reps} 下` : `${w.minutes} 分鐘`;
+    items.push({
+      ts: new Date(w.createdAt || 0).getTime(),
+      text: `⚡ ${who} 完成了 ${w.exercise}（${detail}）`,
+    });
+  }
+  items.sort((a, b) => b.ts - a.ts);
+
+  if (items.length === 0) {
+    feedEl.innerHTML = '<div class="feed-item">還沒有動態，快成為第一個打卡或送鼓勵的人吧！</div>';
+  } else {
+    for (const it of items.slice(0, 8)) {
+      const row = document.createElement('div');
+      row.className = 'feed-item';
+      row.textContent = it.text;
+      feedEl.appendChild(row);
+    }
+  }
+}
+
+const PHOTO_REACT_EMOJIS = ['🔥', '💪', '❤️'];
+
+function renderWorkoutSocialHtml(w, meId) {
+  const reactions = w.reactions || {};
+  const comments = w.comments || [];
+
+  const reactBtns = PHOTO_REACT_EMOJIS.map((emoji) => {
+    const list = Array.isArray(reactions[emoji]) ? reactions[emoji] : [];
+    const active = meId && list.includes(meId);
+    return `<button type="button" class="react-btn ${active ? 'active' : ''}" data-react-workout="${escapeHtml(w.id)}" data-react-emoji="${emoji}">${emoji} <span>${list.length}</span></button>`;
+  }).join('');
+
+  const commentsHtml = comments.length
+    ? `<div class="photo-comments-list">${comments
+        .slice(-4)
+        .map(
+          (c) =>
+            `<div class="photo-comment-item"><strong>${escapeHtml(c.memberName || '同伴')}</strong>${escapeHtml(c.text)}</div>`
+        )
+        .join('')}</div>`
+    : '';
+
+  return `
+    <div class="reaction-row">${reactBtns}</div>
+    ${commentsHtml}
+    <div class="photo-comment-form">
+      <input type="text" class="input" maxlength="80" placeholder="說句鼓勵..." data-comment-input="${escapeHtml(w.id)}" />
+      <button type="button" class="btn btn-primary" data-comment-send="${escapeHtml(w.id)}">送出</button>
+    </div>
+  `;
+}
+
+function renderPhotoWall(room) {
+  const gridEl = $('photo-wall-grid');
+  if (!gridEl) return;
+
+  // Preserve any typed comment drafts
+  const draftComments = {};
+  gridEl.querySelectorAll('[data-comment-input]').forEach((inp) => {
+    if (inp.value) draftComments[inp.dataset.commentInput] = inp.value;
+  });
+
+  gridEl.innerHTML = '';
+
+  const me = getActiveMember();
+  const memberById = new Map((room.members || []).map((m) => [m.id, m.name]));
+  const photoWorkouts = (room.workouts || [])
+    .filter((w) => typeof w.photoDataUrl === 'string' && w.photoDataUrl.startsWith('data:image/'))
+    .slice(-8)
+    .reverse();
+
+  if (photoWorkouts.length === 0) {
+    gridEl.innerHTML =
+      '<div class="feed-item">還沒有運動打卡照，點擊「＋ 記錄運動」上傳第一張照片賺 +25 能量與 +2 線索！</div>';
+    return;
+  }
+
+  for (const w of photoWorkouts) {
+    const who = w.memberName || memberById.get(w.memberId) || '同伴';
+    const detail = w.reps > 0 ? `${w.reps} 下` : `${w.minutes} 分鐘`;
+    const caption = `${who} · ${w.exercise}（${detail}）${w.note ? ` — ${w.note}` : ''}`;
+
+    const card = document.createElement('div');
+    card.className = 'photo-wall-card';
+    card.dataset.workoutId = w.id;
+    card.innerHTML = `
+      <img class="photo-wall-img" src="${escapeHtml(w.photoDataUrl)}" alt="${escapeHtml(who)} 的運動打卡照" loading="lazy" data-open-lightbox="${escapeHtml(w.id)}" data-photo-caption="${escapeHtml(caption)}" />
+      <div class="photo-wall-meta">
+        <div class="photo-wall-title">${escapeHtml(who)} · ${escapeHtml(w.exercise)}（${escapeHtml(detail)}）</div>
+        ${w.note ? `<div class="photo-wall-sub">${escapeHtml(w.note)}</div>` : ''}
+        ${renderWorkoutSocialHtml(w, me?.id)}
+      </div>
+    `;
+    const draft = draftComments[w.id];
+    if (draft) {
+      const inp = card.querySelector(`[data-comment-input="${CSS.escape(w.id)}"]`);
+      if (inp) inp.value = draft;
+    }
+    gridEl.appendChild(card);
+  }
+}
+
+function renderLightboxSocial() {
+  const panel = $('lightbox-social');
+  if (!panel || !state.lightboxWorkoutId || !state.room) return;
+  const w = (state.room.workouts || []).find((wk) => wk.id === state.lightboxWorkoutId);
+  if (!w) return;
+  const me = getActiveMember();
+  panel.innerHTML = renderWorkoutSocialHtml(w, me?.id);
+}
+
+function openPhotoLightbox(workoutId, caption) {
+  const lb = $('photo-lightbox');
+  const w = (state.room?.workouts || []).find((wk) => wk.id === workoutId);
+  if (!lb || !w || !w.photoDataUrl) return;
+  state.lightboxWorkoutId = workoutId;
+  $('lightbox-img').src = w.photoDataUrl;
+  $('lightbox-caption').textContent = caption || '';
+  renderLightboxSocial();
+  lb.classList.remove('hidden');
+  audio.playUiTap();
+}
+
+function closePhotoLightbox() {
+  const lb = $('photo-lightbox');
+  if (!lb || lb.classList.contains('hidden')) return;
+  state.lightboxWorkoutId = null;
+  lb.classList.add('hidden');
+  $('lightbox-img').removeAttribute('src');
+  const panel = $('lightbox-social');
+  if (panel) panel.innerHTML = '';
+}
+
+async function handleWorkoutReact(workoutId, { emoji, comment }) {
+  const me = getActiveMember();
+  if (!me || !workoutId) return;
+  try {
+    const res = await reactToWorkout(state.roomCode, workoutId, {
+      memberId: me.id,
+      emoji,
+      comment,
+    });
+    applyRoomData(res);
+    audio.playCheer();
+    if (comment) {
+      if (res.newlyUnlockedIsland) {
+        audio.playIslandUnlock();
+        showToast(`🏝️ 暖心留言解鎖第 ${res.newlyUnlockedIsland} 座浮空島！（+2 能量）`, 'success');
+      } else {
+        showToast('💬 留言已送出！團隊能量 +2', 'cheer');
+      }
+    }
+  } catch (e) {
+    showToast(`互動失敗：${e.message}`, 'warn');
+  }
+}
+
+function buildShareReportText() {
+  const room = state.room;
+  if (!room) return getShareableUrl();
+  const members = room.members || [];
+  const sortedByStreak = [...members].sort((a, b) => (b.streakDays || 0) - (a.streakDays || 0));
+  const streakLine = sortedByStreak
+    .slice(0, 3)
+    .map((m) => `${m.name}(${m.streakDays || 0}天)`)
+    .join('、');
+  const stuckMembers = members.filter((m) => m.isStuck || m.autoStuck || m.isManualStuck);
+  const stuckLine = stuckMembers.length
+    ? `\n🆘 需要大家拉一把：${stuckMembers.map((m) => `${m.name}${m.stuckNote ? `（${m.stuckNote}）` : ''}`).join('、')}`
+    : '\n✅ 全員節奏穩定，無人卡關！';
+
+  const myst = room.mysteries || {};
+  const totalCh = (myst.chapters || []).length || 4;
+  const solvedCh = (myst.solvedChapters || []).length;
+
+  return [
+    `🏝️ 天際健身群島戰報 — ${room.name} (${room.code})`,
+    `⚡ 團隊能量：${room.teamEnergy || 0}（已解鎖 ${room.unlockedIslands || 1}/4 座浮空島）`,
+    `🔥 連續天數榜：${streakLine || '快來打卡搶頭香！'}${stuckLine}`,
+    `🔍 島嶼解密：已破關 ${solvedCh}/${totalCh} 關（收集 ${myst.cluesFound || 0} 枚線索）`,
+    `👉 一起來打卡破關：${getShareableUrl()}`,
+  ].join('\n');
+}
+
+async function shareTeamReport() {
+  const text = buildShareReportText();
+  const title = `天際健身群島戰報 — ${state.room?.name || state.roomCode}`;
+  audio.playUiTap();
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url: getShareableUrl() });
+      showToast('📤 戰報已分享！', 'success');
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    showToast('📤 已複製戰報，快貼到 LINE 群組分享！', 'success');
+  } catch {
+    showToast('無法複製戰報，請手動分享網址', 'warn');
+  }
+}
+
+function focusOnMember(memberId) {
+  state.focusedMemberId = memberId;
+  const pos = world.getMemberPosition(memberId);
+  if (pos) {
+    player.focusOnPosition(pos);
+    state.cameraMode = 'orbit';
+    updateCameraButton();
+  }
+  audio.playUiTap();
+  if (state.activeSheet === 'team') {
+    renderTeamSheet();
+  }
+}
+
+function openCheerComposer(memberId) {
+  const member = state.room?.members?.find((m) => m.id === memberId);
+  if (!member) return;
+  state.cheerTargetId = memberId;
+  $('cheer-target-title').textContent = `👏 拉「${member.name}」一把 / 送鼓勵`;
+  $('cheer-composer').classList.remove('hidden');
+  $('cheer-composer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  focusOnMember(memberId);
+}
+
+// ============================================================================
+// Sheet 2: Dual Workout Modal (Quick + Timer & Camera Counter) + Photo Upload
+// ============================================================================
+function buildWatermarkText() {
+  const me = getActiveMember();
+  const memberName = me?.name || '探險家';
+  const isCamTab = !$('panel-camera').classList.contains('hidden');
+  const exercise = isCamTab
+    ? CAM_EX_LABELS[state.camExercise] || '深蹲'
+    : state.selectedExercise || '運動';
+  const mins = Math.max(0, Number($('input-minutes')?.value) || 0);
+  const reps = isCamTab ? state.camReps : Math.max(0, Number($('input-reps')?.value) || 0);
+  const metric = mins > 0 ? `${mins}分` : reps > 0 ? `${reps}下` : '打卡';
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  return `天際健身群島 • ${exercise} ${metric} • ${memberName} • ${dateStr}`;
+}
+
+async function compressWorkoutPhoto(file, { addWatermark = true, watermarkText = '' } = {}) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('無法讀取照片檔案'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('不支援的圖片格式'));
+    el.src = dataUrl;
+  });
+
+  const maxSide = 640;
+  let w = img.naturalWidth || img.width || 640;
+  let h = img.naturalHeight || img.height || 480;
+  if (w > maxSide || h > maxSide) {
+    const scale = maxSide / Math.max(w, h);
+    w = Math.max(1, Math.round(w * scale));
+    h = Math.max(1, Math.round(h * scale));
+  }
+
+  function renderToCanvas(cw, ch, quality) {
+    const offscreen = document.createElement('canvas');
+    offscreen.width = cw;
+    offscreen.height = ch;
+    const ctx = offscreen.getContext('2d');
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(img, 0, 0, cw, ch);
+
+    if (addWatermark && watermarkText) {
+      const barH = Math.max(30, Math.round(ch * 0.11));
+      const y = ch - barH;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.74)';
+      ctx.fillRect(0, y, cw, barH);
+      const grad = ctx.createLinearGradient(0, y, cw, y);
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(0.5, '#34d399');
+      grad.addColorStop(1, '#fbbf24');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, y, cw, 2);
+
+      const fontSize = Math.max(11, Math.min(16, Math.round(cw * 0.025)));
+      ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif`;
+      ctx.fillStyle = '#f8fafc';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(watermarkText, 12, y + barH / 2 + 1, cw - 24);
+    }
+
+    return offscreen.toDataURL('image/jpeg', quality);
+  }
+
+  let out = renderToCanvas(w, h, 0.72);
+  if (out.length > 120 * 1024) {
+    out = renderToCanvas(w, h, 0.55);
+  }
+  if (out.length > 120 * 1024) {
+    out = renderToCanvas(Math.max(1, Math.round(w * 0.75)), Math.max(1, Math.round(h * 0.75)), 0.5);
+  }
+  return out;
+}
+
+function setPendingPhoto(dataUrl, file = null) {
+  state.pendingPhotoDataUrl = dataUrl;
+  state.pendingPhotoFile = dataUrl ? file ?? state.pendingPhotoFile : null;
+  const previewWrap = $('workout-photo-preview-wrap');
+  const pickerLabel = $('workout-photo-picker-label');
+  if (dataUrl) {
+    const kb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+    const hasWm = $('check-photo-watermark')?.checked;
+    $('workout-photo-thumb').src = dataUrl;
+    $('workout-photo-meta').textContent = `已壓縮（約 ${kb} KB${hasWm ? '・含浮水印' : ''}）· +25 能量 & +2 線索`;
+    previewWrap.classList.remove('hidden');
+    pickerLabel.classList.add('hidden');
+  } else {
+    $('workout-photo-thumb').removeAttribute('src');
+    previewWrap.classList.add('hidden');
+    pickerLabel.classList.remove('hidden');
+    const fileInput = $('input-workout-photo');
+    if (fileInput) fileInput.value = '';
+  }
+  updateEnergyPreview();
+}
+
+function updateEnergyPreview() {
+  const mins = Math.max(0, Number($('input-minutes').value) || 0);
+  const reps = Math.max(0, Number($('input-reps').value) || 0);
+  const base = Math.max(15, Math.round(mins * 10 + reps * 0.5));
+  const photoBonus = state.pendingPhotoDataUrl ? 25 : 0;
+  const clues = state.pendingPhotoDataUrl ? 2 : 1;
+  $('energy-preview').textContent = `預計獲得 +${base + photoBonus} 團隊能量 & +${clues} 解密線索碎片`;
+}
+
+function renderWorkoutSheet() {
+  const me = getActiveMember();
+  const isStuck = Boolean(me && (me.isStuck || me.isManualStuck || me.autoStuck));
+  $('clear-stuck-wrap').classList.toggle('hidden', !isStuck);
+  updateEnergyPreview();
+  renderTimerDisplay();
+}
+
+function formatMMSS(totalSeconds) {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function renderTimerDisplay() {
+  const sec = state.timerMode === 'up' ? state.timerElapsedSec : state.timerRemainingSec;
+  $('timer-display').textContent = formatMMSS(sec);
+  $('btn-timer-toggle').textContent = state.timerRunning ? '⏸ 暫停' : '▶ 開始計時';
+}
+
+function stopTimerInterval() {
+  if (state.timerIntervalId) {
+    clearInterval(state.timerIntervalId);
+    state.timerIntervalId = null;
+  }
+  state.timerRunning = false;
+  renderTimerDisplay();
+}
+
+function applyTimerToMinutes(silent = false) {
+  const elapsed =
+    state.timerMode === 'up'
+      ? state.timerElapsedSec
+      : state.timerCountdownTotalSec - state.timerRemainingSec;
+  if (elapsed <= 0) {
+    if (!silent) showToast('請先啟動計時器再套用分鐘數');
+    return;
+  }
+  const mins = Math.max(1, Math.round(elapsed / 60));
+  $('input-minutes').value = String(mins);
+  updateEnergyPreview();
+  if (!silent) {
+    audio.playUiTap();
+    showToast(`⏱️ 已套用計時結果：${mins} 分鐘`);
+  }
+}
+
+function toggleTimer() {
+  audio.playUiTap();
+  if (state.timerRunning) {
+    stopTimerInterval();
+    applyTimerToMinutes(true);
+    return;
+  }
+  state.timerRunning = true;
+  renderTimerDisplay();
+  state.timerIntervalId = setInterval(() => {
+    if (state.timerMode === 'up') {
+      state.timerElapsedSec += 1;
+    } else {
+      state.timerRemainingSec = Math.max(0, state.timerRemainingSec - 1);
+      if (state.timerRemainingSec === 0) {
+        stopTimerInterval();
+        applyTimerToMinutes(true);
+        audio.playWorkoutLogged();
+        showToast('⏱️ 倒數計時完成！已自動填入運動分鐘數', 'success');
+        return;
+      }
+    }
+    renderTimerDisplay();
+  }, 1000);
+}
+
+function switchWorkoutTab(tab) {
+  audio.playUiTap();
+  const isQuick = tab === 'quick';
+  $('tab-quick').classList.toggle('active', isQuick);
+  $('tab-quick').setAttribute('aria-selected', String(isQuick));
+  $('tab-camera').classList.toggle('active', !isQuick);
+  $('tab-camera').setAttribute('aria-selected', String(!isQuick));
+  $('panel-quick').classList.toggle('hidden', !isQuick);
+  $('panel-camera').classList.toggle('hidden', isQuick);
+
+  if (isQuick && state.camController) {
+    stopCameraCounterUI();
+  }
+}
+
+function stopCameraCounterUI() {
+  if (state.camController) {
+    state.camController.stop();
+    state.camController = null;
+  }
+  $('btn-cam-start').textContent = '▶ 啟動鏡頭偵測';
+  $('cam-placeholder').classList.remove('hidden');
+  $('cam-hint').textContent = '鏡頭已停止';
+}
+
+async function toggleCameraCounterUI() {
+  if (state.camController) {
+    stopCameraCounterUI();
+    audio.playUiTap();
+    return;
+  }
+
+  $('cam-error').classList.add('hidden');
+  $('btn-cam-start').disabled = true;
+  $('btn-cam-start').textContent = '載入中…';
+
+  try {
+    state.camReps = 0;
+    $('cam-rep-count').textContent = '0';
+    $('btn-cam-save').disabled = true;
+
+    const ctrl = await startCameraCounter({
+      videoEl: $('cam-video'),
+      canvasEl: $('cam-overlay'),
+      exercise: state.camExercise,
+      onRep(reps) {
+        state.camReps = reps;
+        $('cam-rep-count').textContent = String(reps);
+        $('btn-cam-save').disabled = reps <= 0;
+        if (reps > 0) audio.playCrystal();
+      },
+      onStatus({ message }) {
+        $('cam-hint').textContent = message;
+      },
+    });
+
+    state.camController = ctrl;
+    $('cam-placeholder').classList.add('hidden');
+    $('btn-cam-start').textContent = '⏹ 停止偵測';
+  } catch (err) {
+    $('cam-error-text').textContent = err.message || '無法啟動鏡頭偵測，請改用快速打卡。';
+    $('cam-error').classList.remove('hidden');
+    $('btn-cam-start').textContent = '▶ 啟動鏡頭偵測';
+  } finally {
+    $('btn-cam-start').disabled = false;
+  }
+}
+
+// ============================================================================
+// Sheet 3: Room Settings & Join
+// ============================================================================
+function renderRoomSheet() {
+  const room = state.room;
+  if (!room) return;
+
+  $('room-sheet-name').textContent = room.name || room.code;
+  $('room-sheet-code').textContent = room.code;
+  $('room-offline-tag').classList.toggle('hidden', !state.offline);
+  $('join-room-code').value = room.code;
+
+  // Switch identity chips
+  const switchEl = $('switch-member-list');
+  switchEl.innerHTML = '';
+  for (const m of room.members || []) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `chip ${m.id === state.activeMemberId ? 'selected' : ''}`;
+    btn.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(m.avatarColor || '#38bdf8')};margin-right:6px;"></span>${escapeHtml(m.name)}`;
+    btn.addEventListener('click', () => {
+      saveActiveMemberId(room.code, m.id);
+      audio.playUiTap();
+      renderRoomSheet();
+      showToast(`已切換身份為「${m.name}」`);
+    });
+    switchEl.appendChild(btn);
+  }
+}
+
+function initColorSwatches() {
+  const row = $('join-color-row');
+  row.innerHTML = '';
+  AVATAR_COLORS.forEach((hex, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `color-swatch ${idx === 0 ? 'selected' : ''}`;
+    btn.style.background = hex;
+    btn.setAttribute('aria-label', `選擇顏色 ${hex}`);
+    btn.addEventListener('click', () => {
+      state.selectedColor = hex;
+      row.querySelectorAll('.color-swatch').forEach((s) => s.classList.remove('selected'));
+      btn.classList.add('selected');
+      audio.playUiTap();
+    });
+    row.appendChild(btn);
+  });
+}
+
+// ============================================================================
+// Sheet 4: 4-Chapter Island Mystery Decryption
+// ============================================================================
+function launchConfetti() {
+  const layer = $('confetti-layer');
+  if (!layer) return;
+  const colors = ['#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#f97316'];
+  for (let i = 0; i < 36; i += 1) {
+    const piece = document.createElement('div');
+    piece.className = 'confetti-piece';
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.background = colors[i % colors.length];
+    piece.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 160)}px`);
+    piece.style.animationDelay = `${(Math.random() * 0.35).toFixed(2)}s`;
+    layer.appendChild(piece);
+    setTimeout(() => piece.remove(), 2600);
+  }
+}
+
+function renderMysterySheet() {
+  const room = state.room;
+  const mysteries = room?.mysteries;
+  const listEl = $('mystery-list');
+  if (!listEl || !mysteries) return;
+
+  const chapters = mysteries.chapters || [];
+  const solvedCount = (mysteries.solvedChapters || []).length;
+  $('mystery-clues-summary').textContent = `已收集 ${mysteries.cluesFound || 0} 枚線索碎片 · 已破關 ${solvedCount}/${chapters.length || 4}`;
+
+  // Preserve any typed cipher drafts before re-rendering
+  const draftAnswers = {};
+  listEl.querySelectorAll('[data-cipher-input]').forEach((inp) => {
+    draftAnswers[inp.dataset.cipherInput] = inp.value;
+  });
+
+  listEl.innerHTML = '';
+
+  for (const ch of chapters) {
+    const card = document.createElement('div');
+    const stateCls = ch.solved ? 'solved' : ch.readyToSolve ? 'ready' : '';
+    const focusCls = state.focusedMysteryChapterId === ch.id ? 'focused-card' : '';
+    card.className = `card mystery-card ${stateCls} ${focusCls}`;
+    card.dataset.chapterCard = String(ch.id);
+
+    const statusBadge = ch.solved
+      ? '<span class="mystery-status-pill solved">✅ 已破關 (+80 能量)</span>'
+      : ch.readyToSolve
+        ? '<span class="mystery-status-pill ready">🔓 線索齊全・可解鎖！</span>'
+        : `<span class="mystery-status-pill locked">🔒 需 ${ch.requiredClues} 枚線索</span>`;
+
+    const customBadge = ch.isCustom
+      ? `<span class="custom-tag">朋友出題${ch.createdBy ? ` · ${escapeHtml(ch.createdBy)}` : ''}</span>`
+      : '';
+
+    const unlockedHtml = (ch.unlockedClues || [])
+      .map((clue, idx) => `<div class="clue-item">線索 ${idx + 1}：${escapeHtml(clue)}</div>`)
+      .join('');
+
+    const lockedCount = Math.max(0, (ch.totalClues || 1) - (ch.unlockedClues || []).length);
+    const lockedHtml =
+      lockedCount > 0 && !ch.solved
+        ? `<div class="clue-locked">🔒 尚有 ${lockedCount} 條線索未解鎖（拍照打卡 +2 線索，找水晶 +1 線索）</div>`
+        : '';
+
+    const hintMsg = state.mysteryHints[ch.id]
+      ? `<div style="font-size:12px;color:#fde68a;">💡 ${escapeHtml(state.mysteryHints[ch.id])}</div>`
+      : '';
+
+    const draftVal = draftAnswers[String(ch.id)] || '';
+    const has3dGate = !ch.isCustom && ch.id >= 1 && ch.id <= 4;
+
+    card.innerHTML = `
+      <div class="mystery-head">
+        <div>
+          <div class="mystery-title">第 ${ch.id} 章 · ${escapeHtml(ch.title)} ${customBadge}</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${escapeHtml(ch.subtitle || '')}</div>
+        </div>
+        ${statusBadge}
+      </div>
+
+      ${ch.riddle ? `<div style="font-size:13px;color:var(--text-secondary);line-height:1.5;">${escapeHtml(ch.riddle)}</div>` : ''}
+
+      <div class="clue-list">
+        ${unlockedHtml}
+        ${lockedHtml}
+      </div>
+
+      ${
+        ch.solved
+          ? `<div class="story-box">📜 ${escapeHtml(ch.story || '機關已成功解開！')}</div>`
+          : `
+            <div class="cipher-row">
+              <input
+                type="text"
+                maxlength="16"
+                class="input cipher-input"
+                data-cipher-input="${ch.id}"
+                placeholder="輸入通關密碼"
+                value="${escapeHtml(draftVal)}"
+              />
+              <button type="button" class="btn btn-primary" data-solve-btn="${ch.id}">解開機關</button>
+            </div>
+            ${hintMsg}
+          `
+      }
+
+      ${
+        has3dGate
+          ? `<div><button type="button" class="btn btn-sm" data-focus-mystery="${ch.id}">📍 聚焦 3D 機關門</button></div>`
+          : ''
+      }
+    `;
+    listEl.appendChild(card);
+  }
+}
+
+async function handleSolveMystery(chapterId, answer) {
+  const cleaned = String(answer || '').trim();
+  if (!cleaned) {
+    showToast('請輸入 4 位數密碼', 'warn');
+    return;
+  }
+  const me = getActiveMember();
+  try {
+    const res = await solveMystery(state.roomCode, chapterId, {
+      memberId: me?.id,
+      answer: cleaned,
+    });
+    if (res.correct) {
+      delete state.mysteryHints[chapterId];
+      applyRoomData(res);
+      audio.playIslandUnlock();
+      world.triggerMysteryBurst?.(chapterId);
+      launchConfetti();
+      if (res.newlyUnlockedIsland) {
+        showToast(
+          `🎉 解開第 ${chapterId} 章並解鎖第 ${res.newlyUnlockedIsland} 座浮空島！（+${res.energyGained || 80} 能量）`,
+          'success'
+        );
+      } else {
+        showToast(`🎉 成功解開第 ${chapterId} 章機關！團隊能量 +${res.energyGained || 80}`, 'success');
+      }
+    } else {
+      state.mysteryHints[chapterId] = res.hint || '密碼不對，再對照看看線索中的數字吧！';
+      audio.playStuckAlert();
+      showToast(`💡 ${state.mysteryHints[chapterId]}`, 'warn');
+      renderMysterySheet();
+    }
+  } catch (e) {
+    showToast(`驗證密碼失敗：${e.message}`, 'warn');
+  }
+}
+
+// ============================================================================
+// Mobile Virtual Joystick & Glide Touch Controls
+// ============================================================================
+function initMobileControls() {
+  const zone = $('joystick-zone');
+  const knob = $('joystick-knob');
+  const maxR = 34;
+  let activePointerId = null;
+  let center = { x: 0, y: 0 };
+
+  function resetStick() {
+    activePointerId = null;
+    knob.style.transform = 'translate(0px, 0px)';
+    virtualInput.moveX = 0;
+    virtualInput.moveY = 0;
+    player.setVirtualInput({ ...virtualInput });
+  }
+
+  zone.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    activePointerId = e.pointerId;
+    zone.setPointerCapture(e.pointerId);
+    const rect = zone.getBoundingClientRect();
+    center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    updateStick(e.clientX, e.clientY);
+  });
+
+  zone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== activePointerId) return;
+    e.stopPropagation();
+    updateStick(e.clientX, e.clientY);
+  });
+
+  zone.addEventListener('pointerup', (e) => {
+    if (e.pointerId === activePointerId) resetStick();
+  });
+  zone.addEventListener('pointercancel', (e) => {
+    if (e.pointerId === activePointerId) resetStick();
+  });
+
+  function updateStick(cx, cy) {
+    let dx = cx - center.x;
+    let dy = cy - center.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    virtualInput.moveX = dx / maxR;
+    virtualInput.moveY = -dy / maxR; // up on stick = forward (+1)
+    player.setVirtualInput({ ...virtualInput });
+  }
+
+  function bindHoldButton(btn, key) {
+    const setVal = (val) => {
+      virtualInput[key] = val;
+      btn.classList.toggle('active', val);
+      player.setVirtualInput({ ...virtualInput });
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      btn.setPointerCapture(e.pointerId);
+      setVal(true);
+    });
+    btn.addEventListener('pointerup', () => setVal(false));
+    btn.addEventListener('pointercancel', () => setVal(false));
+  }
+
+  bindHoldButton($('btn-touch-jump'), 'jump');
+  bindHoldButton($('btn-touch-boost'), 'boost');
+}
+
+// ============================================================================
+// Canvas Raycasting for Friend Avatars
+// ============================================================================
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+let pointerDownPos = null;
+let pointerDownTime = 0;
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+  pointerDownTime = performance.now();
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  if (!pointerDownPos) return;
+  const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  const elapsed = performance.now() - pointerDownTime;
+  pointerDownPos = null;
+
+  // Only treat as tap/click if minimal drag and quick press
+  if (dist > 8 || elapsed > 380) return;
+
+  const rect = canvas.getBoundingClientRect();
+  pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+  raycaster.setFromCamera(pointerNDC, camera);
+  const memberInteractables = world.getMemberInteractables();
+  const mysteryInteractables = world.getMysteryInteractables ? world.getMysteryInteractables() : [];
+  const hits = raycaster.intersectObjects([...memberInteractables, ...mysteryInteractables], true);
+  if (!hits.length) return;
+
+  let obj = hits[0].object;
+  let memberId = null;
+  let chapterId = null;
+  while (obj) {
+    if (obj.userData?.type === 'member' && obj.userData.memberId) {
+      memberId = obj.userData.memberId;
+      break;
+    }
+    if (obj.userData?.type === 'mystery' && obj.userData.chapterId) {
+      chapterId = obj.userData.chapterId;
+      break;
+    }
+    obj = obj.parent;
+  }
+
+  if (memberId) {
+    state.focusedMemberId = memberId;
+    const pos = world.getMemberPosition(memberId);
+    if (pos) {
+      player.focusOnPosition(pos);
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    openSheet('team');
+    const me = getActiveMember();
+    if (!me || me.id !== memberId) {
+      openCheerComposer(memberId);
+    }
+  } else if (chapterId) {
+    state.focusedMysteryChapterId = chapterId;
+    const pos = world.getMysteryPosition?.(chapterId);
+    if (pos) {
+      player.focusOnPosition(pos);
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    openSheet('mystery');
+    const cardEl = document.querySelector(`[data-chapter-card="${chapterId}"]`);
+    cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+});
+
+// ============================================================================
+// Event Bindings
+// ============================================================================
+function bindEvents() {
+  // Top HUD
+  $('btn-room').addEventListener('click', () => openSheet('room'));
+  $('btn-copy-invite').addEventListener('click', copyInviteLink);
+  $('btn-energy-info').addEventListener('click', () => openSheet('team'));
+  $('btn-sky').addEventListener('click', cycleSkyPreset);
+  $('btn-camera').addEventListener('click', toggleCamera);
+  $('btn-sound').addEventListener('click', () => {
+    const nextMuted = !audio.isMuted();
+    audio.setMuted(nextMuted);
+    $('sound-icon').textContent = nextMuted ? '🔇' : '🔊';
+    if (!nextMuted) audio.playUiTap();
+  });
+
+  // Bottom Action Bar
+  $('btn-open-team').addEventListener('click', () => openSheet('team'));
+  $('btn-open-workout').addEventListener('click', () => openSheet('workout'));
+  $('btn-open-mystery').addEventListener('click', () => openSheet('mystery'));
+  $('btn-toggle-glide').addEventListener('click', () => {
+    state.glideControlsOpen = !state.glideControlsOpen;
+    $('mobile-controls').classList.toggle('hidden', !state.glideControlsOpen);
+    $('btn-toggle-glide').classList.toggle('active', state.glideControlsOpen);
+    audio.playUiTap();
+    if (state.glideControlsOpen) {
+      showToast('🪂 虛擬搖桿已開啟，按住「跳躍/滑翔」飛向浮空島！');
+    }
+  });
+
+  // Sheet close buttons & backdrop
+  $('sheet-backdrop').addEventListener('click', () => closeSheets());
+  document.querySelectorAll('[data-close-sheet]').forEach((btn) => {
+    btn.addEventListener('click', () => closeSheets());
+  });
+
+  // --- Team Sheet Interactions ---
+  $('btn-toggle-my-stuck').addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) return;
+    if (me.isManualStuck) {
+      try {
+        const res = await updateStuckStatus(state.roomCode, {
+          memberId: me.id,
+          isStuck: false,
+          stuckReason: '',
+        });
+        applyRoomData(res);
+        audio.playUiTap();
+        showToast('🎉 太棒了！已解除你的卡關狀態', 'success');
+      } catch (e) {
+        showToast(`更新失敗：${e.message}`, 'warn');
+      }
+    } else {
+      $('stuck-form-panel').classList.toggle('hidden');
+      audio.playUiTap();
+    }
+  });
+
+  $('btn-cancel-stuck').addEventListener('click', () => {
+    $('stuck-form-panel').classList.add('hidden');
+  });
+
+  $('stuck-reason-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-reason]');
+    if (!chip) return;
+    $('stuck-reason-chips').querySelectorAll('.chip').forEach((c) => c.classList.remove('selected'));
+    chip.classList.add('selected');
+    $('input-stuck-reason').value = chip.dataset.reason;
+    audio.playUiTap();
+  });
+
+  $('btn-submit-stuck').addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) return;
+    const reason = $('input-stuck-reason').value.trim() || '今天有點提不起勁，需要大家拉一把！';
+    try {
+      const res = await updateStuckStatus(state.roomCode, {
+        memberId: me.id,
+        isStuck: true,
+        stuckReason: reason,
+      });
+      $('stuck-form-panel').classList.add('hidden');
+      applyRoomData(res);
+      audio.playStuckAlert();
+      showToast('🆘 已發送卡關訊號，同伴會看到並來幫你打氣！', 'warn');
+    } catch (e) {
+      showToast(`發送失敗：${e.message}`, 'warn');
+    }
+  });
+
+  // Delegated clicks on teammate cards
+  $('team-list').addEventListener('click', (e) => {
+    const cheerBtn = e.target.closest('[data-cheer-btn]');
+    if (cheerBtn) {
+      openCheerComposer(cheerBtn.dataset.cheerBtn);
+      return;
+    }
+    const focusTarget = e.target.closest('[data-focus-btn], [data-focus-member]');
+    if (focusTarget) {
+      const id = focusTarget.dataset.focusBtn || focusTarget.dataset.focusMember;
+      focusOnMember(id);
+    }
+  });
+
+  $('btn-close-cheer').addEventListener('click', () => {
+    $('cheer-composer').classList.add('hidden');
+    state.cheerTargetId = null;
+  });
+
+  $('cheer-emoji-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-emoji]');
+    if (!chip) return;
+    $('cheer-emoji-chips').querySelectorAll('.chip').forEach((c) => c.classList.remove('selected'));
+    chip.classList.add('selected');
+    state.cheerEmoji = chip.dataset.emoji;
+    if (chip.dataset.msg) {
+      $('input-cheer-msg').value = chip.dataset.msg;
+    }
+    audio.playUiTap();
+  });
+
+  $('btn-send-cheer').addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me || !state.cheerTargetId) return;
+    const targetId = state.cheerTargetId;
+    const message = $('input-cheer-msg').value.trim() || '加油！一起動起來！';
+    try {
+      const res = await sendCheer(state.roomCode, {
+        fromMemberId: me.id,
+        toMemberId: targetId,
+        emoji: state.cheerEmoji,
+        message,
+      });
+      applyRoomData(res);
+      audio.playCheer();
+      world.triggerCheerBurst(targetId, CHEER_COLORS[state.cheerEmoji] || '#fbbf24');
+      $('cheer-composer').classList.add('hidden');
+      state.cheerTargetId = null;
+
+      if (res.newlyUnlockedIsland) {
+        audio.playIslandUnlock();
+        showToast(`🏝️ 團隊士氣爆棚！解鎖第 ${res.newlyUnlockedIsland} 座浮空島！`, 'cheer');
+      } else {
+        showToast(`${state.cheerEmoji} 鼓勵已送出！團隊能量 +5`, 'cheer');
+      }
+    } catch (e) {
+      showToast(`送出鼓勵失敗：${e.message}`, 'warn');
+    }
+  });
+
+  // One-tap Share Report Card
+  $('btn-share-report')?.addEventListener('click', shareTeamReport);
+
+  // Delegated clicks & Enter on photo wall & lightbox social interactions
+  function bindPhotoSocialContainer(container) {
+    if (!container) return;
+    container.addEventListener('click', (e) => {
+      const reactBtn = e.target.closest('[data-react-workout]');
+      if (reactBtn) {
+        handleWorkoutReact(reactBtn.dataset.reactWorkout, {
+          emoji: reactBtn.dataset.reactEmoji,
+        });
+        return;
+      }
+
+      const sendBtn = e.target.closest('[data-comment-send]');
+      if (sendBtn) {
+        const wid = sendBtn.dataset.commentSend;
+        const inp = container.querySelector(`[data-comment-input="${CSS.escape(wid)}"]`);
+        const text = (inp?.value || '').trim();
+        if (!text) {
+          showToast('請先輸入鼓勵留言', 'warn');
+          return;
+        }
+        if (inp) inp.value = '';
+        handleWorkoutReact(wid, { comment: text });
+        return;
+      }
+
+      const img = e.target.closest('[data-open-lightbox]');
+      if (img) {
+        openPhotoLightbox(img.dataset.openLightbox, img.dataset.photoCaption);
+      }
+    });
+
+    container.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const inp = e.target.closest('[data-comment-input]');
+      if (!inp) return;
+      e.preventDefault();
+      const wid = inp.dataset.commentInput;
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = '';
+      handleWorkoutReact(wid, { comment: text });
+    });
+  }
+
+  bindPhotoSocialContainer($('photo-wall-grid'));
+  bindPhotoSocialContainer($('lightbox-social'));
+
+  $('btn-close-lightbox').addEventListener('click', closePhotoLightbox);
+  $('photo-lightbox').addEventListener('click', (e) => {
+    if (e.target === $('photo-lightbox')) closePhotoLightbox();
+  });
+
+  // Custom Friend Puzzle Builder
+  $('btn-create-custom-mystery')?.addEventListener('click', async () => {
+    const me = getActiveMember();
+    const title = ($('custom-mystery-title')?.value || '').trim();
+    const riddle = ($('custom-mystery-riddle')?.value || '').trim();
+    const clue1 = ($('custom-mystery-clue1')?.value || '').trim();
+    const clue2 = ($('custom-mystery-clue2')?.value || '').trim();
+    const answer = ($('custom-mystery-answer')?.value || '').trim();
+    const story = ($('custom-mystery-story')?.value || '').trim();
+    const clues = [clue1, clue2].filter(Boolean);
+
+    if (!title || !riddle || !answer || clues.length === 0) {
+      showToast('請填寫關卡名稱、謎題描述、至少一條線索與通關密碼', 'warn');
+      return;
+    }
+
+    try {
+      const res = await createCustomMystery(state.roomCode, {
+        memberId: me?.id,
+        title,
+        riddle,
+        clues,
+        answer,
+        story: story || undefined,
+      });
+      $('custom-mystery-title').value = '';
+      $('custom-mystery-riddle').value = '';
+      $('custom-mystery-clue1').value = '';
+      $('custom-mystery-clue2').value = '';
+      $('custom-mystery-answer').value = '';
+      $('custom-mystery-story').value = '';
+      const details = $('custom-mystery-details');
+      if (details) details.open = false;
+
+      applyRoomData(res);
+      audio.playWorkoutLogged();
+      showToast(`✨ 已發布自訂謎題「${title}」，快叫朋友來猜！`, 'success');
+    } catch (e) {
+      showToast(`發布謎題失敗：${e.message}`, 'warn');
+    }
+  });
+
+  // Delegated clicks & Enter on Mystery sheet
+  $('mystery-list').addEventListener('click', (e) => {
+    const solveBtn = e.target.closest('[data-solve-btn]');
+    if (solveBtn) {
+      const chId = Number(solveBtn.dataset.solveBtn);
+      const inp = $('mystery-list').querySelector(`[data-cipher-input="${chId}"]`);
+      handleSolveMystery(chId, inp?.value || '');
+      return;
+    }
+    const focusBtn = e.target.closest('[data-focus-mystery]');
+    if (focusBtn) {
+      const chId = Number(focusBtn.dataset.focusMystery);
+      state.focusedMysteryChapterId = chId;
+      const pos = world.getMysteryPosition?.(chId);
+      if (pos) {
+        player.focusOnPosition(pos);
+        state.cameraMode = 'orbit';
+        updateCameraButton();
+      }
+      audio.playUiTap();
+      renderMysterySheet();
+    }
+  });
+
+  $('mystery-list').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const inp = e.target.closest('[data-cipher-input]');
+    if (!inp) return;
+    e.preventDefault();
+    handleSolveMystery(Number(inp.dataset.cipherInput), inp.value);
+  });
+
+  // Workout photo upload, watermark toggle & remove
+  async function processSelectedPhoto(file, showSuccessToast = true) {
+    try {
+      const addWatermark = Boolean($('check-photo-watermark')?.checked);
+      const compressed = await compressWorkoutPhoto(file, {
+        addWatermark,
+        watermarkText: buildWatermarkText(),
+      });
+      setPendingPhoto(compressed, file);
+      if (showSuccessToast) {
+        audio.playUiTap();
+        showToast('📸 運動照片已就緒！打卡即獲 +25 能量 & +2 線索', 'success');
+      }
+    } catch (err) {
+      setPendingPhoto(null);
+      showToast(`照片處理失敗：${err.message || '請重新選擇圖片'}`, 'warn');
+    }
+  }
+
+  $('input-workout-photo').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processSelectedPhoto(file, true);
+  });
+
+  $('check-photo-watermark')?.addEventListener('change', async () => {
+    audio.playUiTap();
+    if (state.pendingPhotoFile) {
+      await processSelectedPhoto(state.pendingPhotoFile, false);
+    }
+  });
+
+  $('btn-remove-photo').addEventListener('click', () => {
+    setPendingPhoto(null);
+    audio.playUiTap();
+  });
+
+  // --- Workout Sheet Interactions ---
+  $('tab-quick').addEventListener('click', () => switchWorkoutTab('quick'));
+  $('tab-camera').addEventListener('click', () => switchWorkoutTab('camera'));
+
+  $('timer-mode-up').addEventListener('click', () => {
+    stopTimerInterval();
+    state.timerMode = 'up';
+    $('timer-mode-up').classList.add('selected');
+    $('timer-mode-down').classList.remove('selected');
+    $('countdown-presets').classList.add('hidden');
+    renderTimerDisplay();
+  });
+
+  $('timer-mode-down').addEventListener('click', () => {
+    stopTimerInterval();
+    state.timerMode = 'down';
+    $('timer-mode-down').classList.add('selected');
+    $('timer-mode-up').classList.remove('selected');
+    $('countdown-presets').classList.remove('hidden');
+    renderTimerDisplay();
+  });
+
+  $('countdown-presets').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-cd]');
+    if (!chip) return;
+    stopTimerInterval();
+    $('countdown-presets').querySelectorAll('.chip').forEach((c) => c.classList.remove('selected'));
+    chip.classList.add('selected');
+    const sec = Number(chip.dataset.cd) || 300;
+    state.timerCountdownTotalSec = sec;
+    state.timerRemainingSec = sec;
+    renderTimerDisplay();
+  });
+
+  $('btn-timer-toggle').addEventListener('click', toggleTimer);
+  $('btn-timer-reset').addEventListener('click', () => {
+    stopTimerInterval();
+    state.timerElapsedSec = 0;
+    state.timerRemainingSec = state.timerCountdownTotalSec;
+    renderTimerDisplay();
+  });
+  $('btn-timer-apply').addEventListener('click', () => applyTimerToMinutes(false));
+
+  $('exercise-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-ex]');
+    if (!chip) return;
+    $('exercise-chips').querySelectorAll('.chip').forEach((c) => c.classList.remove('selected'));
+    chip.classList.add('selected');
+    state.selectedExercise = chip.dataset.ex;
+    audio.playUiTap();
+  });
+
+  $('input-minutes').addEventListener('input', updateEnergyPreview);
+  $('input-reps').addEventListener('input', updateEnergyPreview);
+
+  $('btn-submit-workout').addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) return;
+    const minutes = Math.max(0, Number($('input-minutes').value) || 0);
+    const reps = Math.max(0, Number($('input-reps').value) || 0);
+    if (minutes === 0 && reps === 0) {
+      showToast('請輸入運動分鐘數或次數', 'warn');
+      return;
+    }
+    const note = $('input-note').value.trim();
+    const clearStuck = !$('clear-stuck-wrap').classList.contains('hidden') && $('check-clear-stuck').checked;
+    const mode = state.timerElapsedSec > 0 || state.timerRemainingSec < state.timerCountdownTotalSec ? 'timer' : 'quick';
+
+    try {
+      const res = await logWorkout(state.roomCode, {
+        memberId: me.id,
+        exercise: state.selectedExercise,
+        minutes,
+        reps,
+        mode,
+        note,
+        clearStuck,
+        photoDataUrl: state.pendingPhotoDataUrl || undefined,
+      });
+      applyRoomData(res);
+      audio.playWorkoutLogged();
+      world.triggerCheerBurst(me.id, '#34d399');
+      $('input-note').value = '';
+      setPendingPhoto(null);
+      closeSheets(true);
+
+      const clueText = res.cluesGained ? ` · +${res.cluesGained} 線索` : '';
+      if (res.newlyUnlockedIsland) {
+        audio.playIslandUnlock();
+        showToast(
+          `🏝️ 恭喜解鎖第 ${res.newlyUnlockedIsland} 座浮空島！（+${res.energyGained || 0} 能量${clueText}）`,
+          'success'
+        );
+      } else {
+        showToast(`⚡ 打卡成功！+${res.energyGained || 0} 能量${clueText}`, 'success');
+      }
+    } catch (e) {
+      showToast(`記錄失敗：${e.message}`, 'warn');
+    }
+  });
+
+  // Camera counter controls
+  $('cam-exercise-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-cam-ex]');
+    if (!chip) return;
+    $('cam-exercise-chips').querySelectorAll('.chip').forEach((c) => c.classList.remove('selected'));
+    chip.classList.add('selected');
+    state.camExercise = chip.dataset.camEx;
+    if (state.camController) {
+      state.camController.setExercise(state.camExercise);
+    }
+    audio.playUiTap();
+  });
+
+  $('btn-cam-start').addEventListener('click', toggleCameraCounterUI);
+  $('btn-cam-reset').addEventListener('click', () => {
+    state.camReps = 0;
+    $('cam-rep-count').textContent = '0';
+    $('btn-cam-save').disabled = true;
+    state.camController?.reset();
+    audio.playUiTap();
+  });
+  $('btn-cam-fallback').addEventListener('click', () => switchWorkoutTab('quick'));
+
+  $('btn-cam-save').addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me || state.camReps <= 0) return;
+    const reps = state.camReps;
+    const label = CAM_EX_LABELS[state.camExercise] || '深蹲';
+    const estMins = Math.max(1, Math.round(reps * 0.08));
+    stopCameraCounterUI();
+
+    try {
+      const res = await logWorkout(state.roomCode, {
+        memberId: me.id,
+        exercise: label,
+        minutes: estMins,
+        reps,
+        mode: 'camera',
+        note: `AI 鏡頭自動計數 ${reps} 下`,
+        clearStuck: true,
+        photoDataUrl: state.pendingPhotoDataUrl || undefined,
+      });
+      applyRoomData(res);
+      audio.playWorkoutLogged();
+      world.triggerCheerBurst(me.id, '#38bdf8');
+      setPendingPhoto(null);
+      closeSheets(true);
+      const clueText = res.cluesGained ? ` · +${res.cluesGained} 線索` : '';
+      if (res.newlyUnlockedIsland) {
+        audio.playIslandUnlock();
+        showToast(`🏝️ 鏡頭打卡解鎖第 ${res.newlyUnlockedIsland} 座浮空島！`, 'success');
+      } else {
+        showToast(`📷 已存入 ${label} ${reps} 下（+${res.energyGained || 0} 能量${clueText}）`, 'success');
+      }
+    } catch (e) {
+      showToast(`儲存失敗：${e.message}`, 'warn');
+    }
+  });
+
+  // --- Room Sheet Interactions ---
+  $('btn-sheet-copy-url').addEventListener('click', copyInviteLink);
+
+  $('btn-join-room').addEventListener('click', async () => {
+    const code = ($('join-room-code').value || '').trim().toUpperCase();
+    const memberName = ($('join-member-name').value || '').trim();
+    const weeklyGoalMins = Math.max(10, Number($('join-weekly-goal').value) || 120);
+    if (!code || !memberName) {
+      showToast('請輸入房間代碼與你的暱稱', 'warn');
+      return;
+    }
+    try {
+      const res = await joinRoom(code, {
+        memberName,
+        avatarColor: state.selectedColor,
+        weeklyGoalMins,
+      });
+      if (res.member?.id) {
+        saveActiveMemberId(code, res.member.id);
+      }
+      updateUrlRoomParam(code);
+      applyRoomData(res);
+      $('join-member-name').value = '';
+      audio.playWorkoutLogged();
+      showToast(`🎉 歡迎 ${memberName} 加入「${res.room?.name || code}」！`, 'success');
+      closeSheets(true);
+    } catch (e) {
+      showToast(`加入房間失敗：${e.message}`, 'warn');
+    }
+  });
+
+  $('btn-create-room').addEventListener('click', async () => {
+    const roomName = ($('create-room-name').value || '').trim();
+    const memberName = ($('create-member-name').value || '').trim();
+    const weeklyGoalMins = Math.max(10, Number($('create-weekly-goal').value) || 150);
+    if (!roomName || !memberName) {
+      showToast('請輸入房間名稱與你的暱稱', 'warn');
+      return;
+    }
+    try {
+      const res = await createRoom({
+        roomName,
+        memberName,
+        avatarColor: state.selectedColor,
+        weeklyGoalMins,
+      });
+      const newCode = res.room?.code;
+      if (newCode && res.member?.id) {
+        saveActiveMemberId(newCode, res.member.id);
+        updateUrlRoomParam(newCode);
+      }
+      applyRoomData(res);
+      $('create-room-name').value = '';
+      $('create-member-name').value = '';
+      audio.playIslandUnlock();
+      showToast(`✨ 已建立「${roomName}」（代碼 ${newCode}）`, 'success');
+      closeSheets(true);
+    } catch (e) {
+      showToast(`建立房間失敗：${e.message}`, 'warn');
+    }
+  });
+
+  // Keyboard shortcuts (ignored while typing in inputs)
+  window.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) {
+      return;
+    }
+    if (e.code === 'KeyT') {
+      e.preventDefault();
+      cycleSkyPreset();
+    } else if (e.code === 'KeyC') {
+      e.preventDefault();
+      toggleCamera();
+    } else if (e.code === 'Escape') {
+      if (!$('photo-lightbox').classList.contains('hidden')) {
+        closePhotoLightbox();
+      } else if (state.activeSheet) {
+        closeSheets();
+      }
+    }
+  });
+
+  // Window Resize
+  window.addEventListener('resize', () => {
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+  });
+}
+
+// ============================================================================
+// Crystal Collection Check & Animation Loop
+// ============================================================================
+function checkCrystalProximity(playerPos) {
+  const crystals = world.getCrystalMeshes();
+  for (const c of crystals) {
+    if (c.userData?.collected) continue;
+    if (c.position.distanceTo(playerPos) < 4.2) {
+      c.userData.collected = true;
+      c.visible = false;
+      state.collectedCrystals += 1;
+      $('crystal-counter').textContent = `💎 ${state.collectedCrystals}/8`;
+      audio.playCrystal();
+      const relicId = c.userData?.crystalId || `crystal_${state.collectedCrystals}`;
+      const me = getActiveMember();
+      discoverRelic(state.roomCode, { memberId: me?.id, relicId })
+        .then((res) => {
+          applyRoomData(res);
+          if (res.newlyDiscovered) {
+            showToast(
+              `💎 發現水晶遺物！（${state.collectedCrystals}/8）+10 能量 & +1 解密線索`,
+              'success'
+            );
+          } else {
+            showToast(`💎 收集到能量水晶！（${state.collectedCrystals}/8）`, 'success');
+          }
+        })
+        .catch(() => {
+          showToast(`💎 收集到能量水晶！（${state.collectedCrystals}/8）`, 'success');
+        });
+    }
+  }
+}
+
+let lastTime = performance.now();
+let elapsedSec = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  lastTime = now;
+  elapsedSec += dt;
+
+  const pState = player.update(dt);
+  world.update(dt, elapsedSec);
+  if (pState?.position) {
+    checkCrystalProximity(pState.position);
+  }
+  renderer.render(scene, camera);
+}
+
+// ============================================================================
+// Verification & Debug Bridge
+// ============================================================================
+window.__SKYCREST__ = {
+  setSkyPreset(presetName) {
+    return applySkyPreset(presetName, true);
+  },
+  openSheet(name) {
+    openSheet(name);
+  },
+  closeSheets() {
+    closeSheets(true);
+  },
+  getState() {
+    return {
+      roomCode: state.roomCode,
+      roomName: state.room?.name || null,
+      skyPreset: state.skyPreset,
+      cameraMode: state.cameraMode,
+      teamEnergy: state.room?.teamEnergy ?? 0,
+      unlockedIslands: state.room?.unlockedIslands ?? 1,
+      stuckCount: state.room?.stuckCount ?? 0,
+      memberCount: state.room?.members?.length ?? 0,
+      activeMemberId: state.activeMemberId,
+      collectedCrystals: state.collectedCrystals,
+      cluesFound: state.room?.mysteries?.cluesFound ?? 0,
+      solvedChapters: state.room?.mysteries?.solvedChapters ?? [],
+      photoWorkoutCount: (state.room?.workouts || []).filter((w) => Boolean(w.photoDataUrl)).length,
+      offline: state.offline,
+      activeSheet: state.activeSheet,
+    };
+  },
+};
+
+// ============================================================================
+// Boot
+// ============================================================================
+initColorSwatches();
+initMobileControls();
+bindEvents();
+applySkyPreset('daylight', true);
+updateCameraButton();
+fetchRoomState(true);
+
+// Poll room state every 8 seconds for cross-device updates
+setInterval(() => {
+  fetchRoomState(false);
+}, 8000);
+
+requestAnimationFrame(animate);

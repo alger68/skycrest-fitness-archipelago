@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e3a5f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="天際健身群島" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>天際健身群島 — Skycrest Fitness Archipelago</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%230f172a'/%3E%3Cpath d='M36 112 Q96 58 156 112 L134 142 Q96 154 58 142 Z' fill='%2334d399'/%3E%3Cpath d='M58 142 Q96 154 134 142 L114 166 Q96 174 78 166 Z' fill='%2392623a'/%3E%3Cpolygon points='96,34 114,66 96,76 78,66' fill='%23fbbf24'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Cpath d='M12 38 Q32 20 52 38 L44 48 Q32 52 20 48 Z' fill='%2334d399'/%3E%3Cpath d='M20 48 Q32 52 44 48 L37 56 Q32 58 27 56 Z' fill='%2392623a'/%3E%3Cpolygon points='32,10 38,22 32,26 26,22' fill='%23fbbf24'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./src/styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body data-sky="daylight">
+  <canvas id="game-canvas" aria-label="天際健身群島 3D 世界"></canvas>
+
+  <!-- HUD Layer -->
+  <div id="hud-root">
+    <!-- Top Compact HUD Bar -->
+    <header class="top-hud">
+      <div class="top-group top-left">
+        <button id="btn-room" class="hud-btn room-badge" type="button" title="房間設定與切換身份">
+          <span id="conn-dot" class="status-dot"></span>
+          <span id="room-label">DEMO01</span>
+        </button>
+        <button id="btn-copy-invite" class="hud-btn" type="button" title="複製邀請連結分享給朋友">
+          <span>🔗</span>
+          <span>邀請</span>
+        </button>
+      </div>
+
+      <div class="energy-pill glass interactive" id="btn-energy-info" role="button" tabindex="0">
+        <div class="energy-meta">
+          <div class="energy-row">
+            <span class="energy-title">
+              <span>🏝️</span>
+              <span id="island-counter">1/4 浮空島</span>
+            </span>
+            <span class="energy-numbers" id="energy-value">0 / 150 能量</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="energy-bar-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+        <span class="crystal-chip" id="crystal-counter" title="滑翔收集能量水晶">💎 0/8</span>
+      </div>
+
+      <div class="top-group top-right">
+        <button id="btn-sky" class="hud-btn" type="button" title="切換天色 (快速鍵 T)">
+          <span id="sky-icon">☀️</span>
+          <span id="sky-label">白晝</span>
+        </button>
+        <button id="btn-camera" class="hud-btn" type="button" title="切換視角模式 (快速鍵 C)">
+          <span>🎥</span>
+          <span id="camera-label">跟隨</span>
+        </button>
+        <button id="btn-sound" class="hud-btn icon-only" type="button" title="音效開關" aria-label="音效開關">
+          <span id="sound-icon">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Bottom Area -->
+    <div class="bottom-bar-wrap">
+      <div class="desktop-hint glass">
+        WASD 移動 · 空白鍵 跳躍/滑翔 · Shift 加速 · T 天色 · C 視角 · 點擊同伴頭像送鼓勵
+      </div>
+
+      <nav class="bottom-bar glass" aria-label="主要操作列">
+        <button id="btn-open-team" class="action-btn" type="button">
+          <span class="btn-ico">👥</span>
+          <span>同伴 / 卡關</span>
+          <span id="stuck-badge" class="stuck-badge hidden">0</span>
+        </button>
+        <button id="btn-open-workout" class="action-btn primary" type="button">
+          <span class="btn-ico">⚡</span>
+          <span>＋ 記錄運動</span>
+        </button>
+        <button id="btn-open-mystery" class="action-btn" type="button">
+          <span class="btn-ico">🔍</span>
+          <span>解密</span>
+          <span id="mystery-badge" class="mystery-badge hidden">0</span>
+        </button>
+        <button id="btn-toggle-glide" class="action-btn" type="button">
+          <span class="btn-ico">🪂</span>
+          <span>滑翔</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Mobile Virtual Glide Controls (Toggled by 滑翔探索) -->
+  <div id="mobile-controls" class="hidden" aria-label="手機滑翔虛擬控制">
+    <div id="joystick-zone" class="joystick-zone">
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+    <div class="touch-actions">
+      <button id="btn-touch-boost" class="touch-action-btn boost" type="button">🔥 加速</button>
+      <button id="btn-touch-jump" class="touch-action-btn" type="button">🪂 跳躍 / 滑翔</button>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- Sheet Backdrop -->
+  <div id="sheet-backdrop" class="sheet-backdrop"></div>
+
+  <!-- Sheet 1: 同伴進度與卡關總覽 -->
+  <section id="sheet-team" class="sheet" aria-label="同伴進度與卡關總覽" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title">👥 同伴進度與卡關總覽</h2>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="btn-share-report" class="btn btn-sm btn-primary" type="button" title="一鍵分享 LINE / 群組戰報">📤 分享戰報</button>
+        <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
+      </div>
+    </div>
+    <div class="sheet-body">
+      <!-- Current user stuck toggle card -->
+      <div id="my-status-card" class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:13px;font-weight:700;" id="my-status-title">我的狀態</div>
+            <div style="font-size:12px;color:var(--text-secondary);" id="my-status-sub">目前運作順暢</div>
+          </div>
+          <button id="btn-toggle-my-stuck" class="btn btn-sm btn-danger" type="button">
+            🙋 我卡關了 / 舉手求救
+          </button>
+        </div>
+
+        <div id="stuck-form-panel" class="hidden" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
+          <div class="section-label">選擇卡關原因（讓朋友知道怎麼幫你）</div>
+          <div class="chip-row" id="stuck-reason-chips">
+            <button type="button" class="chip" data-reason="工作太忙抽不出時間">工作太忙</button>
+            <button type="button" class="chip" data-reason="連休幾天斷鏈，今天提不起勁">連休斷鏈提不起勁</button>
+            <button type="button" class="chip" data-reason="身體痠痛想偷懶">身體痠痛想偷懶</button>
+            <button type="button" class="chip" data-reason="不知道今天該練什麼">不知道練什麼</button>
+          </div>
+          <input id="input-stuck-reason" class="input" type="text" maxlength="60" placeholder="或輸入自訂卡關原因…" />
+          <div style="display:flex;gap:8px;">
+            <button id="btn-submit-stuck" class="btn btn-danger btn-sm" style="flex:1;" type="button">發送求救訊號</button>
+            <button id="btn-cancel-stuck" class="btn btn-sm" type="button">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cheer Composer (shown when cheering a friend) -->
+      <div id="cheer-composer" class="card cheer-box hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <strong id="cheer-target-title" style="font-size:14px;">👏 拉他一把 / 送鼓勵</strong>
+          <button id="btn-close-cheer" class="btn btn-sm" type="button">取消</button>
+        </div>
+        <div class="chip-row" id="cheer-emoji-chips">
+          <button type="button" class="chip selected" data-emoji="💪" data-msg="加油！動個 5 分鐘也算贏！">💪 加油</button>
+          <button type="button" class="chip" data-emoji="🔥" data-msg="動起來！我們在浮空島等你！">🔥 動起來</button>
+          <button type="button" class="chip" data-emoji="❤️" data-msg="挺你！慢慢恢復節奏就好！">❤️ 挺你</button>
+          <button type="button" class="chip" data-emoji="🌟" data-msg="你可以的，一起解鎖下一座島！">🌟 你可以的</button>
+        </div>
+        <input id="input-cheer-msg" class="input" type="text" maxlength="60" placeholder="寫一句鼓勵的話（選填）" value="加油！動個 5 分鐘也算贏！" />
+        <button id="btn-send-cheer" class="btn btn-cheer btn-block" type="button">送出鼓勵（+5 團隊能量）</button>
+      </div>
+
+      <!-- Teammates List -->
+      <div>
+        <div class="section-label">同伴狀態（點擊卡片可聚焦 3D 頭像）</div>
+        <div id="team-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+
+      <!-- Teammate Workout Photo Wall -->
+      <div>
+        <div class="section-label">📸 打卡照片牆（點擊照片可放大檢視）</div>
+        <div id="photo-wall-grid" class="photo-wall-grid"></div>
+      </div>
+
+      <!-- Recent Activity / Cheers -->
+      <div>
+        <div class="section-label">最新打氣與運動動態</div>
+        <div id="recent-feed" class="feed-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sheet 2: 雙模式運動記錄 -->
+  <section id="sheet-workout" class="sheet" aria-label="記錄運動" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title">⚡ 記錄運動</h2>
+      <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="tabs" role="tablist">
+        <button id="tab-quick" class="tab-btn active" type="button" role="tab" aria-selected="true">⚡ 快速打卡 &amp; 計時器</button>
+        <button id="tab-camera" class="tab-btn" type="button" role="tab" aria-selected="false">📷 鏡頭自動計數 (選用)</button>
+      </div>
+
+      <!-- Shared Real Workout Photo Check-In (applies to both tabs) -->
+      <div id="workout-photo-card" class="card photo-upload-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:13px;font-weight:800;">📷 拍照／上傳運動照（選填）</span>
+          <span class="photo-bonus-pill">✨ +25 能量 &amp; +2 解密線索碎片</span>
+        </div>
+        <label class="checkbox-row" style="font-size:12px;">
+          <input id="check-photo-watermark" type="checkbox" checked />
+          <span>✨ 加上運動浮水印（日期＋項目＋時間）</span>
+        </label>
+        <label class="photo-picker-label" for="input-workout-photo" id="workout-photo-picker-label">
+          <span>📸 點擊拍照或從相簿選擇真實運動照片</span>
+        </label>
+        <input id="input-workout-photo" type="file" accept="image/*" capture="environment" class="hidden" />
+        <div id="workout-photo-preview-wrap" class="photo-preview-wrap hidden">
+          <img id="workout-photo-thumb" class="photo-preview-thumb" alt="運動打卡照片預覽" />
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:12px;font-weight:700;color:var(--emerald);">已附加運動打卡照</div>
+            <div id="workout-photo-meta" style="font-size:11px;color:var(--text-secondary);">將獲得 +25 能量與 +2 線索</div>
+          </div>
+          <button id="btn-remove-photo" class="btn btn-sm btn-danger" type="button">移除照片</button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Quick Log & Timer -->
+      <div id="panel-quick" style="display:flex;flex-direction:column;gap:12px;">
+        <!-- Built-in Stopwatch / Countdown Timer -->
+        <div class="card timer-card">
+          <div class="timer-top">
+            <span class="section-label" style="margin:0;">⏱️ 內建運動計時器</span>
+            <div class="chip-row">
+              <button type="button" class="chip selected" id="timer-mode-up" style="padding:4px 9px;font-size:11px;">正計時</button>
+              <button type="button" class="chip" id="timer-mode-down" style="padding:4px 9px;font-size:11px;">倒數</button>
+            </div>
+          </div>
+          <div id="countdown-presets" class="chip-row hidden">
+            <button type="button" class="chip" data-cd="60" style="padding:4px 9px;font-size:11px;">1 分</button>
+            <button type="button" class="chip selected" data-cd="300" style="padding:4px 9px;font-size:11px;">5 分</button>
+            <button type="button" class="chip" data-cd="600" style="padding:4px 9px;font-size:11px;">10 分</button>
+            <button type="button" class="chip" data-cd="1200" style="padding:4px 9px;font-size:11px;">20 分</button>
+          </div>
+          <div id="timer-display" class="timer-display">00:00</div>
+          <div class="timer-controls">
+            <button id="btn-timer-toggle" class="btn btn-sm btn-primary" type="button">▶ 開始計時</button>
+            <button id="btn-timer-reset" class="btn btn-sm" type="button">↺ 重設</button>
+            <button id="btn-timer-apply" class="btn btn-sm" type="button">✓ 套用分鐘</button>
+          </div>
+        </div>
+
+        <!-- Exercise Chips -->
+        <div class="field">
+          <label>選擇運動項目</label>
+          <div class="chip-row" id="exercise-chips">
+            <button type="button" class="chip selected" data-ex="跑步">🏃 跑步</button>
+            <button type="button" class="chip" data-ex="重訓">🏋️ 重訓</button>
+            <button type="button" class="chip" data-ex="深蹲">🦵 深蹲</button>
+            <button type="button" class="chip" data-ex="開合跳">⭐ 開合跳</button>
+            <button type="button" class="chip" data-ex="瑜珈">🧘 瑜珈</button>
+            <button type="button" class="chip" data-ex="伸展">🤸 伸展</button>
+            <button type="button" class="chip" data-ex="健走">🚶 健走</button>
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="input-minutes">運動分鐘數</label>
+            <input id="input-minutes" class="input" type="number" min="0" max="300" value="15" />
+          </div>
+          <div class="field">
+            <label for="input-reps">次數（選填）</label>
+            <input id="input-reps" class="input" type="number" min="0" max="2000" value="0" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="input-note">心得 / 備註（選填）</label>
+          <input id="input-note" class="input" type="text" maxlength="80" placeholder="例如：下班後慢跑 3 公里，超流汗！" />
+        </div>
+
+        <label id="clear-stuck-wrap" class="checkbox-row hidden">
+          <input id="check-clear-stuck" type="checkbox" checked />
+          <span>完成這次運動後，自動解除我的「卡關中」狀態</span>
+        </label>
+
+        <div id="energy-preview" class="energy-preview">預計為團隊注入 +150 能量</div>
+        <button id="btn-submit-workout" class="btn btn-primary btn-block" type="button">完成打卡並注入能量</button>
+      </div>
+
+      <!-- Tab 2: Camera Auto Rep Counter -->
+      <div id="panel-camera" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="field">
+          <label>選擇鏡頭偵測動作</label>
+          <div class="chip-row" id="cam-exercise-chips">
+            <button type="button" class="chip selected" data-cam-ex="squat">🦵 深蹲</button>
+            <button type="button" class="chip" data-cam-ex="jumping_jack">⭐ 開合跳</button>
+            <button type="button" class="chip" data-cam-ex="arm_raise">🙌 雙手上舉</button>
+          </div>
+        </div>
+
+        <div class="cam-stage">
+          <video id="cam-video" playsinline muted></video>
+          <canvas id="cam-overlay"></canvas>
+          <div id="cam-placeholder" class="cam-placeholder">
+            <div style="font-size:28px;">📷</div>
+            <div>點擊下方「啟動鏡頭偵測」，AI 會在裝置本機即時計算動作次數（畫面不上傳）。</div>
+          </div>
+          <div class="cam-hud-overlay">
+            <div class="cam-rep-badge"><span id="cam-rep-count">0</span> 下</div>
+            <div id="cam-hint" class="cam-hint-badge">尚未啟動鏡頭</div>
+          </div>
+        </div>
+
+        <div id="cam-error" class="cam-error-box hidden">
+          <div id="cam-error-text"></div>
+          <button id="btn-cam-fallback" class="btn btn-sm btn-primary" type="button">切換回「快速打卡 &amp; 計時器」</button>
+        </div>
+
+        <div style="display:flex;gap:8px;">
+          <button id="btn-cam-start" class="btn btn-primary" style="flex:1.4;" type="button">▶ 啟動鏡頭偵測</button>
+          <button id="btn-cam-reset" class="btn" style="flex:0.8;" type="button">↺ 重設</button>
+        </div>
+
+        <button id="btn-cam-save" class="btn btn-cheer btn-block" type="button" disabled>
+          ✅ 完成並存入紀錄
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sheet 3: 房間設定 / 加入同伴 -->
+  <section id="sheet-room" class="sheet" aria-label="房間設定與加入同伴" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title">🏝️ 房間設定與邀請同伴</h2>
+      <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
+    </div>
+    <div class="sheet-body">
+      <!-- Current Room Info -->
+      <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <div style="font-size:15px;font-weight:800;" id="room-sheet-name">天際健身示範團</div>
+            <div style="font-size:12px;color:var(--text-secondary);">房間代碼：<strong id="room-sheet-code" style="color:var(--amber);">DEMO01</strong></div>
+          </div>
+          <span id="room-offline-tag" class="chip hidden" style="font-size:11px;border-color:var(--amber);color:var(--amber);">離線模式</span>
+        </div>
+        <button id="btn-sheet-copy-url" class="btn btn-primary btn-sm btn-block" type="button">
+          📋 複製分享連結（傳給 LINE / WhatsApp 朋友）
+        </button>
+      </div>
+
+      <!-- Switch Identity -->
+      <div class="card">
+        <div class="section-label">快速切換我的身份</div>
+        <div id="switch-member-list" class="chip-row"></div>
+      </div>
+
+      <!-- Join / Update Member -->
+      <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="section-label" style="margin:0;">加入現有房間 / 新增角色</div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="join-room-code">房間代碼</label>
+            <input id="join-room-code" class="input" type="text" maxlength="12" placeholder="DEMO01" />
+          </div>
+          <div class="field">
+            <label for="join-weekly-goal">每週目標（分鐘）</label>
+            <input id="join-weekly-goal" class="input" type="number" min="10" max="1500" value="120" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="join-member-name">你的暱稱</label>
+          <input id="join-member-name" class="input" type="text" maxlength="20" placeholder="例如：小宇" />
+        </div>
+        <div class="field">
+          <label>選擇角色代表色</label>
+          <div id="join-color-row" class="color-row"></div>
+        </div>
+        <button id="btn-join-room" class="btn btn-primary btn-block" type="button">加入此房間</button>
+      </div>
+
+      <!-- Create New Room -->
+      <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="section-label" style="margin:0;">建立全新群島房間</div>
+        <div class="field">
+          <label for="create-room-name">房間名稱</label>
+          <input id="create-room-name" class="input" type="text" maxlength="24" placeholder="例如：週末燃脂小隊" />
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="create-member-name">你的暱稱</label>
+            <input id="create-member-name" class="input" type="text" maxlength="20" placeholder="例如：隊長阿傑" />
+          </div>
+          <div class="field">
+            <label for="create-weekly-goal">每週目標（分鐘）</label>
+            <input id="create-weekly-goal" class="input" type="number" min="10" max="1500" value="150" />
+          </div>
+        </div>
+        <button id="btn-create-room" class="btn btn-cheer btn-block" type="button">✨ 建立新群島並取得邀請連結</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sheet 4: 島嶼解密關卡 -->
+  <section id="sheet-mystery" class="sheet" aria-label="島嶼解密關卡" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title">🔍 島嶼解密關卡</h2>
+      <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="card mystery-banner">
+        <div style="font-size:14px;font-weight:800;" id="mystery-clues-summary">已收集 0 枚線索碎片 · 已破關 0/4</div>
+        <div style="font-size:12px;color:var(--text-secondary);line-height:1.5;">
+          如何獲得更多線索：<strong>真實運動拍照打卡（+2 線索）</strong>、一般打卡（+1 線索），或在 3D 島上滑翔尋找發光水晶（+1 線索）。每解開一關再賺 <strong>+80 團隊能量</strong>！
+        </div>
+      </div>
+
+      <!-- Custom Friend Puzzle Builder -->
+      <details id="custom-mystery-details" class="card custom-mystery-card">
+        <summary>✨ 我來出題給朋友猜（自訂謎題關卡）</summary>
+        <div class="custom-mystery-body">
+          <div class="field">
+            <label for="custom-mystery-title">關卡名稱</label>
+            <input id="custom-mystery-title" class="input" type="text" maxlength="24" placeholder="例如：健身房神秘置物櫃" />
+          </div>
+          <div class="field">
+            <label for="custom-mystery-riddle">謎題描述</label>
+            <input id="custom-mystery-riddle" class="input" type="text" maxlength="90" placeholder="例如：我這週深蹲總次數是多少？從線索找答案！" />
+          </div>
+          <div class="field">
+            <label for="custom-mystery-clue1">線索 1（必填）</label>
+            <input id="custom-mystery-clue1" class="input" type="text" maxlength="80" placeholder="例如：每天做 50 下" />
+          </div>
+          <div class="field">
+            <label for="custom-mystery-clue2">線索 2（選填）</label>
+            <input id="custom-mystery-clue2" class="input" type="text" maxlength="80" placeholder="例如：連續做了 4 天，前面補零變四位數" />
+          </div>
+          <div class="field-grid">
+            <div class="field">
+              <label for="custom-mystery-answer">通關密碼</label>
+              <input id="custom-mystery-answer" class="input" type="text" maxlength="16" placeholder="例如：0200" />
+            </div>
+            <div class="field">
+              <label for="custom-mystery-story">破關彩蛋訊息（選填）</label>
+              <input id="custom-mystery-story" class="input" type="text" maxlength="80" placeholder="例如：猜對啦！下次見面請你喝豆漿！" />
+            </div>
+          </div>
+          <button id="btn-create-custom-mystery" class="btn btn-primary btn-block" type="button">✨ 發布自訂謎題</button>
+        </div>
+      </details>
+
+      <div id="mystery-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+    </div>
+  </section>
+
+  <!-- Photo Lightbox Overlay -->
+  <div id="photo-lightbox" class="photo-lightbox hidden" role="dialog" aria-modal="true" aria-label="運動照片預覽">
+    <img id="lightbox-img" alt="運動照片放大預覽" />
+    <div id="lightbox-caption" class="photo-lightbox-caption"></div>
+    <div id="lightbox-social" class="lightbox-panel"></div>
+    <button id="btn-close-lightbox" class="btn btn-primary" type="button">關閉預覽</button>
+  </div>
+
+  <!-- Confetti Layer -->
+  <div id="confetti-layer" aria-hidden="true"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

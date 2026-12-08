@@ -1,0 +1,1198 @@
+export const ISLAND_THRESHOLDS = [0, 150, 400, 800];
+export const DEFAULT_ROOM_CODE = 'DEMO01';
+
+const STORAGE_KEY = 'skycrest_offline_rooms_v3';
+const AUTO_STUCK_MS = 72 * 60 * 60 * 1000;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const CHEER_ENERGY_BOOST = 5;
+const COMMENT_ENERGY_BOOST = 2;
+const PHOTO_ENERGY_BONUS = 25;
+const RELIC_ENERGY_BOOST = 10;
+const MYSTERY_SOLVE_ENERGY = 80;
+const MAX_PHOTO_BYTES = 450 * 1024;
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const MYSTERY_CHAPTERS = [
+  {
+    id: 1,
+    title: '晨曦之門',
+    subtitle: '第一座浮空島的古老石門',
+    requiredClues: 2,
+    answer: '0600',
+    riddle: '石門上刻著四格日光刻度：「破曉起跑，萬物甦醒之刻。」請輸入四位數時間密碼。',
+    clues: [
+      '晨跑隊長的日誌：「每天在太陽剛露臉的 06 時準點出發，絕不賴床。」',
+      '石碑刻痕：「整點鐘聲響起，分針歸於 00，合起來就是開啟晨曦之門的四位數。」',
+    ],
+    hint: '提示：早晨六點整的 24 小時制四位數字（HHMM）。',
+    story:
+      '隨著「0600」刻紋亮起金光，晨曦之門緩緩敞開！第一道上升氣流湧出，只有願意在清晨邁出第一步的旅人，才能聽見天際群島甦醒的風聲。',
+  },
+  {
+    id: 2,
+    title: '燃脂吊橋',
+    subtitle: '連結翡翠空島的能量鎖鏈',
+    requiredClues: 4,
+    answer: '3650',
+    riddle: '吊橋鎖匣寫著：「每天只動 10 分鐘，堅持一整年 365 天，累積的總分鐘數即是鑰匙。」',
+    clues: [
+      '旅人筆記：「微習慣的奇蹟在於每天只要 10 分鐘，連卡關的日子都能輕鬆跨過去。」',
+      '能量銘文：「將每日 10 分鐘乘以一年的 365 天，得出的四位數字就是吊橋密碼。」',
+    ],
+    hint: '提示：10 × 365 等於多少呢？請輸入四位數字。',
+    story:
+      '鎖鏈發出清脆的共鳴聲，燃脂吊橋化作流光展開！不求一天爆練，只要每天累積一點點，一年後就能跨越最遠的峽谷。',
+  },
+  {
+    id: 3,
+    title: '星塵山巔',
+    subtitle: '雲海之上的觀星石碑',
+    requiredClues: 6,
+    answer: '8848',
+    riddle: '星碑浮現世界最高峰的輪廓：「當團隊汗水匯聚，終將站上地球之巔。」請輸入聖母峰經典海拔公尺數。',
+    clues: [
+      '天文手札：「這座山峰位在喜馬拉雅山脈，海拔接近九千公尺，開頭兩位數字是 88。」',
+      '登山徽章：「後兩位數字是 48，傳說中經典的聖母峰高度（公尺）。」',
+    ],
+    hint: '提示：聖母峰最廣為人知的四位數海拔高度（88xx 公尺）。',
+    story:
+      '星塵石碑綻放出銀河般的光柱！從山巔望去，同伴們的每個打卡光點連成星座——一起運動的路上，沒有人需要獨自攀登。',
+  },
+  {
+    id: 4,
+    title: '天際聖殿',
+    subtitle: '群島核心的終極共鳴壇',
+    requiredClues: 8,
+    answer: '1000',
+    riddle: '聖殿大門要求團隊寫下象徵「千點齊心能量」的四位聖數。',
+    clues: [
+      '守護者留言：「當小隊累積達四位數的整千團隊能量，聖殿核心就會永久甦醒。」',
+      '共鳴石刻：「1 後面跟著三個 0，代表一百分的默契乘以十倍的堅持。」',
+    ],
+    hint: '提示：最小的正四位整數，象徵一千點團隊能量。',
+    story:
+      '天際聖殿的金色光翼在雲端盛放！四座浮空島連成永恆星環，見證了你們每一次互相拉一把、每一次真實流汗的奇蹟！',
+  },
+];
+
+let memoryFallbackStore = null;
+
+function randomHex(len = 8) {
+  const chars = '0123456789abcdef';
+  let out = '';
+  for (let i = 0; i < len; i += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function generateRoomCode(existing) {
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    let code = '';
+    for (let i = 0; i < 6; i += 1) {
+      code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+    }
+    if (!existing.has(code)) return code;
+  }
+  return `SC${randomHex(4).toUpperCase()}`;
+}
+
+function clampNumber(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function encodeUtf8Base64(str) {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(str, 'utf8').toString('base64');
+  }
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function makeSvgProofCard({ title, subtitle, stat, badge, bgStart, bgEnd, accent }) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="${bgStart}"/>
+      <stop offset="100%" stop-color="${bgEnd}"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="300" rx="22" fill="url(#g)"/>
+  <circle cx="395" cy="72" r="46" fill="${accent}" opacity="0.22"/>
+  <path d="M0 235 Q120 175 245 220 T480 200 L480 300 L0 300 Z" fill="#0f172a" opacity="0.24"/>
+  <rect x="26" y="24" width="128" height="30" rx="15" fill="#ffffff" opacity="0.22"/>
+  <text x="90" y="44" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="13" font-weight="700">${badge}</text>
+  <text x="30" y="132" fill="#ffffff" font-family="sans-serif" font-size="30" font-weight="800">${title}</text>
+  <text x="30" y="168" fill="#e2e8f0" font-family="sans-serif" font-size="16">${subtitle}</text>
+  <rect x="28" y="218" width="210" height="50" rx="14" fill="#ffffff" opacity="0.18"/>
+  <text x="44" y="249" fill="#ffffff" font-family="sans-serif" font-size="20" font-weight="700">${stat}</text>
+</svg>`;
+  return `data:image/svg+xml;base64,${encodeUtf8Base64(svg)}`;
+}
+
+function computeUnlockedIslands(teamEnergy) {
+  const energy = Number(teamEnergy) || 0;
+  let count = 1;
+  for (let i = 1; i < ISLAND_THRESHOLDS.length; i += 1) {
+    if (energy >= ISLAND_THRESHOLDS[i]) count = i + 1;
+  }
+  return count;
+}
+
+function computeWorkoutEnergy(minutes, reps) {
+  const mins = Math.max(0, Number(minutes) || 0);
+  const repCount = Math.max(0, Number(reps) || 0);
+  return Math.max(15, Math.round(mins * 10 + repCount * 0.5));
+}
+
+function validatePhotoDataUrl(photoDataUrl) {
+  if (photoDataUrl === undefined || photoDataUrl === null || photoDataUrl === '') {
+    return { valid: true, value: null };
+  }
+  if (typeof photoDataUrl !== 'string') {
+    return { valid: false, error: 'photoDataUrl must be a string' };
+  }
+  const trimmed = photoDataUrl.trim();
+  if (!trimmed.startsWith('data:image/')) {
+    return { valid: false, error: 'photoDataUrl must start with data:image/' };
+  }
+  const byteLen = new TextEncoder().encode(trimmed).length;
+  if (byteLen > MAX_PHOTO_BYTES) {
+    return { valid: false, error: 'photoDataUrl exceeds 450KB limit' };
+  }
+  return { valid: true, value: trimmed };
+}
+
+function ensureRoomMysteries(room) {
+  if (!room.mysteries || typeof room.mysteries !== 'object') {
+    room.mysteries = { cluesFound: 0, discoveredRelics: [], solvedChapters: [] };
+  }
+  if (!Number.isFinite(Number(room.mysteries.cluesFound))) {
+    room.mysteries.cluesFound = 0;
+  }
+  if (!Array.isArray(room.mysteries.discoveredRelics)) {
+    room.mysteries.discoveredRelics = [];
+  }
+  if (!Array.isArray(room.mysteries.solvedChapters)) {
+    room.mysteries.solvedChapters = [];
+  }
+  if (!Array.isArray(room.customMysteries)) {
+    room.customMysteries = [];
+  }
+  return room.mysteries;
+}
+
+function getAllMysteryChapters(room) {
+  ensureRoomMysteries(room);
+  return [...MYSTERY_CHAPTERS, ...room.customMysteries];
+}
+
+function serializeChapter(ch, cluesFound, solvedChapters) {
+  const solved = solvedChapters.includes(ch.id);
+  const clues = Array.isArray(ch.clues) ? ch.clues : [];
+  const unlockedClues = solved
+    ? [...clues]
+    : clues.filter((_, idx) => cluesFound >= Math.max(0, ch.requiredClues - clues.length + idx + 1));
+  const readyToSolve = !solved && cluesFound >= ch.requiredClues;
+
+  return {
+    id: ch.id,
+    title: ch.title,
+    subtitle: ch.subtitle || '',
+    riddle: ch.riddle,
+    requiredClues: ch.requiredClues,
+    totalClues: clues.length,
+    unlockedClues,
+    readyToSolve,
+    solved,
+    isCustom: Boolean(ch.isCustom),
+    createdBy: ch.createdBy || null,
+    story: solved ? ch.story : null,
+  };
+}
+
+function serializeMysteries(room) {
+  const state = ensureRoomMysteries(room);
+  const allChapters = getAllMysteryChapters(room);
+  const validIds = new Set(allChapters.map((c) => c.id));
+  const cluesFound = Math.max(0, Math.floor(Number(state.cluesFound) || 0));
+  const discoveredRelics = [...new Set(state.discoveredRelics.map(String))];
+  const solvedChapters = [
+    ...new Set(state.solvedChapters.map((n) => Number(n)).filter((n) => validIds.has(n))),
+  ].sort((a, b) => a - b);
+
+  const chapters = allChapters.map((ch) => serializeChapter(ch, cluesFound, solvedChapters));
+  const firstUnsolved = chapters.find((ch) => !ch.solved);
+  const activeChapter = firstUnsolved ? firstUnsolved.id : chapters[chapters.length - 1]?.id || 1;
+
+  return {
+    cluesFound,
+    discoveredRelics,
+    solvedChapters,
+    activeChapter,
+    allSolved: chapters.length > 0 && solvedChapters.length >= chapters.length,
+    chapters,
+  };
+}
+
+function normalizeWorkout(w) {
+  return {
+    ...w,
+    photoDataUrl: w.photoDataUrl || null,
+    reactions: w.reactions && typeof w.reactions === 'object' ? w.reactions : {},
+    comments: Array.isArray(w.comments) ? w.comments : [],
+  };
+}
+
+function toDayKey(ms) {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function updateStreak(prevStreak, lastWorkoutAt, nowMs) {
+  const current = Math.max(0, Math.floor(Number(prevStreak) || 0));
+  if (!lastWorkoutAt) return 1;
+  const lastMs = Date.parse(lastWorkoutAt);
+  if (!Number.isFinite(lastMs)) return 1;
+  if (toDayKey(lastMs) === toDayKey(nowMs)) return Math.max(1, current);
+  if (nowMs - lastMs > 0 && nowMs - lastMs <= 48 * 60 * 60 * 1000) return current + 1;
+  return 1;
+}
+
+function createSeededDemoRoom(nowMs = Date.now()) {
+  const hoursAgo = (h) => new Date(nowMs - h * 60 * 60 * 1000).toISOString();
+
+  const runPhoto = makeSvgProofCard({
+    badge: '📸 實拍運動打卡',
+    title: '晨間河濱慢跑',
+    subtitle: '阿明 · 06:00 破曉起跑完成！',
+    stat: '🏃 25 分鐘 · +275 能量',
+    bgStart: '#0284c7',
+    bgEnd: '#1e3a8a',
+    accent: '#fde047',
+  });
+
+  const yogaPhoto = makeSvgProofCard({
+    badge: '📸 實拍運動打卡',
+    title: '下班舒壓瑜珈',
+    subtitle: '小美 · 放鬆肩頸與核心伸展',
+    stat: '🧘 30 分鐘 · +325 能量',
+    bgStart: '#db2777',
+    bgEnd: '#581c87',
+    accent: '#f9a8d4',
+  });
+
+  return {
+    code: DEFAULT_ROOM_CODE,
+    name: '天際健身小隊',
+    createdAt: hoursAgo(168),
+    updatedAt: hoursAgo(3),
+    teamEnergy: 220,
+    mysteries: {
+      cluesFound: 2,
+      discoveredRelics: [],
+      solvedChapters: [],
+    },
+    customMysteries: [],
+    members: [
+      {
+        id: 'mem_ming',
+        name: '阿明',
+        avatarColor: '#38bdf8',
+        weeklyGoalMins: 150,
+        streakDays: 5,
+        isManualStuck: false,
+        stuckReason: '',
+        lastWorkoutAt: hoursAgo(6),
+        joinedAt: hoursAgo(168),
+      },
+      {
+        id: 'mem_mei',
+        name: '小美',
+        avatarColor: '#f472b6',
+        weeklyGoalMins: 120,
+        streakDays: 3,
+        isManualStuck: false,
+        stuckReason: '',
+        lastWorkoutAt: hoursAgo(18),
+        joinedAt: hoursAgo(160),
+      },
+      {
+        id: 'mem_hao',
+        name: '阿豪',
+        avatarColor: '#fb923c',
+        weeklyGoalMins: 120,
+        streakDays: 0,
+        isManualStuck: true,
+        stuckReason: '連休三天斷鏈，今天提不起勁',
+        lastWorkoutAt: hoursAgo(96),
+        joinedAt: hoursAgo(155),
+      },
+    ],
+    workouts: [
+      {
+        id: 'wk_demo_1',
+        memberId: 'mem_ming',
+        memberName: '阿明',
+        exercise: '跑步',
+        minutes: 25,
+        reps: 0,
+        mode: 'timer',
+        note: '河濱慢跑，風很舒服！',
+        photoDataUrl: runPhoto,
+        reactions: { '🔥': ['mem_mei'] },
+        comments: [
+          {
+            id: 'cmt_demo_1',
+            memberId: 'mem_mei',
+            memberName: '小美',
+            text: '早上六點起跑太自律了！',
+            createdAt: hoursAgo(5),
+          },
+        ],
+        energyGained: 275,
+        cluesGained: 2,
+        createdAt: hoursAgo(6),
+      },
+      {
+        id: 'wk_demo_2',
+        memberId: 'mem_mei',
+        memberName: '小美',
+        exercise: '瑜珈',
+        minutes: 30,
+        reps: 0,
+        mode: 'quick',
+        note: '下班伸展放鬆肩頸',
+        photoDataUrl: yogaPhoto,
+        reactions: { '💪': ['mem_ming'] },
+        comments: [],
+        energyGained: 325,
+        cluesGained: 2,
+        createdAt: hoursAgo(18),
+      },
+      {
+        id: 'wk_demo_3',
+        memberId: 'mem_ming',
+        memberName: '阿明',
+        exercise: '深蹲',
+        minutes: 15,
+        reps: 40,
+        mode: 'camera',
+        note: '鏡頭自動計數 40 下達成',
+        photoDataUrl: null,
+        reactions: {},
+        comments: [],
+        energyGained: 170,
+        cluesGained: 1,
+        createdAt: hoursAgo(30),
+      },
+      {
+        id: 'wk_demo_4',
+        memberId: 'mem_mei',
+        memberName: '小美',
+        exercise: '健走',
+        minutes: 25,
+        reps: 0,
+        mode: 'quick',
+        note: '晚飯後散步 25 分鐘',
+        photoDataUrl: null,
+        reactions: {},
+        comments: [],
+        energyGained: 250,
+        cluesGained: 1,
+        createdAt: hoursAgo(44),
+      },
+      {
+        id: 'wk_demo_5',
+        memberId: 'mem_hao',
+        memberName: '阿豪',
+        exercise: '伸展',
+        minutes: 15,
+        reps: 0,
+        mode: 'quick',
+        note: '上次小動一下，希望這週能重新啟動',
+        photoDataUrl: null,
+        reactions: {},
+        comments: [],
+        energyGained: 150,
+        cluesGained: 1,
+        createdAt: hoursAgo(96),
+      },
+    ],
+    cheers: [
+      {
+        id: 'ch_demo_1',
+        fromMemberId: 'mem_ming',
+        fromMemberName: '阿明',
+        toMemberId: 'mem_hao',
+        toMemberName: '阿豪',
+        emoji: '💪',
+        message: '阿豪先做 5 分鐘伸展就算達標，我們等你！',
+        energyBoost: CHEER_ENERGY_BOOST,
+        createdAt: hoursAgo(3),
+      },
+      {
+        id: 'ch_demo_2',
+        fromMemberId: 'mem_mei',
+        fromMemberName: '小美',
+        toMemberId: 'mem_ming',
+        toMemberName: '阿明',
+        emoji: '🔥',
+        message: '五連勝太強了，大家一起衝第三座浮空島！',
+        energyBoost: CHEER_ENERGY_BOOST,
+        createdAt: hoursAgo(5),
+      },
+    ],
+  };
+}
+
+function serializeRoom(room, nowMs = Date.now()) {
+  const workouts = Array.isArray(room.workouts) ? room.workouts.map(normalizeWorkout) : [];
+  const cheers = Array.isArray(room.cheers) ? room.cheers : [];
+
+  const members = (room.members || []).map((m) => {
+    const memberWorkouts = workouts.filter((w) => w.memberId === m.id);
+    const weeklyMinutes = memberWorkouts.reduce((sum, w) => {
+      const ts = Date.parse(w.createdAt);
+      if (Number.isFinite(ts) && nowMs - ts <= SEVEN_DAYS_MS) {
+        return sum + (Number(w.minutes) || 0);
+      }
+      return sum;
+    }, 0);
+
+    const lastWorkout = memberWorkouts[0] || null;
+    const lastWorkoutAt = m.lastWorkoutAt || (lastWorkout ? lastWorkout.createdAt : null);
+    const lastWorkoutMs = lastWorkoutAt ? Date.parse(lastWorkoutAt) : NaN;
+    const joinedMs = m.joinedAt ? Date.parse(m.joinedAt) : nowMs;
+    const inactiveOver72h = Number.isFinite(lastWorkoutMs)
+      ? nowMs - lastWorkoutMs > AUTO_STUCK_MS
+      : nowMs - joinedMs > AUTO_STUCK_MS;
+
+    const isManualStuck = Boolean(m.isManualStuck);
+    const autoStuck = Boolean(
+      isManualStuck || (inactiveOver72h && weeklyMinutes < (Number(m.weeklyGoalMins) || 120))
+    );
+    const stuckReason = (m.stuckReason || '').trim();
+    const stuckNote = stuckReason || (autoStuck ? '超過 3 天未運動，需要同伴拉一把！' : '');
+
+    let lastWorkoutSummary = null;
+    if (lastWorkout) {
+      const parts = [lastWorkout.exercise || '運動'];
+      if (lastWorkout.minutes > 0) parts.push(`${lastWorkout.minutes} 分鐘`);
+      if (lastWorkout.reps > 0) parts.push(`${lastWorkout.reps} 下`);
+      lastWorkoutSummary = parts.join(' ');
+    }
+
+    return {
+      id: m.id,
+      name: m.name,
+      avatarColor: m.avatarColor || '#38bdf8',
+      weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
+      weeklyMinutes,
+      streakDays: Number(m.streakDays) || 0,
+      lastWorkoutAt,
+      lastWorkoutSummary,
+      isManualStuck,
+      autoStuck,
+      isStuck: autoStuck,
+      stuckReason,
+      stuckNote,
+      joinedAt: m.joinedAt || room.createdAt,
+    };
+  });
+
+  const teamEnergy = Math.max(0, Math.round(Number(room.teamEnergy) || 0));
+  const unlockedIslands = computeUnlockedIslands(teamEnergy);
+  const nextIslandEnergy =
+    unlockedIslands < ISLAND_THRESHOLDS.length ? ISLAND_THRESHOLDS[unlockedIslands] : null;
+  const stuckCount = members.filter((m) => m.autoStuck).length;
+
+  return {
+    code: room.code,
+    name: room.name,
+    createdAt: room.createdAt,
+    updatedAt: room.updatedAt || room.createdAt,
+    teamEnergy,
+    unlockedIslands,
+    islandThresholds: [...ISLAND_THRESHOLDS],
+    nextIslandEnergy,
+    stuckCount,
+    mysteries: serializeMysteries(room),
+    members,
+    workouts,
+    cheers,
+  };
+}
+
+function loadOfflineStore() {
+  let store = null;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && parsed.rooms) {
+          store = parsed;
+        }
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  if (!store) {
+    store = memoryFallbackStore || { rooms: {} };
+  }
+  if (!store.rooms[DEFAULT_ROOM_CODE]) {
+    store.rooms[DEFAULT_ROOM_CODE] = createSeededDemoRoom();
+    saveOfflineStore(store);
+  }
+  memoryFallbackStore = store;
+  return store;
+}
+
+function saveOfflineStore(store) {
+  memoryFallbackStore = store;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    }
+  } catch {
+    // Ignore quota / private mode errors
+  }
+}
+
+function isStaticFileOrigin() {
+  return typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
+}
+
+async function requestJson(url, options, offlineHandler) {
+  if (isStaticFileOrigin()) {
+    const data = offlineHandler();
+    return { ...data, offline: true };
+  }
+
+  let res;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options?.headers || {}),
+      },
+    });
+  } catch {
+    const data = offlineHandler();
+    return { ...data, offline: true };
+  }
+
+  let payload = null;
+  try {
+    payload = await res.json();
+  } catch {
+    if (!res.ok) {
+      const data = offlineHandler();
+      return { ...data, offline: true };
+    }
+  }
+
+  if (!res.ok) {
+    const err = new Error(payload?.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+
+  return payload;
+}
+
+export function getRoomCodeFromUrl(defaultCode = DEFAULT_ROOM_CODE) {
+  if (typeof window === 'undefined' || !window.location) return defaultCode;
+  const params = new URLSearchParams(window.location.search);
+  const raw = (params.get('room') || '').trim().toUpperCase();
+  return raw || defaultCode;
+}
+
+export function getExportUrl(code = DEFAULT_ROOM_CODE) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return `/api/rooms/${encodeURIComponent(normalized)}/export`;
+}
+
+export async function createRoom({ roomName, memberName, avatarColor, weeklyGoalMins } = {}) {
+  return requestJson(
+    '/api/rooms',
+    {
+      method: 'POST',
+      body: JSON.stringify({ roomName, memberName, avatarColor, weeklyGoalMins }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const nowIso = new Date().toISOString();
+      const code = generateRoomCode(new Set(Object.keys(store.rooms)));
+      const member = {
+        id: `mem_${randomHex(8)}`,
+        name: String(memberName || '隊長').trim().slice(0, 24) || '隊長',
+        avatarColor: String(avatarColor || '#38bdf8').trim() || '#38bdf8',
+        weeklyGoalMins: clampNumber(weeklyGoalMins, 10, 2000, 120),
+        streakDays: 0,
+        isManualStuck: false,
+        stuckReason: '',
+        lastWorkoutAt: null,
+        joinedAt: nowIso,
+      };
+      const room = {
+        code,
+        name: String(roomName || '天際健身小隊').trim().slice(0, 40) || '天際健身小隊',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        teamEnergy: 0,
+        mysteries: { cluesFound: 0, discoveredRelics: [], solvedChapters: [] },
+        customMysteries: [],
+        members: [member],
+        workouts: [],
+        cheers: [],
+      };
+      store.rooms[code] = room;
+      saveOfflineStore(store);
+      const serialized = serializeRoom(room);
+      return {
+        room: serialized,
+        member: serialized.members.find((m) => m.id === member.id),
+      };
+    }
+  );
+}
+
+export async function getRoom(code = DEFAULT_ROOM_CODE) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}`,
+    { method: 'GET' },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      return serializeRoom(room);
+    }
+  );
+}
+
+export async function joinRoom(code, { memberId, memberName, avatarColor, weeklyGoalMins } = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/join`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ memberId, memberName, avatarColor, weeklyGoalMins }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const nowIso = new Date().toISOString();
+      const cleanName = String(memberName || '').trim().slice(0, 24);
+      let member = memberId ? room.members.find((m) => m.id === memberId) : null;
+      if (!member && cleanName) {
+        member = room.members.find((m) => m.name.toLowerCase() === cleanName.toLowerCase()) || null;
+      }
+      if (member) {
+        if (cleanName) member.name = cleanName;
+        if (avatarColor) member.avatarColor = String(avatarColor).trim();
+        if (weeklyGoalMins !== undefined) {
+          member.weeklyGoalMins = clampNumber(weeklyGoalMins, 10, 2000, member.weeklyGoalMins);
+        }
+      } else {
+        member = {
+          id: `mem_${randomHex(8)}`,
+          name: cleanName || `旅人${room.members.length + 1}`,
+          avatarColor: String(avatarColor || '#34d399').trim() || '#34d399',
+          weeklyGoalMins: clampNumber(weeklyGoalMins, 10, 2000, 120),
+          streakDays: 0,
+          isManualStuck: false,
+          stuckReason: '',
+          lastWorkoutAt: null,
+          joinedAt: nowIso,
+        };
+        room.members.push(member);
+      }
+      room.updatedAt = nowIso;
+      saveOfflineStore(store);
+      const serialized = serializeRoom(room);
+      return {
+        room: serialized,
+        member: serialized.members.find((m) => m.id === member.id),
+      };
+    }
+  );
+}
+
+export async function logWorkout(code, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/workouts`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const member = room.members.find((m) => m.id === payload.memberId);
+      if (!member) {
+        const err = new Error('Member not found');
+        err.status = 404;
+        throw err;
+      }
+      const photoCheck = validatePhotoDataUrl(payload.photoDataUrl);
+      if (!photoCheck.valid) {
+        const err = new Error(photoCheck.error);
+        err.status = 400;
+        throw err;
+      }
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const safeMinutes = clampNumber(payload.minutes, 0, 600, 0);
+      const safeReps = Math.round(clampNumber(payload.reps, 0, 10000, 0));
+      const safeMode = ['quick', 'timer', 'camera'].includes(payload.mode) ? payload.mode : 'quick';
+      const safeExercise = String(payload.exercise || '自由運動').trim().slice(0, 32) || '自由運動';
+      const safeNote = String(payload.note || '').trim().slice(0, 140);
+
+      const hasPhoto = Boolean(photoCheck.value);
+      const photoBonus = hasPhoto ? PHOTO_ENERGY_BONUS : 0;
+      const cluesGained = hasPhoto ? 2 : 1;
+      const energyGained = computeWorkoutEnergy(safeMinutes, safeReps) + photoBonus;
+
+      const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
+      const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
+      const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+      const mysteries = ensureRoomMysteries(room);
+      mysteries.cluesFound += cluesGained;
+
+      member.streakDays = updateStreak(member.streakDays, member.lastWorkoutAt, nowMs);
+      member.lastWorkoutAt = nowIso;
+      if (payload.clearStuck !== false) {
+        member.isManualStuck = false;
+        member.stuckReason = '';
+      }
+
+      const workout = {
+        id: `wk_${randomHex(8)}`,
+        memberId: member.id,
+        memberName: member.name,
+        exercise: safeExercise,
+        minutes: safeMinutes,
+        reps: safeReps,
+        mode: safeMode,
+        note: safeNote,
+        photoDataUrl: photoCheck.value,
+        reactions: {},
+        comments: [],
+        energyGained,
+        cluesGained,
+        createdAt: nowIso,
+      };
+      room.workouts.unshift(workout);
+      if (room.workouts.length > 100) room.workouts.length = 100;
+      room.updatedAt = nowIso;
+      saveOfflineStore(store);
+
+      return {
+        room: serializeRoom(room, nowMs),
+        workout,
+        energyGained,
+        photoBonus,
+        cluesGained,
+        newlyUnlockedIsland,
+      };
+    }
+  );
+}
+
+export async function reactToWorkout(code, workoutId, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/workouts/${encodeURIComponent(String(workoutId))}/react`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const workout = (room.workouts || []).find((w) => w.id === workoutId);
+      if (!workout) {
+        const err = new Error('Workout not found');
+        err.status = 404;
+        throw err;
+      }
+      const cleanEmoji = typeof payload.emoji === 'string' ? payload.emoji.trim().slice(0, 8) : '';
+      const cleanComment =
+        typeof payload.comment === 'string' ? payload.comment.trim().slice(0, 140) : '';
+      if (!cleanEmoji && !cleanComment) {
+        const err = new Error('emoji or comment is required');
+        err.status = 400;
+        throw err;
+      }
+      const member = room.members.find((m) => m.id === payload.memberId) || null;
+      const actorId = member ? member.id : String(payload.memberId || 'guest');
+      const actorName = member ? member.name : '同伴';
+      const nowIso = new Date().toISOString();
+
+      if (!workout.reactions || typeof workout.reactions !== 'object') workout.reactions = {};
+      if (!Array.isArray(workout.comments)) workout.comments = [];
+
+      if (cleanEmoji) {
+        const list = Array.isArray(workout.reactions[cleanEmoji])
+          ? [...workout.reactions[cleanEmoji]]
+          : [];
+        const idx = list.indexOf(actorId);
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(actorId);
+        if (list.length > 0) workout.reactions[cleanEmoji] = list;
+        else delete workout.reactions[cleanEmoji];
+      }
+
+      let energyBoost = 0;
+      let newlyUnlockedIsland = null;
+      if (cleanComment) {
+        workout.comments.push({
+          id: `cmt_${randomHex(8)}`,
+          memberId: actorId,
+          memberName: actorName,
+          text: cleanComment,
+          createdAt: nowIso,
+        });
+        if (workout.comments.length > 50) workout.comments = workout.comments.slice(-50);
+        energyBoost = COMMENT_ENERGY_BOOST;
+        const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
+        room.teamEnergy = (Number(room.teamEnergy) || 0) + energyBoost;
+        const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
+        newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+      }
+
+      room.updatedAt = nowIso;
+      saveOfflineStore(store);
+      return {
+        room: serializeRoom(room),
+        workout: normalizeWorkout(workout),
+        energyBoost,
+        newlyUnlockedIsland,
+      };
+    }
+  );
+}
+
+export async function updateStuckStatus(code, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/stuck`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const member = room.members.find((m) => m.id === payload.memberId);
+      if (!member) {
+        const err = new Error('Member not found');
+        err.status = 404;
+        throw err;
+      }
+      const stuckFlag = Boolean(payload.isStuck);
+      member.isManualStuck = stuckFlag;
+      member.stuckReason = stuckFlag ? String(payload.stuckReason || '').trim().slice(0, 120) : '';
+      room.updatedAt = new Date().toISOString();
+      saveOfflineStore(store);
+      return { room: serializeRoom(room) };
+    }
+  );
+}
+
+export async function sendCheer(code, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/cheers`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const toMember = room.members.find((m) => m.id === payload.toMemberId);
+      if (!toMember) {
+        const err = new Error('Target member not found');
+        err.status = 404;
+        throw err;
+      }
+      const fromMember = room.members.find((m) => m.id === payload.fromMemberId) || null;
+      const nowIso = new Date().toISOString();
+      const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + CHEER_ENERGY_BOOST;
+      const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
+      const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+      const cheer = {
+        id: `ch_${randomHex(8)}`,
+        fromMemberId: fromMember ? fromMember.id : String(payload.fromMemberId || 'guest'),
+        fromMemberName: fromMember ? fromMember.name : '同伴',
+        toMemberId: toMember.id,
+        toMemberName: toMember.name,
+        emoji: String(payload.emoji || '💪').trim().slice(0, 8) || '💪',
+        message: String(payload.message || '加油，一起動起來！').trim().slice(0, 120) || '加油，一起動起來！',
+        energyBoost: CHEER_ENERGY_BOOST,
+        createdAt: nowIso,
+      };
+      room.cheers.unshift(cheer);
+      if (room.cheers.length > 100) room.cheers.length = 100;
+      room.updatedAt = nowIso;
+      saveOfflineStore(store);
+      return {
+        room: serializeRoom(room),
+        cheer,
+        energyBoost: CHEER_ENERGY_BOOST,
+        newlyUnlockedIsland,
+      };
+    }
+  );
+}
+
+export async function discoverRelic(code, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/relics`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const cleanRelicId = String(payload.relicId || '').trim().slice(0, 64);
+      if (!cleanRelicId) {
+        const err = new Error('relicId is required');
+        err.status = 400;
+        throw err;
+      }
+      const mysteries = ensureRoomMysteries(room);
+      if (mysteries.discoveredRelics.includes(cleanRelicId)) {
+        return {
+          room: serializeRoom(room),
+          newlyDiscovered: false,
+          energyGained: 0,
+          cluesGained: 0,
+          newlyUnlockedIsland: null,
+        };
+      }
+      mysteries.discoveredRelics.push(cleanRelicId);
+      mysteries.cluesFound += 1;
+
+      const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + RELIC_ENERGY_BOOST;
+      const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
+      const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+      room.updatedAt = new Date().toISOString();
+      saveOfflineStore(store);
+      return {
+        room: serializeRoom(room),
+        newlyDiscovered: true,
+        energyGained: RELIC_ENERGY_BOOST,
+        cluesGained: 1,
+        newlyUnlockedIsland,
+      };
+    }
+  );
+}
+
+export async function createCustomMystery(code, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/mysteries/custom`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const cleanTitle = String(payload.title || '').trim().slice(0, 40);
+      const cleanRiddle = String(payload.riddle || '').trim().slice(0, 240);
+      const normalizedAnswer = String(payload.answer || '')
+        .trim()
+        .replace(/\s+/g, '')
+        .toUpperCase()
+        .slice(0, 24);
+      const rawClues = Array.isArray(payload.clues)
+        ? payload.clues
+        : typeof payload.clues === 'string'
+        ? [payload.clues]
+        : [];
+      const cleanClues = rawClues
+        .map((c) => String(c || '').trim().slice(0, 140))
+        .filter(Boolean)
+        .slice(0, 3);
+
+      if (!cleanTitle || !cleanRiddle || !normalizedAnswer || cleanClues.length === 0) {
+        const err = new Error('title, riddle, answer, and at least 1 clue are required');
+        err.status = 400;
+        throw err;
+      }
+
+      const mysteries = ensureRoomMysteries(room);
+      const allChapters = getAllMysteryChapters(room);
+      const nextId = allChapters.reduce((max, c) => Math.max(max, Number(c.id) || 0), 4) + 1;
+      const member = room.members.find((m) => m.id === payload.memberId) || null;
+      const createdBy = member ? member.name : '熱心隊友';
+      const defaultReq = Math.max(1, (Number(mysteries.cluesFound) || 0) + 1);
+      const safeRequiredClues =
+        payload.requiredClues !== undefined
+          ? Math.round(clampNumber(payload.requiredClues, 0, 200, defaultReq))
+          : defaultReq;
+
+      const cleanStory =
+        String(payload.story || '').trim().slice(0, 240) ||
+        `🎉 恭喜解開 ${createdBy} 設計的「${cleanTitle}」！團隊默契再度升級！`;
+
+      const customChapter = {
+        id: nextId,
+        title: cleanTitle,
+        subtitle: `由 ${createdBy} 出題的自訂關卡`,
+        requiredClues: safeRequiredClues,
+        answer: normalizedAnswer,
+        riddle: cleanRiddle,
+        clues: cleanClues,
+        hint: `提示：答案共 ${normalizedAnswer.length} 個字元，再仔細看看 ${createdBy} 的線索！`,
+        story: cleanStory,
+        isCustom: true,
+        createdBy,
+        createdByMemberId: member ? member.id : null,
+        createdAt: new Date().toISOString(),
+      };
+
+      room.customMysteries.push(customChapter);
+      room.updatedAt = customChapter.createdAt;
+      saveOfflineStore(store);
+
+      const serialized = serializeRoom(room);
+      const chapter = serialized.mysteries.chapters.find((c) => c.id === nextId);
+      return { room: serialized, chapter };
+    }
+  );
+}
+
+export async function solveMystery(code, chapterId, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/mysteries/${encodeURIComponent(String(chapterId))}/solve`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const id = Number(chapterId);
+      const chapter = getAllMysteryChapters(room).find((ch) => ch.id === id);
+      if (!chapter) {
+        const err = new Error('Mystery chapter not found');
+        err.status = 404;
+        throw err;
+      }
+      const mysteries = ensureRoomMysteries(room);
+      if (mysteries.solvedChapters.includes(chapter.id)) {
+        return {
+          ok: true,
+          correct: true,
+          alreadySolved: true,
+          room: serializeRoom(room),
+          storyUnlocked: chapter.story,
+          energyGained: 0,
+          newlyUnlockedIsland: null,
+        };
+      }
+      const normalizedAnswer = String(payload.answer || '').trim().replace(/\s+/g, '').toUpperCase();
+      if (normalizedAnswer !== chapter.answer) {
+        return {
+          ok: true,
+          correct: false,
+          hint: chapter.hint,
+        };
+      }
+      mysteries.solvedChapters.push(chapter.id);
+      mysteries.solvedChapters.sort((a, b) => a - b);
+
+      const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + MYSTERY_SOLVE_ENERGY;
+      const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
+      const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+      room.updatedAt = new Date().toISOString();
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        correct: true,
+        alreadySolved: false,
+        room: serializeRoom(room),
+        storyUnlocked: chapter.story,
+        energyGained: MYSTERY_SOLVE_ENERGY,
+        newlyUnlockedIsland,
+      };
+    }
+  );
+}

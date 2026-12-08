@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: skycrest-fitness-archipelago
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: node server.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Optional: Add Supabase credentials below (or in Render Dashboard) for permanent cloud persistence
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
