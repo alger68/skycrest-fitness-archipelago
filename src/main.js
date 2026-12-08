@@ -573,7 +573,7 @@ function renderWorkoutSocialHtml(w, meId) {
     const list = Array.isArray(reactions[emoji]) ? reactions[emoji] : [];
     const active = meId && list.includes(meId);
     return `<button type="button" class="react-btn ${active ? 'active' : ''}" data-react-workout="${escapeHtml(w.id)}" data-react-emoji="${emoji}">${emoji} <span>${list.length}</span></button>`;
-  }).join('');
+  }).join('') + `<button type="button" class="react-btn" data-share-photo="${escapeHtml(w.id)}" title="分享或下載這張運動照">📤 分享</button>`;
 
   const commentsHtml = comments.length
     ? `<div class="photo-comments-list">${comments
@@ -611,8 +611,7 @@ function renderPhotoWall(room) {
   const memberById = new Map((room.members || []).map((m) => [m.id, m.name]));
   const photoWorkouts = (room.workouts || [])
     .filter((w) => typeof w.photoDataUrl === 'string' && w.photoDataUrl.startsWith('data:image/'))
-    .slice(-8)
-    .reverse();
+    .slice(0, 12);
 
   if (photoWorkouts.length === 0) {
     gridEl.innerHTML =
@@ -674,6 +673,54 @@ function closePhotoLightbox() {
   $('lightbox-img').removeAttribute('src');
   const panel = $('lightbox-social');
   if (panel) panel.innerHTML = '';
+}
+
+async function shareWorkoutPhoto(workoutId) {
+  const room = state.room;
+  const w = (room?.workouts || []).find((wk) => wk.id === workoutId);
+  if (!w || !w.photoDataUrl) return;
+
+  const who = w.memberName || '同伴';
+  const detail = w.reps > 0 ? `${w.reps} 下` : `${w.minutes} 分鐘`;
+  const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(state.roomCode)}`;
+  const shareText = `🏝️ 搶救肝膽計劃打卡！${who} 完成了「${w.exercise} ${detail}」${w.note ? `（${w.note}）` : ''} 💪\n一起加入群島：${shareUrl}`;
+
+  try {
+    const res = await fetch(w.photoDataUrl);
+    const blob = await res.blob();
+    const ext = blob.type.includes('svg') ? 'svg' : blob.type.includes('png') ? 'png' : 'jpg';
+    const file = new File([blob], `skycrest-workout.${ext}`, { type: blob.type || 'image/jpeg' });
+
+    if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: '天際健身群島 · 運動打卡照',
+        text: shareText,
+        files: [file],
+      });
+      showToast('📤 已分享運動照！');
+      return;
+    }
+
+    // Fallback: download image + copy share text for LINE
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `skycrest-${who}-${w.exercise}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    try {
+      await navigator.clipboard?.writeText(shareText);
+    } catch {
+      // ignore clipboard errors
+    }
+    showToast('📥 已下載運動照並複製打卡文字，可直接貼到 LINE 群組！');
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    showToast('分享照片失敗，可長按圖片儲存分享', 'warn');
+  }
 }
 
 async function handleWorkoutReact(workoutId, { emoji, comment }) {
@@ -1737,6 +1784,12 @@ function bindEvents() {
   function bindPhotoSocialContainer(container) {
     if (!container) return;
     container.addEventListener('click', (e) => {
+      const shareBtn = e.target.closest('[data-share-photo]');
+      if (shareBtn) {
+        e.stopPropagation();
+        shareWorkoutPhoto(shareBtn.dataset.sharePhoto);
+        return;
+      }
       const reactBtn = e.target.closest('[data-react-workout]');
       if (reactBtn) {
         handleWorkoutReact(reactBtn.dataset.reactWorkout, {
