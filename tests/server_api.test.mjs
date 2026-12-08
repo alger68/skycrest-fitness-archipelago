@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createAppServer, WEEKLY_BOSSES, getIsoWeekKey } from '../server.mjs';
+import { createAppServer, WEEKLY_BOSSES, getIsoWeekKey, AVATAR_STYLES } from '../server.mjs';
 
 async function startIsolatedServer() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skycrest-api-test-'));
@@ -57,7 +57,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     const photoWorkouts = body.workouts.filter((w) => typeof w.photoDataUrl === 'string' && w.photoDataUrl.startsWith('data:image/'));
     assert.ok(photoWorkouts.length >= 2, 'DEMO01 should include at least 2 seeded photo workouts');
     assert.ok(body.mysteries && body.mysteries.cluesFound >= 2, 'DEMO01 should start with >= 2 cluesFound');
-    assert.equal(body.mysteries.chapters.length, 4, 'Should expose 4 mystery chapters');
+    assert.ok(body.mysteries.chapters.length >= 4, 'Should expose 4 core mystery chapters plus any 3-day auto-timed chapters');
     for (const ch of body.mysteries.chapters) {
       assert.equal('answer' in ch, false, `Unsolved chapter ${ch.id} must not leak raw answer`);
     }
@@ -77,6 +77,13 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     for (const w of body.workouts) {
       assert.match(w.weekKey, /^\d{4}-W\d{2}$/, `Workout ${w.id} should have ISO weekKey`);
     }
+
+    // v7: Seeded avatarStyles & island chat messages on DEMO01
+    assert.deepEqual(AVATAR_STYLES, ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight']);
+    assert.equal(body.members.find((m) => m.name === '阿明')?.avatarStyle, 'runner');
+    assert.equal(body.members.find((m) => m.name === '小美')?.avatarStyle, 'yogi');
+    assert.equal(body.members.find((m) => m.name === '阿豪')?.avatarStyle, 'cat');
+    assert.ok(Array.isArray(body.messages) && body.messages.length >= 3, 'DEMO01 should include >= 3 seeded chat messages');
   });
 
   // 2. POST /api/rooms (create a new room)
@@ -91,6 +98,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
         roomName: '測試天際健身團',
         memberName: '小杰',
         avatarColor: '#38bdf8',
+        avatarStyle: 'knight',
         weeklyGoalMins: 150,
       }),
     });
@@ -102,6 +110,8 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(body.room.unlockedIslands, 1);
     assert.ok(body.member && body.member.id);
     assert.equal(body.member.name, '小杰');
+    assert.equal(body.member.avatarStyle, 'knight', 'POST /api/rooms should persist founder avatarStyle');
+    assert.equal(body.room.members[0].avatarStyle, 'knight');
     assert.equal(body.room.adminMemberId, body.member.id, 'Room founder should be adminMemberId');
     assert.equal(body.room.members[0].isAdmin, true, 'Founder member should have isAdmin: true');
     assert.ok(Array.isArray(body.room.availableWeeks) && body.room.availableWeeks.includes(getIsoWeekKey()));
@@ -117,6 +127,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       body: JSON.stringify({
         memberName: '安安',
         avatarColor: '#f472b6',
+        avatarStyle: 'yogi',
         weeklyGoalMins: 120,
       }),
     });
@@ -124,6 +135,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(status, 200);
     assert.equal(body.room.members.length, 2);
     assert.equal(body.member.name, '安安');
+    assert.equal(body.member.avatarStyle, 'yogi', 'POST /api/rooms/:code/join should persist avatarStyle');
     teammateId = body.member.id;
   });
 
@@ -602,5 +614,44 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(adminMemberDel.body.ok, true);
     assert.equal(adminMemberDel.body.deletedMemberId, thirdId);
     assert.equal(adminMemberDel.body.room.members.some((m) => m.id === thirdId), false);
+  });
+
+  // 17. v7: Member avatarStyle update + Island Chat (with replyToMemberId)
+  await t.test('POST /api/rooms/:code/members/:memberId/style and POST /api/rooms/:code/chat persist and return in GET', async () => {
+    const styleRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/members/${founderId}/style`, {
+      method: 'POST',
+      body: JSON.stringify({ avatarStyle: 'cat', avatarColor: '#f59e0b' }),
+    });
+    assert.equal(styleRes.status, 200);
+    assert.equal(styleRes.body.member.avatarStyle, 'cat');
+    assert.equal(styleRes.body.member.avatarColor, '#f59e0b');
+    const updatedFounder = styleRes.body.room.members.find((m) => m.id === founderId);
+    assert.equal(updatedFounder.avatarStyle, 'cat');
+
+    const chatRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: founderId,
+        text: '一起去浮空島打爆本週魔王！',
+        replyToMemberId: teammateId,
+      }),
+    });
+    assert.equal(chatRes.status, 201);
+    assert.ok(chatRes.body.chatMessage && chatRes.body.chatMessage.id);
+    assert.equal(chatRes.body.chatMessage.memberId, founderId);
+    assert.equal(chatRes.body.chatMessage.avatarStyle, 'cat');
+    assert.equal(chatRes.body.chatMessage.text, '一起去浮空島打爆本週魔王！');
+    assert.equal(chatRes.body.chatMessage.replyToMemberId, teammateId);
+    assert.equal(chatRes.body.chatMessage.replyToName, '安安');
+
+    const getRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    assert.equal(getRes.status, 200);
+    assert.equal(getRes.body.members.find((m) => m.id === founderId).avatarStyle, 'cat');
+    assert.ok(
+      getRes.body.messages.some(
+        (m) => m.id === chatRes.body.chatMessage.id && m.replyToMemberId === teammateId && m.replyToName === '安安'
+      ),
+      'GET /api/rooms/:code should include persisted chat message with reply metadata'
+    );
   });
 });

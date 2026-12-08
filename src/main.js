@@ -19,6 +19,8 @@ import {
   createCustomMystery,
   deleteWorkout,
   deleteMember,
+  updateMemberStyle,
+  sendChatMessage,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -53,6 +55,19 @@ const CHEER_COLORS = {
   '❤️': '#fb7185',
   '🌟': '#fbbf24',
 };
+
+const CHARACTER_STYLE_LIST = [
+  { id: 'explorer', icon: '🧭', label: '探險家' },
+  { id: 'runner', icon: '🏃', label: '疾風跑者' },
+  { id: 'yogi', icon: '🧘', label: '禪風大師' },
+  { id: 'lifter', icon: '🏋️', label: '鋼鐵巨力' },
+  { id: 'cat', icon: '🐱', label: '活力貓耳俠' },
+  { id: 'knight', icon: '🛡️', label: '肝膽騎士' },
+];
+
+function getStyleMeta(styleId) {
+  return CHARACTER_STYLE_LIST.find((s) => s.id === styleId) || CHARACTER_STYLE_LIST[0];
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -116,6 +131,11 @@ const state = {
   focusedMysteryChapterId: null,
   mysteryHints: {},
   selectedWeek: 'all',
+  // Character style & Island Chat state
+  selectedJoinStyle: 'explorer',
+  selectedCreateStyle: 'explorer',
+  chatReplyTo: null, // { memberId, memberName } | null
+  seenMessageIds: new Set(),
 };
 
 const virtualInput = { moveX: 0, moveY: 0, jump: false, boost: false };
@@ -340,6 +360,10 @@ function openSheet(name) {
   if (name === 'room') renderRoomSheet();
   if (name === 'mystery') renderMysterySheet();
   if (name === 'boss') renderBossSheet();
+  if (name === 'chat') {
+    markChatMessagesSeen();
+    renderChatSheet(true);
+  }
 }
 
 function closeSheets(silent = false) {
@@ -390,6 +414,10 @@ function applyRoomData(data) {
   if (state.activeSheet === 'room') renderRoomSheet();
   if (state.activeSheet === 'mystery') renderMysterySheet();
   if (state.activeSheet === 'boss') renderBossSheet();
+  if (state.activeSheet === 'chat') {
+    markChatMessagesSeen();
+    renderChatSheet(false);
+  }
   if (state.lightboxWorkoutId) renderLightboxSocial();
 }
 
@@ -457,6 +485,19 @@ function renderTopHud() {
       mBadge.classList.toggle('ready', hasReady);
     } else {
       mBadge.classList.add('hidden');
+    }
+  }
+
+  // Chat unread badge on bottom bar
+  const chatBadge = $('chat-badge');
+  if (chatBadge) {
+    const msgs = room.messages || [];
+    const unread = msgs.filter((msg) => msg.id && !state.seenMessageIds.has(msg.id)).length;
+    if (unread > 0 && state.activeSheet !== 'chat') {
+      chatBadge.textContent = unread > 9 ? '9+' : String(unread);
+      chatBadge.classList.remove('hidden');
+    } else {
+      chatBadge.classList.add('hidden');
     }
   }
 
@@ -532,12 +573,14 @@ function renderTeamSheet() {
       m.stuckReason ||
       (m.autoStuck ? '已超過 3 天未記錄運動，快送個鼓勵拉他一把！' : '');
 
+    const styleMeta = getStyleMeta(m.avatarStyle);
     card.innerHTML = `
       <div class="member-header" data-focus-member="${escapeHtml(m.id)}">
         <div class="member-id-row">
           <span class="avatar-dot" style="background:${escapeHtml(m.avatarColor || '#38bdf8')}">${escapeHtml(initial)}</span>
           <div>
             <div class="member-name">
+              <span title="${escapeHtml(styleMeta.label)}">${styleMeta.icon}</span>
               <span>${escapeHtml(m.name)}</span>
               ${isMemberAdmin ? '<span class="admin-tag">👑 管理員</span>' : ''}
               ${isMe ? '<span class="me-tag">我</span>' : ''}
@@ -1355,6 +1398,18 @@ async function toggleCameraCounterUI() {
 // ============================================================================
 // Sheet 3: Room Settings & Join
 // ============================================================================
+function renderStylePicker(containerEl, selectedStyleId, dataAttr) {
+  if (!containerEl) return;
+  containerEl.innerHTML = CHARACTER_STYLE_LIST.map(
+    (s) => `
+      <button type="button" class="style-card-btn ${s.id === selectedStyleId ? 'selected' : ''}" ${dataAttr}="${s.id}">
+        <span class="style-card-ico">${s.icon}</span>
+        <span>${s.label}</span>
+      </button>
+    `
+  ).join('');
+}
+
 function renderRoomSheet() {
   const room = state.room;
   if (!room) return;
@@ -1369,10 +1424,11 @@ function renderRoomSheet() {
   switchEl.innerHTML = '';
   for (const m of room.members || []) {
     const isAdmin = Boolean(m.isAdmin || m.id === room.adminMemberId);
+    const styleMeta = getStyleMeta(m.avatarStyle);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `chip ${m.id === state.activeMemberId ? 'selected' : ''}`;
-    btn.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(m.avatarColor || '#38bdf8')};margin-right:6px;"></span>${escapeHtml(m.name)}${isAdmin ? ' 👑' : ''}`;
+    btn.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(m.avatarColor || '#38bdf8')};margin-right:5px;"></span>${styleMeta.icon} ${escapeHtml(m.name)}${isAdmin ? ' 👑' : ''}`;
     btn.addEventListener('click', () => {
       saveActiveMemberId(room.code, m.id);
       audio.playUiTap();
@@ -1381,6 +1437,12 @@ function renderRoomSheet() {
     });
     switchEl.appendChild(btn);
   }
+
+  // Instant 3D Character Style Picker for active member + Join/Create pickers
+  const me = getActiveMember();
+  renderStylePicker($('my-style-picker'), me?.avatarStyle || 'explorer', 'data-my-style');
+  renderStylePicker($('join-style-picker'), state.selectedJoinStyle, 'data-join-style');
+  renderStylePicker($('create-style-picker'), state.selectedCreateStyle, 'data-create-style');
 }
 
 function initColorSwatches() {
@@ -1665,6 +1727,117 @@ function renderBossSheet() {
 }
 
 // ============================================================================
+// Sheet 6: Island Chat Room (3D Speech Bubbles)
+// ============================================================================
+function markChatMessagesSeen() {
+  const msgs = state.room?.messages || [];
+  for (const m of msgs) {
+    if (m.id) state.seenMessageIds.add(m.id);
+  }
+  const chatBadge = $('chat-badge');
+  if (chatBadge) chatBadge.classList.add('hidden');
+}
+
+function formatChatTime(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function renderChatSheet(scrollToBottom = false) {
+  const listEl = $('chat-message-list');
+  if (!listEl || !state.room) return;
+
+  const wasNearBottom =
+    scrollToBottom || listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 60;
+
+  const me = getActiveMember();
+  const msgs = state.room.messages || [];
+  listEl.innerHTML = '';
+
+  if (msgs.length === 0) {
+    listEl.innerHTML =
+      '<div class="feed-item">島嶼聊天室還很安靜，發第一句話讓 3D 角色頭頂冒出對話泡泡吧！</div>';
+  } else {
+    for (const msg of msgs) {
+      const isMine = Boolean(me && msg.memberId === me.id);
+      const styleMeta = getStyleMeta(msg.avatarStyle);
+      const timeStr = formatChatTime(msg.createdAt);
+      const replyHtml = msg.replyToName
+        ? `<span class="chat-reply-tag">@${escapeHtml(msg.replyToName)}</span>`
+        : '';
+
+      const item = document.createElement('div');
+      item.className = `chat-msg ${isMine ? 'mine' : ''}`;
+      item.innerHTML = `
+        <div class="chat-msg-head">
+          <span class="chat-msg-author">
+            <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(msg.avatarColor || '#38bdf8')};"></span>
+            <span>${styleMeta.icon} ${escapeHtml(msg.memberName || '同伴')}</span>
+          </span>
+          <span class="chat-msg-time">${escapeHtml(timeStr)}</span>
+        </div>
+        <div class="chat-msg-text">${replyHtml}${escapeHtml(msg.text)}</div>
+        ${
+          !isMine
+            ? `<div class="chat-msg-actions"><button type="button" class="chat-reply-btn" data-reply-member="${escapeHtml(msg.memberId)}" data-reply-name="${escapeHtml(msg.memberName || '同伴')}">↩ 回覆</button></div>`
+            : ''
+        }
+      `;
+      listEl.appendChild(item);
+    }
+  }
+
+  // Reply banner
+  const replyBanner = $('chat-reply-banner');
+  if (replyBanner) {
+    if (state.chatReplyTo) {
+      $('chat-reply-label').textContent = `正在回覆 @${state.chatReplyTo.memberName}`;
+      replyBanner.classList.remove('hidden');
+    } else {
+      replyBanner.classList.add('hidden');
+    }
+  }
+
+  if (wasNearBottom) {
+    listEl.scrollTop = listEl.scrollHeight;
+  }
+}
+
+async function handleSendChat(textOverride = null) {
+  const me = getActiveMember();
+  if (!me) return;
+  const inputEl = $('input-chat-msg');
+  const text = String(textOverride !== null ? textOverride : inputEl?.value || '').trim();
+  if (!text) {
+    showToast('請輸入聊天訊息', 'warn');
+    return;
+  }
+
+  const replyToMemberId = state.chatReplyTo?.memberId || undefined;
+  if (textOverride === null && inputEl) inputEl.value = '';
+  state.chatReplyTo = null;
+
+  try {
+    const res = await sendChatMessage(state.roomCode, {
+      memberId: me.id,
+      text,
+      replyToMemberId,
+    });
+    if (res.chatMessage?.id) {
+      state.seenMessageIds.add(res.chatMessage.id);
+    }
+    world.showChatBubble?.(me.id, text);
+    audio.playUiTap();
+    applyRoomData(res);
+    renderChatSheet(true);
+  } catch (e) {
+    showToast(`發送訊息失敗：${e.message}`, 'warn');
+  }
+}
+
+// ============================================================================
 // Mobile Virtual Joystick & Glide Touch Controls
 // ============================================================================
 function initMobileControls() {
@@ -1884,6 +2057,7 @@ function bindEvents() {
 
   // Bottom Action Bar
   $('btn-open-team').addEventListener('click', () => openSheet('team'));
+  $('btn-open-chat')?.addEventListener('click', () => openSheet('chat'));
   $('btn-open-workout').addEventListener('click', () => openSheet('workout'));
   $('btn-open-mystery').addEventListener('click', () => openSheet('mystery'));
   $('btn-toggle-glide').addEventListener('click', () => {
@@ -2419,6 +2593,68 @@ function bindEvents() {
     }
   });
 
+  // --- Chat Sheet Interactions ---
+  $('btn-send-chat')?.addEventListener('click', () => handleSendChat());
+  $('input-chat-msg')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSendChat();
+    }
+  });
+  $('chat-stickers')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-sticker]');
+    if (!chip) return;
+    handleSendChat(chip.dataset.sticker);
+  });
+  $('chat-message-list')?.addEventListener('click', (e) => {
+    const replyBtn = e.target.closest('[data-reply-member]');
+    if (!replyBtn) return;
+    state.chatReplyTo = {
+      memberId: replyBtn.dataset.replyMember,
+      memberName: replyBtn.dataset.replyName,
+    };
+    audio.playUiTap();
+    renderChatSheet(false);
+    $('input-chat-msg')?.focus();
+  });
+  $('btn-cancel-chat-reply')?.addEventListener('click', () => {
+    state.chatReplyTo = null;
+    renderChatSheet(false);
+  });
+
+  // --- Room Sheet Character Style Pickers ---
+  $('my-style-picker')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-my-style]');
+    const me = getActiveMember();
+    if (!btn || !me) return;
+    const nextStyle = btn.dataset.myStyle;
+    try {
+      const res = await updateMemberStyle(state.roomCode, me.id, { avatarStyle: nextStyle });
+      applyRoomData(res);
+      const meta = getStyleMeta(nextStyle);
+      audio.playWorkoutLogged();
+      showToast(`🎭 已變身為「${meta.icon} ${meta.label}」！`, 'success');
+    } catch (err) {
+      showToast(`切換角色造型失敗：${err.message}`, 'warn');
+    }
+  });
+
+  $('join-style-picker')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-join-style]');
+    if (!btn) return;
+    state.selectedJoinStyle = btn.dataset.joinStyle;
+    audio.playUiTap();
+    renderStylePicker($('join-style-picker'), state.selectedJoinStyle, 'data-join-style');
+  });
+
+  $('create-style-picker')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-create-style]');
+    if (!btn) return;
+    state.selectedCreateStyle = btn.dataset.createStyle;
+    audio.playUiTap();
+    renderStylePicker($('create-style-picker'), state.selectedCreateStyle, 'data-create-style');
+  });
+
   // --- Room Sheet Interactions ---
   $('btn-sheet-copy-url').addEventListener('click', copyInviteLink);
 
@@ -2434,6 +2670,7 @@ function bindEvents() {
       const res = await joinRoom(code, {
         memberName,
         avatarColor: state.selectedColor,
+        avatarStyle: state.selectedJoinStyle,
         weeklyGoalMins,
       });
       if (res.member?.id) {
@@ -2463,6 +2700,7 @@ function bindEvents() {
         roomName,
         memberName,
         avatarColor: state.selectedColor,
+        avatarStyle: state.selectedCreateStyle,
         weeklyGoalMins,
       });
       const newCode = res.room?.code;
@@ -2596,6 +2834,8 @@ window.__SKYCREST__ = {
       bossHp: state.room?.weeklyBoss?.currentHp ?? 0,
       bossMaxHp: state.room?.weeklyBoss?.maxHp ?? 0,
       bossDefeated: Boolean(state.room?.weeklyBoss?.defeated),
+      chatCount: state.room?.messages?.length ?? 0,
+      activeAvatarStyle: getActiveMember()?.avatarStyle ?? 'explorer',
       offline: state.offline,
       activeSheet: state.activeSheet,
     };

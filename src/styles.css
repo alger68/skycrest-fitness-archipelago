@@ -445,11 +445,11 @@ textarea {
 }
 
 .bottom-bar {
-  width: min(100%, 520px);
+  width: min(100%, 540px);
   display: grid;
-  grid-template-columns: 1fr 1.25fr 0.9fr 0.85fr;
-  gap: 6px;
-  padding: 7px;
+  grid-template-columns: 0.9fr 0.9fr 1.25fr 0.85fr 0.85fr;
+  gap: 5px;
+  padding: 6px;
   border-radius: 24px;
 }
 
@@ -1619,6 +1619,196 @@ textarea {
 
 .btn-delete-xs:active {
   transform: scale(0.95);
+}
+
+/* ==========================================================================
+   v7: 6-Character Style Picker & Island Chat Room
+   ========================================================================== */
+.chat-badge {
+  position: absolute;
+  top: -5px;
+  right: 4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, #0ea5e9, #10b981);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgba(15, 23, 42, 0.9);
+  box-shadow: 0 2px 10px rgba(14, 165, 233, 0.55);
+}
+
+.style-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.style-card-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 6px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.style-card-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.style-card-btn:active {
+  transform: scale(0.96);
+}
+
+.style-card-btn.selected {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+
+.style-card-ico {
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.chat-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 55dvh;
+}
+
+.chat-list {
+  flex: 1;
+  min-height: 200px;
+  max-height: 44dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px;
+}
+
+.chat-msg {
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chat-msg.mine {
+  background: rgba(14, 165, 233, 0.2);
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+.chat-msg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.chat-msg-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.chat-msg-time {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-reply-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+  margin-right: 4px;
+}
+
+.chat-msg-text {
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.chat-msg-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.chat-reply-btn {
+  border: none;
+  background: transparent;
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.chat-reply-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  font-size: 12px;
+  color: #fde68a;
+}
+
+.chat-stickers {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.chat-stickers::-webkit-scrollbar {
+  display: none;
+}
+
+.chat-stickers .chip {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.chat-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.chat-input-row .input {
+  flex: 1;
 }
 
 /* Photo Lightbox */

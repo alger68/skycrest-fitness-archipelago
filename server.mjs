@@ -15,6 +15,12 @@ export const PHOTO_ENERGY_BONUS = 25;
 export const RELIC_ENERGY_BOOST = 10;
 export const MYSTERY_SOLVE_ENERGY = 80;
 export const DEFAULT_DEMO_CODE = 'DEMO01';
+export const AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
+
+function sanitizeAvatarStyle(style) {
+  const s = String(style || '').trim().toLowerCase();
+  return AVATAR_STYLES.includes(s) ? s : 'explorer';
+}
 
 export const WEEKLY_BOSSES = [
   {
@@ -725,6 +731,7 @@ function createDemoRoom(nowMs = Date.now()) {
       id: 'mem_ming',
       name: '阿明',
       avatarColor: '#38bdf8',
+      avatarStyle: 'runner',
       weeklyGoalMins: 150,
       streakDays: 5,
       isManualStuck: false,
@@ -736,6 +743,7 @@ function createDemoRoom(nowMs = Date.now()) {
       id: 'mem_mei',
       name: '小美',
       avatarColor: '#f472b6',
+      avatarStyle: 'yogi',
       weeklyGoalMins: 120,
       streakDays: 3,
       isManualStuck: false,
@@ -747,6 +755,7 @@ function createDemoRoom(nowMs = Date.now()) {
       id: 'mem_hao',
       name: '阿豪',
       avatarColor: '#fb923c',
+      avatarStyle: 'cat',
       weeklyGoalMins: 120,
       streakDays: 0,
       isManualStuck: true,
@@ -892,12 +901,48 @@ function createDemoRoom(nowMs = Date.now()) {
     },
   ];
 
+  const messages = [
+    {
+      id: 'msg_demo_1',
+      memberId: 'mem_ming',
+      memberName: '阿明',
+      avatarColor: '#38bdf8',
+      avatarStyle: 'runner',
+      text: '大家早安！剛剛晨跑 25 分鐘，本週魔王快被打掉一半血啦！',
+      replyToMemberId: null,
+      replyToName: null,
+      createdAt: hoursAgo(5),
+    },
+    {
+      id: 'msg_demo_2',
+      memberId: 'mem_mei',
+      memberName: '小美',
+      avatarColor: '#f472b6',
+      avatarStyle: 'yogi',
+      text: '阿豪別給自己壓力，今晚跟我一起伸展 10 分鐘就算過關！',
+      replyToMemberId: 'mem_hao',
+      replyToName: '阿豪',
+      createdAt: hoursAgo(3),
+    },
+    {
+      id: 'msg_demo_3',
+      memberId: 'mem_hao',
+      memberName: '阿豪',
+      avatarColor: '#fb923c',
+      avatarStyle: 'cat',
+      text: '收到！下班先去換運動服，今天一定重新開張💪',
+      replyToMemberId: 'mem_mei',
+      replyToName: '小美',
+      createdAt: hoursAgo(1),
+    },
+  ];
+
   return {
     code: DEFAULT_DEMO_CODE,
     name: '天際健身小隊',
     adminMemberId: 'mem_ming',
     createdAt: hoursAgo(168),
-    updatedAt: hoursAgo(3),
+    updatedAt: hoursAgo(1),
     teamEnergy: 220,
     mysteries: {
       cluesFound: 2,
@@ -910,6 +955,7 @@ function createDemoRoom(nowMs = Date.now()) {
     members,
     workouts,
     cheers,
+    messages,
   };
 }
 
@@ -963,6 +1009,7 @@ function serializeRoom(room, nowMs = Date.now()) {
       name: m.name,
       isAdmin: Boolean(room.adminMemberId && m.id === room.adminMemberId),
       avatarColor: m.avatarColor || '#38bdf8',
+      avatarStyle: sanitizeAvatarStyle(m.avatarStyle),
       weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
       weeklyMinutes,
       streakDays: Number(m.streakDays) || 0,
@@ -983,6 +1030,13 @@ function serializeRoom(room, nowMs = Date.now()) {
     unlockedIslands < ISLAND_THRESHOLDS.length ? ISLAND_THRESHOLDS[unlockedIslands] : null;
   const stuckCount = members.filter((m) => m.autoStuck).length;
 
+  const messages = Array.isArray(room.messages)
+    ? room.messages.slice(-60).map((msg) => ({
+        ...msg,
+        avatarStyle: sanitizeAvatarStyle(msg.avatarStyle),
+      }))
+    : [];
+
   return {
     code: room.code,
     name: room.name,
@@ -1000,6 +1054,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     members,
     workouts,
     cheers,
+    messages,
   };
 }
 
@@ -1127,6 +1182,17 @@ class RoomStore {
         migrated = true;
       }
       const seeded = createDemoRoom();
+      if (!Array.isArray(demo.messages)) {
+        demo.messages = seeded.messages;
+        migrated = true;
+      }
+      for (const seededMem of seeded.members) {
+        const existingMem = (demo.members || []).find((m) => m.id === seededMem.id);
+        if (existingMem && !existingMem.avatarStyle) {
+          existingMem.avatarStyle = seededMem.avatarStyle;
+          migrated = true;
+        }
+      }
       for (const seededWk of seeded.workouts) {
         if (!seededWk.photoDataUrl) continue;
         const existingWk = (demo.workouts || []).find((w) => w.id === seededWk.id);
@@ -1167,7 +1233,7 @@ class RoomStore {
     return room;
   }
 
-  createRoom({ roomName, memberName, avatarColor, weeklyGoalMins }) {
+  createRoom({ roomName, memberName, avatarColor, avatarStyle, weeklyGoalMins }) {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const existing = new Set(Object.keys(this.data.rooms));
@@ -1177,6 +1243,7 @@ class RoomStore {
       id: randomId('mem'),
       name: String(memberName || '隊長').trim().slice(0, 24) || '隊長',
       avatarColor: String(avatarColor || '#38bdf8').trim() || '#38bdf8',
+      avatarStyle: sanitizeAvatarStyle(avatarStyle),
       weeklyGoalMins: clampNumber(weeklyGoalMins, 10, 2000, 120),
       streakDays: 0,
       isManualStuck: false,
@@ -1199,6 +1266,7 @@ class RoomStore {
       members: [member],
       workouts: [],
       cheers: [],
+      messages: [],
     };
 
     this.data.rooms[code] = room;
@@ -1209,7 +1277,7 @@ class RoomStore {
     return { room: serialized, member: serializedMember };
   }
 
-  joinRoom(code, { memberId, memberName, avatarColor, weeklyGoalMins }) {
+  joinRoom(code, { memberId, memberName, avatarColor, avatarStyle, weeklyGoalMins }) {
     const room = this.getRoom(code);
     if (!room) return null;
 
@@ -1228,6 +1296,7 @@ class RoomStore {
     if (member) {
       if (cleanName) member.name = cleanName;
       if (avatarColor) member.avatarColor = String(avatarColor).trim();
+      if (avatarStyle !== undefined) member.avatarStyle = sanitizeAvatarStyle(avatarStyle);
       if (weeklyGoalMins !== undefined) {
         member.weeklyGoalMins = clampNumber(weeklyGoalMins, 10, 2000, member.weeklyGoalMins);
       }
@@ -1236,6 +1305,7 @@ class RoomStore {
         id: randomId('mem'),
         name: cleanName || `旅人${room.members.length + 1}`,
         avatarColor: String(avatarColor || '#34d399').trim() || '#34d399',
+        avatarStyle: sanitizeAvatarStyle(avatarStyle),
         weeklyGoalMins: clampNumber(weeklyGoalMins, 10, 2000, 120),
         streakDays: 0,
         isManualStuck: false,
@@ -1744,6 +1814,64 @@ class RoomStore {
       room: serializeRoom(room),
     };
   }
+
+  updateMemberStyle(code, memberId, { avatarStyle, avatarColor } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const member = (room.members || []).find((m) => m.id === memberId);
+    if (!member) return { error: 'Member not found', status: 404 };
+
+    if (avatarStyle !== undefined) {
+      member.avatarStyle = sanitizeAvatarStyle(avatarStyle);
+    }
+    if (avatarColor && typeof avatarColor === 'string' && avatarColor.trim()) {
+      member.avatarColor = avatarColor.trim();
+    }
+
+    room.updatedAt = new Date().toISOString();
+    this.persistRoom(room);
+
+    const serialized = serializeRoom(room);
+    const serializedMember = serialized.members.find((m) => m.id === member.id);
+    return { room: serialized, member: serializedMember };
+  }
+
+  postChatMessage(code, { memberId, text, replyToMemberId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const cleanText = String(text || '').trim().slice(0, 140);
+    if (!cleanText) return { error: 'text is required', status: 400 };
+
+    const member = (room.members || []).find((m) => m.id === memberId) || null;
+    const replyTarget = replyToMemberId
+      ? (room.members || []).find((m) => m.id === replyToMemberId) || null
+      : null;
+
+    const nowIso = new Date().toISOString();
+    const chatMessage = {
+      id: randomId('msg'),
+      memberId: member ? member.id : String(memberId || 'guest'),
+      memberName: member ? member.name : '旅人',
+      avatarColor: member ? member.avatarColor || '#38bdf8' : '#38bdf8',
+      avatarStyle: sanitizeAvatarStyle(member ? member.avatarStyle : 'explorer'),
+      text: cleanText,
+      replyToMemberId: replyTarget ? replyTarget.id : null,
+      replyToName: replyTarget ? replyTarget.name : null,
+      createdAt: nowIso,
+    };
+
+    if (!Array.isArray(room.messages)) room.messages = [];
+    room.messages.push(chatMessage);
+    if (room.messages.length > 60) {
+      room.messages = room.messages.slice(-60);
+    }
+    room.updatedAt = nowIso;
+    this.persistRoom(room);
+
+    return { room: serializeRoom(room), chatMessage };
+  }
 }
 
 function setCorsHeaders(res) {
@@ -2011,7 +2139,21 @@ export function createAppServer({
           return;
         }
 
-        const actionMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/(join|workouts|stuck|cheers|relics)$/);
+        const memberStyleMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/members\/([^/]+)\/style$/);
+        if (method === 'POST' && memberStyleMatch) {
+          const code = decodeURIComponent(memberStyleMatch[1]);
+          const memberId = decodeURIComponent(memberStyleMatch[2]);
+          const body = await readJsonBody(req);
+          const result = store.updateMemberStyle(code, memberId, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const actionMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/(join|workouts|stuck|cheers|relics|chat)$/);
         if (method === 'POST' && actionMatch) {
           const code = decodeURIComponent(actionMatch[1]);
           const action = actionMatch[2];
@@ -2064,6 +2206,16 @@ export function createAppServer({
               return;
             }
             sendJson(res, 200, result);
+            return;
+          }
+
+          if (action === 'chat') {
+            const result = store.postChatMessage(code, body);
+            if (result.error) {
+              sendJson(res, result.status || 400, { error: result.error });
+              return;
+            }
+            sendJson(res, 201, result);
             return;
           }
         }

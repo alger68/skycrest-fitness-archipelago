@@ -1408,6 +1408,85 @@ export function createWorld(scene) {
     return tex;
   }
 
+  const VALID_AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
+
+  function createChatBubbleTexture(text) {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const cleanText = String(text || '').trim().slice(0, 64);
+    const r = 28;
+    const x = 14;
+    const y = 10;
+    const w = canvas.width - 28;
+    const h = 116;
+
+    // Crisp cream-white comic speech bubble with pointer tail
+    ctx.fillStyle = 'rgba(255, 253, 245, 0.97)';
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx.lineWidth = 4;
+
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(canvas.width / 2 + 18, y + h);
+    ctx.lineTo(canvas.width / 2, y + h + 22);
+    ctx.lineTo(canvas.width / 2 - 18, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Wrap text cleanly into up to 2 lines (CJK-friendly)
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const maxWidth = w - 48;
+    const lines = [];
+    let current = '';
+    for (const ch of cleanText) {
+      const test = current + ch;
+      if (ctx.measureText(test).width > maxWidth && current.length > 0) {
+        lines.push(current);
+        current = ch;
+        if (lines.length === 1) continue;
+        break;
+      } else {
+        current = test;
+      }
+    }
+    if (current && lines.length < 2) {
+      lines.push(current);
+    }
+    if (lines.length === 2 && lines.join('').length < cleanText.length) {
+      lines[1] = `${lines[1].slice(0, -1)}…`;
+    }
+
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], canvas.width / 2, y + h / 2 + 2);
+    } else if (lines.length >= 2) {
+      ctx.fillText(lines[0], canvas.width / 2, y + h / 2 - 17);
+      ctx.fillText(lines[1], canvas.width / 2, y + h / 2 + 19);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   function tagInteractable(obj, memberId, memberName) {
     obj.userData = { type: 'member', memberId, memberName };
     obj.traverse((child) => {
@@ -1418,6 +1497,10 @@ export function createWorld(scene) {
   function createMemberAvatar(member) {
     const group = new THREE.Group();
     const color = new THREE.Color(member.avatarColor || '#38bdf8');
+    const avatarStyle = VALID_AVATAR_STYLES.includes(member.avatarStyle)
+      ? member.avatarStyle
+      : 'explorer';
+    const styleExtras = {};
 
     const pedestalMat = new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
@@ -1482,6 +1565,222 @@ export function createWorld(scene) {
     band.position.y = 2.12;
     bodyGroup.add(band);
 
+    // --- 6 Distinct 3D Character Style Silhouettes & Accessories ---
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+      metalness: 0.65,
+      flatShading: true,
+    });
+
+    if (avatarStyle === 'explorer') {
+      // Wide-brim adventurer hat + 3D hiking backpack + neckerchief scarf
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0xc89b6c, roughness: 0.85, flatShading: true });
+      const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.88, 0.08, 12), hatMat);
+      hatBrim.position.y = 2.34;
+      bodyGroup.add(hatBrim);
+      const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.5, 0.42, 10), hatMat);
+      hatCrown.position.y = 2.58;
+      bodyGroup.add(hatCrown);
+
+      const packMat = new THREE.MeshStandardMaterial({ color: 0x7c5338, roughness: 0.85, flatShading: true });
+      const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.85, 0.36), packMat);
+      backpack.position.set(0, 1.06, -0.52);
+      bodyGroup.add(backpack);
+      const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.78, 8), goldMat);
+      bedroll.rotation.z = Math.PI / 2;
+      bedroll.position.set(0, 1.54, -0.52);
+      bodyGroup.add(bedroll);
+
+      const scarfMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.7, flatShading: true });
+      const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.1, 6, 12), scarfMat);
+      scarfRing.rotation.x = Math.PI / 2;
+      scarfRing.position.y = 1.56;
+      bodyGroup.add(scarfRing);
+      const scarfTail = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 4), scarfMat);
+      scarfTail.rotation.x = Math.PI;
+      scarfTail.position.set(0, 1.32, 0.42);
+      bodyGroup.add(scarfTail);
+    } else if (avatarStyle === 'runner') {
+      // Sleek sport visor + flowing wind cape
+      const visorMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        flatShading: true,
+      });
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.42), visorMat);
+      visor.position.set(0, 2.24, 0.36);
+      visor.rotation.x = 0.18;
+      bodyGroup.add(visor);
+
+      const capeMat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.25,
+        roughness: 0.5,
+        side: THREE.DoubleSide,
+        flatShading: true,
+      });
+      const capePivot = new THREE.Group();
+      capePivot.position.set(0, 1.48, -0.38);
+      const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 1.15), capeMat);
+      cape.position.set(0, -0.55, -0.12);
+      cape.rotation.x = 0.32;
+      capePivot.add(cape);
+      bodyGroup.add(capePivot);
+      styleExtras.cape = capePivot;
+    } else if (avatarStyle === 'yogi') {
+      // Golden floating lotus halo behind head + 3 orbiting glowing meditation orbs
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.06, 8, 24), goldMat);
+      halo.position.set(0, 2.08, -0.34);
+      bodyGroup.add(halo);
+      styleExtras.yogiHalo = halo;
+
+      const orbGroup = new THREE.Group();
+      orbGroup.position.set(0, 1.55, 0);
+      const orbColors = [0x38bdf8, 0xfde047, 0xf472b6];
+      const orbGeo = new THREE.OctahedronGeometry(0.16, 0);
+      for (let i = 0; i < 3; i += 1) {
+        const a = (i / 3) * Math.PI * 2;
+        const orbMat = new THREE.MeshBasicMaterial({ color: orbColors[i] });
+        const orb = new THREE.Mesh(orbGeo, orbMat);
+        orb.position.set(Math.cos(a) * 1.12, 0, Math.sin(a) * 1.12);
+        orbGroup.add(orb);
+      }
+      bodyGroup.add(orbGroup);
+      styleExtras.yogiOrbs = orbGroup;
+    } else if (avatarStyle === 'lifter') {
+      // Broader athletic shoulders + golden championship belt + 2 dumbbells in hands
+      body.scale.set(1.26, 1.02, 1.14);
+      leftArm.position.x = -0.7;
+      rightArm.position.x = 0.7;
+
+      const shoulderGeo = new THREE.SphereGeometry(0.25, 8, 8);
+      const leftShoulder = new THREE.Mesh(shoulderGeo, bodyMat);
+      leftShoulder.position.set(-0.62, 1.46, 0);
+      const rightShoulder = new THREE.Mesh(shoulderGeo, bodyMat);
+      rightShoulder.position.set(0.62, 1.46, 0);
+      bodyGroup.add(leftShoulder, rightShoulder);
+
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.68, 0.22, 10), goldMat);
+      belt.position.y = 0.76;
+      bodyGroup.add(belt);
+
+      const barMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.25 });
+      const plateMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, flatShading: true });
+      const makeDumbbell = () => {
+        const db = new THREE.Group();
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.62, 6), barMat);
+        bar.rotation.z = Math.PI / 2;
+        db.add(bar);
+        const plateGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.11, 8);
+        plateGeo.rotateZ(Math.PI / 2);
+        const p1 = new THREE.Mesh(plateGeo, plateMat);
+        p1.position.x = -0.24;
+        const p2 = new THREE.Mesh(plateGeo, plateMat);
+        p2.position.x = 0.24;
+        db.add(p1, p2);
+        return db;
+      };
+      const leftDb = makeDumbbell();
+      leftDb.position.set(0, -0.38, 0.16);
+      leftArm.add(leftDb);
+      const rightDb = makeDumbbell();
+      rightDb.position.set(0, -0.38, 0.16);
+      rightArm.add(rightDb);
+    } else if (avatarStyle === 'cat') {
+      // Cute pointed cat ears + golden collar bell + wagging 3D tail
+      const earGeo = new THREE.ConeGeometry(0.2, 0.44, 4);
+      const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.7, flatShading: true });
+      const innerEarGeo = new THREE.ConeGeometry(0.11, 0.28, 4);
+
+      const leftEar = new THREE.Mesh(earGeo, bodyMat);
+      leftEar.position.set(-0.28, 2.48, 0.02);
+      leftEar.rotation.z = 0.24;
+      const leftInner = new THREE.Mesh(innerEarGeo, innerEarMat);
+      leftInner.position.set(0, -0.02, 0.08);
+      leftEar.add(leftInner);
+
+      const rightEar = new THREE.Mesh(earGeo, bodyMat);
+      rightEar.position.set(0.28, 2.48, 0.02);
+      rightEar.rotation.z = -0.24;
+      const rightInner = new THREE.Mesh(innerEarGeo, innerEarMat);
+      rightInner.position.set(0, -0.02, 0.08);
+      rightEar.add(rightInner);
+      bodyGroup.add(leftEar, rightEar);
+
+      const collarMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 6, 14), collarMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 1.56;
+      bodyGroup.add(collar);
+
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), goldMat);
+      bell.position.set(0, 1.48, 0.39);
+      bodyGroup.add(bell);
+
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0.65, -0.5);
+      const tailMesh = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.08, 6, 12, Math.PI * 0.9), bodyMat);
+      tailMesh.rotation.y = Math.PI / 2;
+      tailMesh.position.set(0, 0.25, -0.35);
+      tailPivot.add(tailMesh);
+      bodyGroup.add(tailPivot);
+      styleExtras.catTail = tailPivot;
+    } else if (avatarStyle === 'knight') {
+      // Crested fantasy knight helmet + glowing cyan/gold shield + heroic cape
+      const steelMat = new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        roughness: 0.32,
+        metalness: 0.72,
+        flatShading: true,
+      });
+      const helmet = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.62, 8), steelMat);
+      helmet.position.y = 2.15;
+      bodyGroup.add(helmet);
+
+      const visorSlit = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.11, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+      );
+      visorSlit.position.set(0, 2.04, 0.48);
+      bodyGroup.add(visorSlit);
+
+      const plumeMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.35, flatShading: true });
+      const plume = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.76), plumeMat);
+      plume.position.set(0, 2.62, -0.05);
+      bodyGroup.add(plume);
+
+      const shieldGroup = new THREE.Group();
+      shieldGroup.position.set(-0.24, -0.08, 0.26);
+      shieldGroup.rotation.y = -0.35;
+      const shieldBody = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.36, 0.12, 6), goldMat);
+      shieldBody.rotation.x = Math.PI / 2;
+      const shieldCore = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.18, 0),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      shieldCore.position.z = 0.08;
+      shieldGroup.add(shieldBody, shieldCore);
+      leftArm.add(shieldGroup);
+
+      const capePivot = new THREE.Group();
+      capePivot.position.set(0, 1.5, -0.4);
+      const cape = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.98, 1.25),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6, side: THREE.DoubleSide, flatShading: true })
+      );
+      cape.position.set(0, -0.6, -0.1);
+      cape.rotation.x = 0.22;
+      capePivot.add(cape);
+      bodyGroup.add(capePivot);
+      styleExtras.cape = capePivot;
+    }
+
     // Status ring around feet/waist
     const statusRingMat = new THREE.MeshBasicMaterial({
       color: 0x34d399,
@@ -1536,6 +1835,19 @@ export function createWorld(scene) {
     labelSprite.renderOrder = 10;
     group.add(labelSprite);
 
+    // Floating 3D comic speech bubble sprite above nameplate (shown via showChatBubble)
+    const chatMat = new THREE.SpriteMaterial({
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+    });
+    const chatSprite = new THREE.Sprite(chatMat);
+    chatSprite.position.set(0, 5.45, 0);
+    chatSprite.scale.set(5.2, 1.62, 1);
+    chatSprite.visible = false;
+    chatSprite.renderOrder = 12;
+    group.add(chatSprite);
+
     // Make friend avatars prominent and easy to spot on the 3D island
     group.scale.setScalar(1.45);
 
@@ -1554,6 +1866,8 @@ export function createWorld(scene) {
     avatarGroupRoot.add(group);
     return {
       memberId: member.id,
+      avatarStyle,
+      styleExtras,
       group,
       bodyGroup,
       leftArm,
@@ -1567,10 +1881,30 @@ export function createWorld(scene) {
       labelSprite,
       labelMat,
       labelKey: '',
+      chatSprite,
+      chatMat,
+      chatRemaining: 0,
+      chatDuration: 18,
       isStuck: false,
       baseY: 0,
       phase: Math.random() * Math.PI * 2,
     };
+  }
+
+  const shownChatIds = new Set();
+
+  function showChatBubble(memberId, text, durationSec = 18) {
+    const entry = memberAvatarMap.get(memberId);
+    if (!entry || !entry.chatSprite || !text) return;
+    const tex = createChatBubbleTexture(text);
+    if (!tex) return;
+    if (entry.chatMat.map) entry.chatMat.map.dispose();
+    entry.chatMat.map = tex;
+    entry.chatMat.opacity = 1;
+    entry.chatMat.needsUpdate = true;
+    entry.chatSprite.visible = true;
+    entry.chatDuration = Math.max(2, Number(durationSec) || 18);
+    entry.chatRemaining = entry.chatDuration;
   }
 
   function syncTeamState(room) {
@@ -1586,13 +1920,25 @@ export function createWorld(scene) {
 
     for (const [id, entry] of memberAvatarMap.entries()) {
       if (!activeIds.has(id)) {
+        if (entry.labelMat?.map) entry.labelMat.map.dispose();
+        if (entry.chatMat?.map) entry.chatMat.map.dispose();
         avatarGroupRoot.remove(entry.group);
         memberAvatarMap.delete(id);
       }
     }
 
     members.forEach((member, idx) => {
+      const nextStyle = VALID_AVATAR_STYLES.includes(member.avatarStyle)
+        ? member.avatarStyle
+        : 'explorer';
       let entry = memberAvatarMap.get(member.id);
+      if (entry && entry.avatarStyle !== nextStyle) {
+        if (entry.labelMat?.map) entry.labelMat.map.dispose();
+        if (entry.chatMat?.map) entry.chatMat.map.dispose();
+        avatarGroupRoot.remove(entry.group);
+        memberAvatarMap.delete(member.id);
+        entry = null;
+      }
       if (!entry) {
         entry = createMemberAvatar(member);
         memberAvatarMap.set(member.id, entry);
@@ -1663,6 +2009,19 @@ export function createWorld(scene) {
       bossState.defeated = Boolean(wb.defeated);
       if (bossState.hitFlashRemaining <= 0) {
         applyBossVisuals();
+      }
+    }
+
+    // 5. Auto-pop 3D speech bubbles for brand-new chat messages within the last 2 minutes
+    if (Array.isArray(room.messages)) {
+      const nowMs = Date.now();
+      for (const msg of room.messages) {
+        if (!msg || !msg.id || shownChatIds.has(msg.id)) continue;
+        shownChatIds.add(msg.id);
+        const ts = Date.parse(msg.createdAt || '');
+        if (!Number.isNaN(ts) && nowMs - ts <= 120000) {
+          showChatBubble(msg.memberId, msg.text);
+        }
       }
     }
   }
@@ -1815,7 +2174,7 @@ export function createWorld(scene) {
       mesh.position.y = mesh.userData.baseY + Math.sin(t * 2.4 + mesh.userData.phase) * 0.35;
     }
 
-    // 5. Friend avatars: lively rhythmic workout/jogging bounce when active; slow weary sway + pulsing SOS when stuck
+    // 5. Friend avatars: distinct style animations, lively active workout bounce, slow stuck sway & speech bubbles
     for (const entry of memberAvatarMap.values()) {
       if (entry.isStuck) {
         entry.bodyGroup.position.y = Math.sin(t * 1.5 + entry.phase) * 0.05;
@@ -1831,16 +2190,55 @@ export function createWorld(scene) {
         entry.sosBeacon.position.y = 3.1 + Math.sin(t * 4.5 + entry.phase) * 0.25;
         entry.sosBeacon.rotation.y += safeDt * 3.2;
       } else {
-        const jogCycle = t * 5.2 + entry.phase;
-        entry.bodyGroup.position.y = Math.abs(Math.sin(jogCycle)) * 0.26;
-        entry.bodyGroup.rotation.z = Math.sin(jogCycle) * 0.06;
-        entry.bodyGroup.rotation.x = 0.05 + Math.abs(Math.sin(jogCycle)) * 0.04;
-        entry.leftArm.rotation.x = Math.sin(jogCycle) * 0.65;
-        entry.rightArm.rotation.x = -Math.sin(jogCycle) * 0.65;
+        if (entry.avatarStyle === 'yogi') {
+          entry.bodyGroup.position.y = 0.35 + Math.sin(t * 2.2 + entry.phase) * 0.18;
+          entry.bodyGroup.rotation.z = Math.sin(t * 1.2 + entry.phase) * 0.04;
+          entry.bodyGroup.rotation.x = 0;
+          entry.leftArm.rotation.x = -0.35 + Math.sin(t * 2.0 + entry.phase) * 0.12;
+          entry.rightArm.rotation.x = -0.35 + Math.sin(t * 2.0 + entry.phase) * 0.12;
+        } else if (entry.avatarStyle === 'runner') {
+          const runCycle = t * 6.8 + entry.phase;
+          entry.bodyGroup.position.y = Math.abs(Math.sin(runCycle)) * 0.3;
+          entry.bodyGroup.rotation.z = Math.sin(runCycle) * 0.07;
+          entry.bodyGroup.rotation.x = 0.16 + Math.abs(Math.sin(runCycle)) * 0.05;
+          entry.leftArm.rotation.x = Math.sin(runCycle) * 0.85;
+          entry.rightArm.rotation.x = -Math.sin(runCycle) * 0.85;
+        } else {
+          const jogCycle = t * 5.2 + entry.phase;
+          entry.bodyGroup.position.y = Math.abs(Math.sin(jogCycle)) * 0.26;
+          entry.bodyGroup.rotation.z = Math.sin(jogCycle) * 0.06;
+          entry.bodyGroup.rotation.x = 0.05 + Math.abs(Math.sin(jogCycle)) * 0.04;
+          entry.leftArm.rotation.x = Math.sin(jogCycle) * 0.65;
+          entry.rightArm.rotation.x = -Math.sin(jogCycle) * 0.65;
+        }
 
         entry.statusRing.scale.set(1, 1, 1);
         entry.statusRing.rotation.z += safeDt * 0.8;
         entry.statusRingMat.opacity = 0.62 + Math.sin(t * 2.0 + entry.phase) * 0.18;
+      }
+
+      // Style-specific living accessory animations
+      if (entry.styleExtras?.catTail) {
+        entry.styleExtras.catTail.rotation.y = Math.sin(t * 4.5 + entry.phase) * 0.45;
+      }
+      if (entry.styleExtras?.yogiOrbs) {
+        entry.styleExtras.yogiOrbs.rotation.y += safeDt * 1.45;
+        entry.styleExtras.yogiOrbs.position.y = 1.55 + Math.sin(t * 2.4 + entry.phase) * 0.12;
+      }
+      if (entry.styleExtras?.cape) {
+        entry.styleExtras.cape.rotation.x = Math.sin(t * 5.0 + entry.phase) * 0.16;
+      }
+
+      // Floating 3D chat speech bubble fade & auto-hide
+      if (entry.chatRemaining > 0 && entry.chatSprite) {
+        entry.chatRemaining = Math.max(0, entry.chatRemaining - safeDt);
+        entry.chatSprite.position.y = 5.45 + Math.sin(t * 2.6 + entry.phase) * 0.08;
+        if (entry.chatRemaining <= 0) {
+          entry.chatSprite.visible = false;
+          entry.chatMat.opacity = 0;
+        } else if (entry.chatRemaining < 1.2) {
+          entry.chatMat.opacity = entry.chatRemaining / 1.2;
+        }
       }
     }
 
@@ -2070,6 +2468,7 @@ export function createWorld(scene) {
     getBossInteractables,
     getBossPosition,
     triggerBossHit,
+    showChatBubble,
     update,
   };
 }

@@ -98,12 +98,17 @@
       <nav class="bottom-bar glass" aria-label="主要操作列">
         <button id="btn-open-team" class="action-btn" type="button">
           <span class="btn-ico">👥</span>
-          <span>同伴 / 卡關</span>
+          <span>同伴</span>
           <span id="stuck-badge" class="stuck-badge hidden">0</span>
+        </button>
+        <button id="btn-open-chat" class="action-btn" type="button">
+          <span class="btn-ico">💬</span>
+          <span>聊天</span>
+          <span id="chat-badge" class="chat-badge hidden">0</span>
         </button>
         <button id="btn-open-workout" class="action-btn primary" type="button">
           <span class="btn-ico">⚡</span>
-          <span>＋ 記錄運動</span>
+          <span>＋ 記錄</span>
         </button>
         <button id="btn-open-mystery" class="action-btn" type="button">
           <span class="btn-ico">🔍</span>
@@ -393,6 +398,12 @@
         <div id="switch-member-list" class="chip-row"></div>
       </div>
 
+      <!-- Instant 3D Character Style Switcher -->
+      <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="section-label" style="margin:0;">🎭 切換我的 3D 角色造型（點擊立即變身）</div>
+        <div id="my-style-picker" class="style-picker-grid"></div>
+      </div>
+
       <!-- Join / Update Member -->
       <div class="card" style="display:flex;flex-direction:column;gap:10px;">
         <div class="section-label" style="margin:0;">加入現有房間 / 新增角色</div>
@@ -409,6 +420,10 @@
         <div class="field">
           <label for="join-member-name">你的暱稱</label>
           <input id="join-member-name" class="input" type="text" maxlength="20" placeholder="例如：小宇" />
+        </div>
+        <div class="field">
+          <label>選擇 3D 角色造型</label>
+          <div id="join-style-picker" class="style-picker-grid"></div>
         </div>
         <div class="field">
           <label>選擇角色代表色</label>
@@ -433,6 +448,10 @@
             <label for="create-weekly-goal">每週目標（分鐘）</label>
             <input id="create-weekly-goal" class="input" type="number" min="10" max="1500" value="150" />
           </div>
+        </div>
+        <div class="field">
+          <label>隊長 3D 角色造型</label>
+          <div id="create-style-picker" class="style-picker-grid"></div>
         </div>
         <button id="btn-create-room" class="btn btn-cheer btn-block" type="button">✨ 建立新群島並取得邀請連結</button>
       </div>
@@ -598,6 +617,39 @@
       <div>
         <div class="section-label">🏛️ 歷史討伐名人堂</div>
         <div id="boss-history" class="feed-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sheet 6: 島嶼聊天室 (3D Speech Bubbles) -->
+  <section id="sheet-chat" class="sheet" aria-label="島嶼聊天室" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title">💬 島嶼聊天室</h2>
+      <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
+    </div>
+    <div class="sheet-body chat-sheet-body">
+      <div style="font-size:12px;color:var(--text-secondary);">
+        發送的訊息會同步出現在 3D 角色頭頂的對話泡泡中！
+      </div>
+
+      <div id="chat-message-list" class="chat-list"></div>
+
+      <div id="chat-reply-banner" class="chat-reply-banner hidden">
+        <span id="chat-reply-label">回覆 @同伴</span>
+        <button id="btn-cancel-chat-reply" class="btn btn-sm" type="button">✕</button>
+      </div>
+
+      <div id="chat-stickers" class="chip-row chat-stickers">
+        <button type="button" class="chip" data-sticker="💪 今天動起來！">💪 今天動起來！</button>
+        <button type="button" class="chip" data-sticker="🏃 剛動完超爽！">🏃 剛動完超爽！</button>
+        <button type="button" class="chip" data-sticker="🆘 快來救我卡關！">🆘 快來救我卡關！</button>
+        <button type="button" class="chip" data-sticker="🔥 一起打爆魔王！">🔥 一起打爆魔王！</button>
+      </div>
+
+      <div class="chat-input-row">
+        <input id="input-chat-msg" class="input" type="text" maxlength="140" placeholder="輸入訊息與島上朋友聊天…" />
+        <button id="btn-send-chat" class="btn btn-primary" type="button">送出</button>
       </div>
     </div>
   </section>

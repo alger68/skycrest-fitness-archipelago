@@ -1,7 +1,13 @@
 export const ISLAND_THRESHOLDS = [0, 150, 400, 800];
 export const DEFAULT_ROOM_CODE = 'DEMO01';
+export const AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
 
-const STORAGE_KEY = 'skycrest_offline_rooms_v5';
+const STORAGE_KEY = 'skycrest_offline_rooms_v7';
+
+function sanitizeAvatarStyle(style) {
+  const s = String(style || '').trim().toLowerCase();
+  return AVATAR_STYLES.includes(s) ? s : 'explorer';
+}
 const AUTO_STUCK_MS = 72 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -598,6 +604,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
         id: 'mem_ming',
         name: '阿明',
         avatarColor: '#38bdf8',
+        avatarStyle: 'runner',
         weeklyGoalMins: 150,
         streakDays: 5,
         isManualStuck: false,
@@ -609,6 +616,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
         id: 'mem_mei',
         name: '小美',
         avatarColor: '#f472b6',
+        avatarStyle: 'yogi',
         weeklyGoalMins: 120,
         streakDays: 3,
         isManualStuck: false,
@@ -620,6 +628,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
         id: 'mem_hao',
         name: '阿豪',
         avatarColor: '#fb923c',
+        avatarStyle: 'cat',
         weeklyGoalMins: 120,
         streakDays: 0,
         isManualStuck: true,
@@ -742,6 +751,41 @@ function createSeededDemoRoom(nowMs = Date.now()) {
         createdAt: hoursAgo(5),
       },
     ],
+    messages: [
+      {
+        id: 'msg_demo_1',
+        memberId: 'mem_ming',
+        memberName: '阿明',
+        avatarColor: '#38bdf8',
+        avatarStyle: 'runner',
+        text: '大家早安！剛剛晨跑 25 分鐘，本週魔王快被打掉一半血啦！',
+        replyToMemberId: null,
+        replyToName: null,
+        createdAt: hoursAgo(5),
+      },
+      {
+        id: 'msg_demo_2',
+        memberId: 'mem_mei',
+        memberName: '小美',
+        avatarColor: '#f472b6',
+        avatarStyle: 'yogi',
+        text: '阿豪別給自己壓力，今晚跟我一起伸展 10 分鐘就算過關！',
+        replyToMemberId: 'mem_hao',
+        replyToName: '阿豪',
+        createdAt: hoursAgo(3),
+      },
+      {
+        id: 'msg_demo_3',
+        memberId: 'mem_hao',
+        memberName: '阿豪',
+        avatarColor: '#fb923c',
+        avatarStyle: 'cat',
+        text: '收到！下班先去換運動服，今天一定重新開張💪',
+        replyToMemberId: 'mem_mei',
+        replyToName: '小美',
+        createdAt: hoursAgo(1),
+      },
+    ],
   };
 }
 
@@ -794,6 +838,7 @@ function serializeRoom(room, nowMs = Date.now()) {
       name: m.name,
       isAdmin: Boolean(room.adminMemberId && m.id === room.adminMemberId),
       avatarColor: m.avatarColor || '#38bdf8',
+      avatarStyle: sanitizeAvatarStyle(m.avatarStyle),
       weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
       weeklyMinutes,
       streakDays: Number(m.streakDays) || 0,
@@ -814,6 +859,13 @@ function serializeRoom(room, nowMs = Date.now()) {
     unlockedIslands < ISLAND_THRESHOLDS.length ? ISLAND_THRESHOLDS[unlockedIslands] : null;
   const stuckCount = members.filter((m) => m.autoStuck).length;
 
+  const messages = Array.isArray(room.messages)
+    ? room.messages.slice(-60).map((msg) => ({
+        ...msg,
+        avatarStyle: sanitizeAvatarStyle(msg.avatarStyle),
+      }))
+    : [];
+
   return {
     code: room.code,
     name: room.name,
@@ -831,6 +883,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     members,
     workouts,
     cheers,
+    messages,
   };
 }
 
@@ -927,12 +980,12 @@ export function getExportUrl(code = DEFAULT_ROOM_CODE) {
   return `/api/rooms/${encodeURIComponent(normalized)}/export`;
 }
 
-export async function createRoom({ roomName, memberName, avatarColor, weeklyGoalMins } = {}) {
+export async function createRoom({ roomName, memberName, avatarColor, avatarStyle, weeklyGoalMins } = {}) {
   return requestJson(
     '/api/rooms',
     {
       method: 'POST',
-      body: JSON.stringify({ roomName, memberName, avatarColor, weeklyGoalMins }),
+      body: JSON.stringify({ roomName, memberName, avatarColor, avatarStyle, weeklyGoalMins }),
     },
     () => {
       const store = loadOfflineStore();
@@ -943,6 +996,7 @@ export async function createRoom({ roomName, memberName, avatarColor, weeklyGoal
         id: `mem_${randomHex(8)}`,
         name: String(memberName || '隊長').trim().slice(0, 24) || '隊長',
         avatarColor: String(avatarColor || '#38bdf8').trim() || '#38bdf8',
+        avatarStyle: sanitizeAvatarStyle(avatarStyle),
         weeklyGoalMins: clampNumber(weeklyGoalMins, 10, 2000, 120),
         streakDays: 0,
         isManualStuck: false,
@@ -964,6 +1018,7 @@ export async function createRoom({ roomName, memberName, avatarColor, weeklyGoal
         members: [member],
         workouts: [],
         cheers: [],
+        messages: [],
       };
       store.rooms[code] = room;
       saveOfflineStore(store);
@@ -995,13 +1050,13 @@ export async function getRoom(code = DEFAULT_ROOM_CODE) {
   );
 }
 
-export async function joinRoom(code, { memberId, memberName, avatarColor, weeklyGoalMins } = {}) {
+export async function joinRoom(code, { memberId, memberName, avatarColor, avatarStyle, weeklyGoalMins } = {}) {
   const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
   return requestJson(
     `/api/rooms/${encodeURIComponent(normalized)}/join`,
     {
       method: 'POST',
-      body: JSON.stringify({ memberId, memberName, avatarColor, weeklyGoalMins }),
+      body: JSON.stringify({ memberId, memberName, avatarColor, avatarStyle, weeklyGoalMins }),
     },
     () => {
       const store = loadOfflineStore();
@@ -1021,6 +1076,7 @@ export async function joinRoom(code, { memberId, memberName, avatarColor, weekly
       if (member) {
         if (cleanName) member.name = cleanName;
         if (avatarColor) member.avatarColor = String(avatarColor).trim();
+        if (avatarStyle !== undefined) member.avatarStyle = sanitizeAvatarStyle(avatarStyle);
         if (weeklyGoalMins !== undefined) {
           member.weeklyGoalMins = clampNumber(weeklyGoalMins, 10, 2000, member.weeklyGoalMins);
         }
@@ -1029,6 +1085,7 @@ export async function joinRoom(code, { memberId, memberName, avatarColor, weekly
           id: `mem_${randomHex(8)}`,
           name: cleanName || `旅人${room.members.length + 1}`,
           avatarColor: String(avatarColor || '#34d399').trim() || '#34d399',
+          avatarStyle: sanitizeAvatarStyle(avatarStyle),
           weeklyGoalMins: clampNumber(weeklyGoalMins, 10, 2000, 120),
           streakDays: 0,
           isManualStuck: false,
@@ -1673,6 +1730,93 @@ export async function deleteMember(code, memberId, requesterId) {
         deletedMemberId: memberId,
         room: serializeRoom(room),
       };
+    }
+  );
+}
+
+export async function updateMemberStyle(code, memberId, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/members/${encodeURIComponent(String(memberId))}/style`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const member = (room.members || []).find((m) => m.id === memberId);
+      if (!member) {
+        const err = new Error('Member not found');
+        err.status = 404;
+        throw err;
+      }
+      if (payload.avatarStyle !== undefined) {
+        member.avatarStyle = sanitizeAvatarStyle(payload.avatarStyle);
+      }
+      if (payload.avatarColor && typeof payload.avatarColor === 'string' && payload.avatarColor.trim()) {
+        member.avatarColor = payload.avatarColor.trim();
+      }
+      room.updatedAt = new Date().toISOString();
+      saveOfflineStore(store);
+      const serialized = serializeRoom(room);
+      return {
+        room: serialized,
+        member: serialized.members.find((m) => m.id === member.id),
+      };
+    }
+  );
+}
+
+export async function sendChatMessage(code, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/chat`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const cleanText = String(payload.text || '').trim().slice(0, 140);
+      if (!cleanText) {
+        const err = new Error('text is required');
+        err.status = 400;
+        throw err;
+      }
+      const member = (room.members || []).find((m) => m.id === payload.memberId) || null;
+      const replyTarget = payload.replyToMemberId
+        ? (room.members || []).find((m) => m.id === payload.replyToMemberId) || null
+        : null;
+      const nowIso = new Date().toISOString();
+      const chatMessage = {
+        id: `msg_${randomHex(8)}`,
+        memberId: member ? member.id : String(payload.memberId || 'guest'),
+        memberName: member ? member.name : '旅人',
+        avatarColor: member ? member.avatarColor || '#38bdf8' : '#38bdf8',
+        avatarStyle: sanitizeAvatarStyle(member ? member.avatarStyle : 'explorer'),
+        text: cleanText,
+        replyToMemberId: replyTarget ? replyTarget.id : null,
+        replyToName: replyTarget ? replyTarget.name : null,
+        createdAt: nowIso,
+      };
+      if (!Array.isArray(room.messages)) room.messages = [];
+      room.messages.push(chatMessage);
+      if (room.messages.length > 60) room.messages = room.messages.slice(-60);
+      room.updatedAt = nowIso;
+      saveOfflineStore(store);
+      return { room: serializeRoom(room), chatMessage };
     }
   );
 }
