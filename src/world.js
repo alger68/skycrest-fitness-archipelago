@@ -706,6 +706,159 @@ export function createWorld(scene) {
   }
   applyMysterySolvedState([]);
 
+  // --- Hovering 3D Weekly Boss Monster ---
+  const BOSS_BASE_POS = new THREE.Vector3(0, 26, -12);
+  const bossGroup = new THREE.Group();
+  bossGroup.name = 'WeeklyBoss';
+  bossGroup.position.copy(BOSS_BASE_POS);
+  root.add(bossGroup);
+
+  const bossBodyGroup = new THREE.Group();
+  bossGroup.add(bossBodyGroup);
+
+  const bossCoreMat = new THREE.MeshStandardMaterial({
+    color: 0x1e1b4b,
+    emissive: 0xa855f7,
+    emissiveIntensity: 0.75,
+    roughness: 0.25,
+    metalness: 0.45,
+    flatShading: true,
+  });
+  const bossCoreMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(3.15, 0), bossCoreMat);
+  bossBodyGroup.add(bossCoreMesh);
+
+  // Crown spikes for stylized boss silhouette (hidden when purified into trophy crystal)
+  const bossSpikesGroup = new THREE.Group();
+  const bossSpikeGeo = new THREE.ConeGeometry(0.65, 2.2, 5);
+  const bossSpikeMat = new THREE.MeshStandardMaterial({
+    color: 0x312e81,
+    emissive: 0xa855f7,
+    emissiveIntensity: 0.55,
+    roughness: 0.35,
+    flatShading: true,
+  });
+  const spikeOffsets = [
+    [-1.4, 2.7, 0, 0, 0, 0.35],
+    [1.4, 2.7, 0, 0, 0, -0.35],
+    [0, 3.1, -1.1, -0.3, 0, 0],
+    [0, -2.9, 0, Math.PI, 0, 0],
+  ];
+  spikeOffsets.forEach(([sx, sy, sz, rx, ry, rz]) => {
+    const spike = new THREE.Mesh(bossSpikeGeo, bossSpikeMat);
+    spike.position.set(sx, sy, sz);
+    spike.rotation.set(rx, ry, rz);
+    bossSpikesGroup.add(spike);
+  });
+  bossBodyGroup.add(bossSpikesGroup);
+
+  // Two menacing glowing eyes
+  const bossEyesGroup = new THREE.Group();
+  const bossEyeGeo = new THREE.OctahedronGeometry(0.46, 0);
+  const bossEyeMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+  const leftEye = new THREE.Mesh(bossEyeGeo, bossEyeMat);
+  leftEye.position.set(-1.1, 0.45, 2.55);
+  leftEye.scale.set(1.25, 0.65, 0.7);
+  leftEye.rotation.z = -0.25;
+  const rightEye = new THREE.Mesh(bossEyeGeo, bossEyeMat);
+  rightEye.position.set(1.1, 0.45, 2.55);
+  rightEye.scale.set(1.25, 0.65, 0.7);
+  rightEye.rotation.z = 0.25;
+  bossEyesGroup.add(leftEye, rightEye);
+  bossBodyGroup.add(bossEyesGroup);
+
+  // Two counter-rotating dark-energy rings
+  const bossRing1Mat = new THREE.MeshBasicMaterial({
+    color: 0xa855f7,
+    transparent: true,
+    opacity: 0.78,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const bossRing1 = new THREE.Mesh(new THREE.TorusGeometry(4.75, 0.22, 8, 28), bossRing1Mat);
+  bossRing1.rotation.set(Math.PI * 0.38, 0.25, 0);
+  bossGroup.add(bossRing1);
+
+  const bossRing2Mat = new THREE.MeshBasicMaterial({
+    color: 0xec4899,
+    transparent: true,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const bossRing2 = new THREE.Mesh(new THREE.TorusGeometry(6.0, 0.15, 6, 32), bossRing2Mat);
+  bossRing2.rotation.set(-Math.PI * 0.32, -0.35, 0.4);
+  bossGroup.add(bossRing2);
+
+  // Purified golden victory halo & trophy light column (shown when boss defeated)
+  const bossVictoryHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const bossVictoryHalo = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.22, 8, 32), bossVictoryHaloMat);
+  bossVictoryHalo.rotation.x = Math.PI / 2;
+  bossVictoryHalo.position.y = 3.2;
+  bossVictoryHalo.visible = false;
+  bossGroup.add(bossVictoryHalo);
+
+  // Forgiving invisible tap hitbox for mobile raycasting
+  const bossHitMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(5.6, 10, 10),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  bossGroup.add(bossHitMesh);
+
+  function tagBossInteractable() {
+    bossGroup.userData = { type: 'boss' };
+    bossGroup.traverse((child) => {
+      child.userData = { type: 'boss' };
+    });
+  }
+  tagBossInteractable();
+
+  const bossState = {
+    color: new THREE.Color('#a855f7'),
+    hpRatio: 1,
+    defeated: false,
+    hitFlashRemaining: 0,
+    hitFlashDuration: 0.45,
+    hitIsCrit: false,
+  };
+
+  function applyBossVisuals() {
+    if (bossState.defeated) {
+      bossCoreMat.color.setHex(0xfbbf24);
+      bossCoreMat.emissive.setHex(0xfde047);
+      bossCoreMat.emissiveIntensity = 1.05;
+      bossCoreMesh.scale.set(0.85, 1.35, 0.85);
+      bossSpikesGroup.visible = false;
+      bossEyesGroup.visible = false;
+      bossRing1Mat.color.setHex(0xfde047);
+      bossRing1Mat.opacity = 0.72;
+      bossRing2Mat.color.setHex(0x38bdf8);
+      bossRing2Mat.opacity = 0.55;
+      bossVictoryHalo.visible = true;
+    } else {
+      const auraScale = 0.35 + bossState.hpRatio * 0.75;
+      bossCoreMat.color.setHex(0x1e1b4b);
+      bossCoreMat.emissive.copy(bossState.color);
+      bossCoreMat.emissiveIntensity = 0.45 + bossState.hpRatio * 0.65;
+      bossCoreMesh.scale.set(1, 1, 1);
+      bossSpikesGroup.visible = true;
+      bossSpikeMat.emissive.copy(bossState.color);
+      bossSpikeMat.emissiveIntensity = 0.35 + bossState.hpRatio * 0.45;
+      bossEyesGroup.visible = true;
+      bossRing1Mat.color.copy(bossState.color);
+      bossRing1Mat.opacity = 0.35 + auraScale * 0.5;
+      bossRing2Mat.color.copy(bossState.color).offsetHSL(0.08, 0.1, 0.1);
+      bossRing2Mat.opacity = 0.25 + auraScale * 0.45;
+      bossVictoryHalo.visible = false;
+    }
+  }
+  applyBossVisuals();
+
   // --- 3D Friend Avatars ---
   const avatarGroupRoot = new THREE.Group();
   avatarGroupRoot.name = 'FriendAvatars';
@@ -913,6 +1066,19 @@ export function createWorld(scene) {
         }
       });
     }
+
+    // 4. Sync Hovering 3D Weekly Boss state
+    if (room.weeklyBoss) {
+      const wb = room.weeklyBoss;
+      bossState.color.set(wb.color || '#a855f7');
+      const maxHp = Math.max(1, Number(wb.maxHp) || 400);
+      const currentHp = Math.max(0, Number(wb.currentHp) || 0);
+      bossState.hpRatio = Math.max(0, Math.min(1, currentHp / maxHp));
+      bossState.defeated = Boolean(wb.defeated);
+      if (bossState.hitFlashRemaining <= 0) {
+        applyBossVisuals();
+      }
+    }
   }
 
   // --- Cheer Particle Bursts ---
@@ -1094,6 +1260,48 @@ export function createWorld(scene) {
       l.bulb.position.y = l.baseY + Math.sin(t * 2.1 + l.phase) * 0.08;
     }
 
+    // 5c. Hovering 3D Weekly Boss bobbing, counter-rotating rings & hit recoil/flash
+    const bossBobY = Math.sin(t * 1.35) * (bossState.defeated ? 0.55 : 0.85);
+    let shakeX = 0;
+    let shakeY = 0;
+    let shakeZ = 0;
+    if (bossState.hitFlashRemaining > 0) {
+      bossState.hitFlashRemaining = Math.max(0, bossState.hitFlashRemaining - safeDt);
+      const ratio = bossState.hitFlashRemaining / bossState.hitFlashDuration;
+      const amp = (bossState.hitIsCrit ? 1.05 : 0.6) * ratio;
+      shakeX = Math.sin(t * 68) * amp;
+      shakeY = Math.cos(t * 54) * amp * 0.6;
+      shakeZ = Math.sin(t * 49) * amp;
+
+      if (bossState.hitFlashRemaining > 0) {
+        const flashHex = bossState.hitIsCrit ? 0xffffff : 0xff4d4f;
+        bossCoreMat.emissive.setHex(flashHex);
+        bossCoreMat.emissiveIntensity = 1.8 * ratio + 0.5;
+        bossRing1Mat.color.setHex(flashHex);
+      } else {
+        applyBossVisuals();
+      }
+    }
+    bossGroup.position.set(
+      BOSS_BASE_POS.x + shakeX,
+      BOSS_BASE_POS.y + bossBobY + shakeY,
+      BOSS_BASE_POS.z + shakeZ
+    );
+
+    if (bossState.defeated) {
+      bossBodyGroup.rotation.y += safeDt * 0.55;
+      bossRing1.rotation.z += safeDt * 0.45;
+      bossRing2.rotation.z -= safeDt * 0.35;
+      bossVictoryHalo.rotation.z += safeDt * 0.8;
+      bossVictoryHalo.position.y = 3.2 + Math.sin(t * 2.2) * 0.25;
+    } else {
+      bossBodyGroup.rotation.y = Math.sin(t * 0.55) * 0.32;
+      bossRing1.rotation.z += safeDt * (0.75 + bossState.hpRatio * 0.55);
+      bossRing1.rotation.x = Math.PI * 0.38 + Math.sin(t * 0.9) * 0.12;
+      bossRing2.rotation.z -= safeDt * (0.95 + bossState.hpRatio * 0.65);
+      bossRing2.rotation.y += safeDt * 0.35;
+    }
+
     // 6. Active cheer particle bursts
     for (let b = activeBursts.length - 1; b >= 0; b -= 1) {
       const burst = activeBursts[b];
@@ -1145,6 +1353,58 @@ export function createWorld(scene) {
   function getMysteryPosition(chapterId) {
     const entry = mysteryGateMap.get(Number(chapterId));
     return entry ? entry.group.position.clone() : null;
+  }
+
+  function getBossInteractables() {
+    return [bossGroup];
+  }
+
+  function getBossPosition() {
+    return bossGroup.position.clone();
+  }
+
+  function triggerBossHit(isCrit = false) {
+    bossState.hitFlashRemaining = bossState.hitFlashDuration;
+    bossState.hitIsCrit = Boolean(isCrit);
+
+    const origin = bossGroup.position.clone();
+    const count = isCrit ? 28 : 16;
+    const primary = new THREE.Color(isCrit ? 0xfbbf24 : 0xff4d4f);
+    const secondary = new THREE.Color(isCrit ? 0xff3b30 : 0xffffff);
+    const particles = [];
+
+    for (let i = 0; i < count; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? primary : secondary,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(particleGeo, mat);
+      mesh.position.copy(origin);
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const speed = (isCrit ? 5.2 : 3.4) + Math.random() * (isCrit ? 4.8 : 2.8);
+      const scale = isCrit ? 1.65 : 1.15;
+      mesh.scale.setScalar(scale);
+      root.add(mesh);
+
+      particles.push({
+        mesh,
+        mat,
+        vx: Math.sin(phi) * Math.cos(theta) * speed,
+        vy: Math.cos(phi) * speed + 1.5,
+        vz: Math.sin(phi) * Math.sin(theta) * speed,
+        spin: (Math.random() - 0.5) * 9,
+      });
+    }
+
+    activeBursts.push({
+      age: 0,
+      duration: isCrit ? 1.5 : 1.1,
+      particles,
+    });
   }
 
   function triggerMysteryBurst(chapterId) {
@@ -1201,6 +1461,9 @@ export function createWorld(scene) {
     getMemberPosition,
     getMysteryInteractables,
     getMysteryPosition,
+    getBossInteractables,
+    getBossPosition,
+    triggerBossHit,
     update,
   };
 }

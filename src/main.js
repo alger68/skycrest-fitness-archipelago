@@ -293,6 +293,7 @@ function openSheet(name) {
   if (name === 'workout') renderWorkoutSheet();
   if (name === 'room') renderRoomSheet();
   if (name === 'mystery') renderMysterySheet();
+  if (name === 'boss') renderBossSheet();
 }
 
 function closeSheets(silent = false) {
@@ -342,6 +343,7 @@ function applyRoomData(data) {
   if (state.activeSheet === 'workout') renderWorkoutSheet();
   if (state.activeSheet === 'room') renderRoomSheet();
   if (state.activeSheet === 'mystery') renderMysterySheet();
+  if (state.activeSheet === 'boss') renderBossSheet();
   if (state.lightboxWorkoutId) renderLightboxSocial();
 }
 
@@ -410,6 +412,21 @@ function renderTopHud() {
     } else {
       mBadge.classList.add('hidden');
     }
+  }
+
+  // Top Weekly Boss HP Strip
+  const boss = room.weeklyBoss;
+  const bossBtn = $('btn-boss-hud');
+  if (bossBtn && boss) {
+    const defeated = Boolean(boss.defeated);
+    const maxHp = Math.max(1, boss.maxHp || 1);
+    const curHp = Math.max(0, boss.currentHp ?? 0);
+    const hpPct = defeated ? 100 : Math.max(0, Math.min(100, (curHp / maxHp) * 100));
+    bossBtn.classList.toggle('defeated', defeated);
+    $('boss-hud-fill').classList.toggle('defeated', defeated);
+    $('boss-hud-fill').style.width = `${hpPct.toFixed(1)}%`;
+    $('boss-hud-name').textContent = defeated ? `🏆 ${boss.name}` : `👾 ${boss.name}`;
+    $('boss-hud-hp').textContent = defeated ? '本週魔王已擊敗！' : `${curHp}/${maxHp} HP`;
   }
 }
 
@@ -669,8 +686,15 @@ async function handleWorkoutReact(workoutId, { emoji, comment }) {
     });
     applyRoomData(res);
     audio.playCheer();
+    if (res.bossDamage?.damage > 0) {
+      world.triggerBossHit?.(false);
+    }
     if (comment) {
-      if (res.newlyUnlockedIsland) {
+      if (res.bossDamage?.bossDefeatedNow) {
+        audio.playIslandUnlock();
+        launchConfetti();
+        showToast(`🏆 留言助攻最後一擊！擊敗本週魔王「${res.bossDamage.bossName}」！`, 'cheer');
+      } else if (res.newlyUnlockedIsland) {
         audio.playIslandUnlock();
         showToast(`🏝️ 暖心留言解鎖第 ${res.newlyUnlockedIsland} 座浮空島！（+2 能量）`, 'success');
       } else {
@@ -700,13 +724,26 @@ function buildShareReportText() {
   const totalCh = (myst.chapters || []).length || 4;
   const solvedCh = (myst.solvedChapters || []).length;
 
+  const boss = room.weeklyBoss;
+  let bossLine = '';
+  if (boss) {
+    const mvp = [...(boss.damageByMember || [])].sort((a, b) => (b.damage || 0) - (a.damage || 0))[0];
+    const mvpText = mvp && mvp.damage > 0 ? `｜輸出 MVP：${mvp.memberName} (${mvp.damage} 傷害)` : '';
+    bossLine = boss.defeated
+      ? `🏆 本週魔王「${boss.name}」已討伐完成！${mvpText}`
+      : `👾 本週魔王「${boss.name}」剩餘 ${boss.currentHp}/${boss.maxHp} HP${mvpText}`;
+  }
+
   return [
     `🏝️ 天際健身群島戰報 — ${room.name} (${room.code})`,
     `⚡ 團隊能量：${room.teamEnergy || 0}（已解鎖 ${room.unlockedIslands || 1}/4 座浮空島）`,
+    bossLine,
     `🔥 連續天數榜：${streakLine || '快來打卡搶頭香！'}${stuckLine}`,
     `🔍 島嶼解密：已破關 ${solvedCh}/${totalCh} 關（收集 ${myst.cluesFound || 0} 枚線索）`,
     `👉 一起來打卡破關：${getShareableUrl()}`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 async function shareTeamReport() {
@@ -1207,6 +1244,9 @@ async function handleSolveMystery(chapterId, answer) {
       applyRoomData(res);
       audio.playIslandUnlock();
       world.triggerMysteryBurst?.(chapterId);
+      if (res.bossDamage?.damage > 0) {
+        world.triggerBossHit?.(true);
+      }
       launchConfetti();
       if (res.newlyUnlockedIsland) {
         showToast(
@@ -1224,6 +1264,108 @@ async function handleSolveMystery(chapterId, answer) {
     }
   } catch (e) {
     showToast(`驗證密碼失敗：${e.message}`, 'warn');
+  }
+}
+
+// ============================================================================
+// Sheet 5: Weekly Boss Raid (每週爆肝怪獸團隊共鬥)
+// ============================================================================
+function renderBossSheet() {
+  const boss = state.room?.weeklyBoss;
+  if (!boss) return;
+
+  const defeated = Boolean(boss.defeated);
+  const maxHp = Math.max(1, boss.maxHp || 1);
+  const curHp = Math.max(0, boss.currentHp ?? 0);
+  const hpPct = defeated ? 100 : Math.max(0, Math.min(100, (curHp / maxHp) * 100));
+
+  $('boss-hero-card').classList.toggle('defeated', defeated);
+  $('boss-week-pill').textContent = `${boss.weekKey || '本週'} · 剩餘 ${boss.daysRemaining ?? 1} 天結算`;
+
+  const statusPill = $('boss-status-pill');
+  statusPill.textContent = defeated ? '🏆 已討伐' : '⚔️ 團隊共鬥中';
+  statusPill.className = `mystery-status-pill ${defeated ? 'solved' : 'ready'}`;
+
+  $('boss-name').textContent = boss.name || '每週魔王';
+  $('boss-title').textContent = boss.title || '';
+  const rawTaunt = boss.taunt ? String(boss.taunt).trim() : '';
+  $('boss-taunt').textContent = rawTaunt
+    ? rawTaunt.startsWith('「')
+      ? rawTaunt
+      : `「${rawTaunt}」`
+    : '';
+  $('boss-sheet-hp-text').textContent = defeated ? `0 / ${maxHp} HP（已擊破！）` : `${curHp} / ${maxHp} HP`;
+  $('boss-sheet-hp-fill').classList.toggle('defeated', defeated);
+  $('boss-sheet-hp-fill').style.width = `${hpPct.toFixed(1)}%`;
+  $('boss-victory-banner').classList.toggle('hidden', !defeated);
+
+  // Damage leaderboard
+  const lbEl = $('boss-leaderboard');
+  lbEl.innerHTML = '';
+  const rows = [...(boss.damageByMember || [])].sort((a, b) => (b.damage || 0) - (a.damage || 0));
+  const topDmg = Math.max(1, rows[0]?.damage || 1);
+
+  if (rows.length === 0) {
+    lbEl.innerHTML = '<div class="feed-item">還沒有輸出紀錄，快成為第一個攻擊魔王的勇者！</div>';
+  } else {
+    rows.forEach((r, idx) => {
+      const isMvp = idx === 0 && (r.damage || 0) > 0;
+      const pct = Math.min(100, Math.round(((r.damage || 0) / topDmg) * 100));
+      const initial = (r.memberName || '?').slice(0, 1);
+      const item = document.createElement('div');
+      item.className = `boss-lb-row ${isMvp ? 'mvp' : ''}`;
+      item.innerHTML = `
+        <div class="boss-lb-top">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span>${isMvp ? '👑' : `#${idx + 1}`}</span>
+            <span class="avatar-dot" style="width:24px;height:24px;font-size:11px;background:${escapeHtml(r.avatarColor || '#38bdf8')}">${escapeHtml(initial)}</span>
+            <span>${escapeHtml(r.memberName || '同伴')}</span>
+          </div>
+          <span style="color:var(--amber);font-variant-numeric:tabular-nums;">${r.damage || 0} 傷害 (${r.hits || 0} 擊)</span>
+        </div>
+        <div class="progress-track" style="height:6px;">
+          <div class="progress-fill" style="width:${pct}%;"></div>
+        </div>
+      `;
+      lbEl.appendChild(item);
+    });
+  }
+
+  // Recent hits
+  const hitsEl = $('boss-hits');
+  hitsEl.innerHTML = '';
+  const hits = [...(boss.recentHits || [])].slice(-10).reverse();
+  if (hits.length === 0) {
+    hitsEl.innerHTML = '<div class="feed-item">尚無攻擊紀錄，運動打卡或鼓勵同伴都能對魔王造成傷害！</div>';
+  } else {
+    for (const h of hits) {
+      const row = document.createElement('div');
+      row.className = 'feed-item';
+      row.innerHTML = `
+        <span>${h.isCrit ? '💥' : '⚔️'} <strong>${escapeHtml(h.memberName || '同伴')}</strong> ${escapeHtml(h.label || '攻擊魔王')}${
+          h.isCrit ? '<span class="boss-crit-tag">暴擊!</span>' : ''
+        }</span>
+        <span style="color:#fda4af;font-weight:700;white-space:nowrap;">-${h.damage || 0} HP</span>
+      `;
+      hitsEl.appendChild(row);
+    }
+  }
+
+  // Hall of Fame history
+  const histEl = $('boss-history');
+  histEl.innerHTML = '';
+  const history = [...(boss.history || [])].reverse();
+  if (history.length === 0) {
+    histEl.innerHTML = '<div class="feed-item">本週是第一戰，打倒魔王就會記錄在名人堂！</div>';
+  } else {
+    for (const h of history) {
+      const row = document.createElement('div');
+      row.className = 'feed-item';
+      row.textContent = `${h.defeated ? '🏆' : '⏳'} ${h.weekKey} · ${h.bossName}（輸出 ${h.totalDamage}/${h.maxHp}${
+        h.mvpName ? `｜MVP：${h.mvpName}` : ''
+      }）`;
+      histEl.appendChild(row);
+    }
   }
 }
 
@@ -1330,12 +1472,17 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(pointerNDC, camera);
   const memberInteractables = world.getMemberInteractables();
   const mysteryInteractables = world.getMysteryInteractables ? world.getMysteryInteractables() : [];
-  const hits = raycaster.intersectObjects([...memberInteractables, ...mysteryInteractables], true);
+  const bossInteractables = world.getBossInteractables ? world.getBossInteractables() : [];
+  const hits = raycaster.intersectObjects(
+    [...memberInteractables, ...mysteryInteractables, ...bossInteractables],
+    true
+  );
   if (!hits.length) return;
 
   let obj = hits[0].object;
   let memberId = null;
   let chapterId = null;
+  let hitBoss = false;
   while (obj) {
     if (obj.userData?.type === 'member' && obj.userData.memberId) {
       memberId = obj.userData.memberId;
@@ -1343,6 +1490,10 @@ canvas.addEventListener('pointerup', (e) => {
     }
     if (obj.userData?.type === 'mystery' && obj.userData.chapterId) {
       chapterId = obj.userData.chapterId;
+      break;
+    }
+    if (obj.userData?.type === 'boss') {
+      hitBoss = true;
       break;
     }
     obj = obj.parent;
@@ -1372,6 +1523,14 @@ canvas.addEventListener('pointerup', (e) => {
     openSheet('mystery');
     const cardEl = document.querySelector(`[data-chapter-card="${chapterId}"]`);
     cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } else if (hitBoss) {
+    const pos = world.getBossPosition?.();
+    if (pos) {
+      player.focusOnPosition(pos);
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    openSheet('boss');
   }
 });
 
@@ -1383,6 +1542,8 @@ function bindEvents() {
   $('btn-room').addEventListener('click', () => openSheet('room'));
   $('btn-copy-invite').addEventListener('click', copyInviteLink);
   $('btn-energy-info').addEventListener('click', () => openSheet('team'));
+  $('btn-boss-hud')?.addEventListener('click', () => openSheet('boss'));
+  $('btn-boss-attack')?.addEventListener('click', () => openSheet('workout'));
   $('btn-sky').addEventListener('click', cycleSkyPreset);
   $('btn-camera').addEventListener('click', toggleCamera);
   $('btn-sound').addEventListener('click', () => {
@@ -1513,10 +1674,17 @@ function bindEvents() {
       applyRoomData(res);
       audio.playCheer();
       world.triggerCheerBurst(targetId, CHEER_COLORS[state.cheerEmoji] || '#fbbf24');
+      if (res.bossDamage?.damage > 0) {
+        world.triggerBossHit?.(false);
+      }
       $('cheer-composer').classList.add('hidden');
       state.cheerTargetId = null;
 
-      if (res.newlyUnlockedIsland) {
+      if (res.bossDamage?.bossDefeatedNow) {
+        audio.playIslandUnlock();
+        launchConfetti();
+        showToast(`🏆 助攻最後一擊！成功擊敗本週魔王「${res.bossDamage.bossName}」！`, 'cheer');
+      } else if (res.newlyUnlockedIsland) {
         audio.playIslandUnlock();
         showToast(`🏝️ 團隊士氣爆棚！解鎖第 ${res.newlyUnlockedIsland} 座浮空島！`, 'cheer');
       } else {
@@ -1776,15 +1944,28 @@ function bindEvents() {
       applyRoomData(res);
       audio.playWorkoutLogged();
       world.triggerCheerBurst(me.id, '#34d399');
+      if (res.bossDamage?.damage > 0) {
+        world.triggerBossHit?.(Boolean(res.bossDamage.isCrit));
+      }
       $('input-note').value = '';
       setPendingPhoto(null);
       closeSheets(true);
 
+      const bd = res.bossDamage;
       const clueText = res.cluesGained ? ` · +${res.cluesGained} 線索` : '';
-      if (res.newlyUnlockedIsland) {
+      if (bd?.bossDefeatedNow) {
+        audio.playIslandUnlock();
+        launchConfetti();
+        showToast(`🏆 最後一擊！成功擊敗本週魔王「${bd.bossName}」！`, 'success');
+      } else if (res.newlyUnlockedIsland) {
         audio.playIslandUnlock();
         showToast(
           `🏝️ 恭喜解鎖第 ${res.newlyUnlockedIsland} 座浮空島！（+${res.energyGained || 0} 能量${clueText}）`,
+          'success'
+        );
+      } else if (bd?.damage > 0) {
+        showToast(
+          `💥 ${bd.isCrit ? '暴擊' : '攻擊'}「${bd.bossName}」-${bd.damage} HP！（+${res.energyGained || 0} 能量${clueText}）`,
           'success'
         );
       } else {
@@ -1840,12 +2021,25 @@ function bindEvents() {
       applyRoomData(res);
       audio.playWorkoutLogged();
       world.triggerCheerBurst(me.id, '#38bdf8');
+      if (res.bossDamage?.damage > 0) {
+        world.triggerBossHit?.(Boolean(res.bossDamage.isCrit));
+      }
       setPendingPhoto(null);
       closeSheets(true);
+      const bd = res.bossDamage;
       const clueText = res.cluesGained ? ` · +${res.cluesGained} 線索` : '';
-      if (res.newlyUnlockedIsland) {
+      if (bd?.bossDefeatedNow) {
+        audio.playIslandUnlock();
+        launchConfetti();
+        showToast(`🏆 最後一擊！成功擊敗本週魔王「${bd.bossName}」！`, 'success');
+      } else if (res.newlyUnlockedIsland) {
         audio.playIslandUnlock();
         showToast(`🏝️ 鏡頭打卡解鎖第 ${res.newlyUnlockedIsland} 座浮空島！`, 'success');
+      } else if (bd?.damage > 0) {
+        showToast(
+          `💥 ${label} ${reps} 下 ${bd.isCrit ? '暴擊' : '命中'}「${bd.bossName}」-${bd.damage} HP！${clueText}`,
+          'success'
+        );
       } else {
         showToast(`📷 已存入 ${label} ${reps} 下（+${res.energyGained || 0} 能量${clueText}）`, 'success');
       }
@@ -2027,6 +2221,10 @@ window.__SKYCREST__ = {
       cluesFound: state.room?.mysteries?.cluesFound ?? 0,
       solvedChapters: state.room?.mysteries?.solvedChapters ?? [],
       photoWorkoutCount: (state.room?.workouts || []).filter((w) => Boolean(w.photoDataUrl)).length,
+      bossName: state.room?.weeklyBoss?.name ?? null,
+      bossHp: state.room?.weeklyBoss?.currentHp ?? 0,
+      bossMaxHp: state.room?.weeklyBoss?.maxHp ?? 0,
+      bossDefeated: Boolean(state.room?.weeklyBoss?.defeated),
       offline: state.offline,
       activeSheet: state.activeSheet,
     };

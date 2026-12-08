@@ -16,6 +16,51 @@ export const RELIC_ENERGY_BOOST = 10;
 export const MYSTERY_SOLVE_ENERGY = 80;
 export const DEFAULT_DEMO_CODE = 'DEMO01';
 
+export const WEEKLY_BOSSES = [
+  {
+    id: 'boss_burnout',
+    name: '熬夜爆肝魔',
+    title: '凌晨兩點的螢幕幽影',
+    color: '#a855f7',
+    taunt: '「再滑五分鐘手機就睡？嘿嘿，明天還是別運動了吧！」',
+  },
+  {
+    id: 'boss_couch',
+    name: '久坐沙發巨獸',
+    title: '重力加倍的黏人沙發靈',
+    color: '#f97316',
+    taunt: '「沙發這麼舒服，起身流汗太累了啦，乖乖坐著！」',
+  },
+  {
+    id: 'boss_boba',
+    name: '手搖全糖怪',
+    title: '珍奶全糖去冰的甜蜜陷阱',
+    color: '#ec4899',
+    taunt: '「今天這麼辛苦，來杯全糖珍奶犒賞自己，運動改天再說！」',
+  },
+  {
+    id: 'boss_overtime',
+    name: '加班壓力龍',
+    title: '無止盡會議的吐息巨龍',
+    color: '#ef4444',
+    taunt: '「事情還沒做完還敢去跑步？留下來跟我一起爆肝吧！」',
+  },
+  {
+    id: 'boss_fried',
+    name: '宵夜鹹酥雞王',
+    title: '半夜十一點的九層塔誘惑',
+    color: '#f59e0b',
+    taunt: '「聞到炸雞配甜不辣的香味了嗎？今晚熱量就先不計了！」',
+  },
+  {
+    id: 'boss_procrastinate',
+    name: '斷鏈拖延幽靈',
+    title: '專偷連勝紀錄的迷霧靈',
+    color: '#06b6d4',
+    taunt: '「才休一天沒關係啦…休三天也沒關係啦…明天一定開始！」',
+  },
+];
+
 export const MYSTERY_CHAPTERS = [
   {
     id: 1,
@@ -81,6 +126,7 @@ export const MYSTERY_CHAPTERS = [
 
 const AUTO_STUCK_MS = AUTO_STUCK_HOURS * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = Math.round(1.5 * 1024 * 1024); // 1.5 MiB
 const MAX_PHOTO_BYTES = 450 * 1024; // 450 KB
 
@@ -121,6 +167,242 @@ function clampNumber(val, min, max, fallback) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
+}
+
+export function getIsoWeekKey(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const t = new Date(d.getTime() + TAIPEI_OFFSET_MS);
+  const dayNum = t.getUTCDay() || 7; // Mon=1..Sun=7
+  t.setUTCDate(t.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+function getDaysRemainingInWeek(nowMs = Date.now()) {
+  const t = new Date(nowMs + TAIPEI_OFFSET_MS);
+  const dayNum = t.getUTCDay() || 7; // Mon=1..Sun=7
+  return Math.max(1, 8 - dayNum);
+}
+
+function pickBossForWeek(weekKey) {
+  const match = String(weekKey || '').match(/^(\d{4})-W(\d{2})$/);
+  let index = 0;
+  if (match) {
+    const year = Number(match[1]);
+    const week = Number(match[2]);
+    index = Math.abs(year * 53 + week) % WEEKLY_BOSSES.length;
+  }
+  return WEEKLY_BOSSES[index];
+}
+
+function computeBossMaxHp(memberCount) {
+  return Math.max(400, (Number(memberCount) || 1) * 250);
+}
+
+function createFreshWeeklyBoss(weekKey, memberCount) {
+  const template = pickBossForWeek(weekKey);
+  return {
+    weekKey,
+    id: template.id,
+    name: template.name,
+    title: template.title,
+    color: template.color,
+    taunt: template.taunt,
+    maxHp: computeBossMaxHp(memberCount),
+    totalDamage: 0,
+    defeated: false,
+    defeatedAt: null,
+    damageMap: {},
+    recentHits: [],
+  };
+}
+
+function createSeededDemoBoss(nowMs = Date.now()) {
+  const hoursAgo = (h) => new Date(nowMs - h * 60 * 60 * 1000).toISOString();
+  const weekKey = getIsoWeekKey(new Date(nowMs));
+  const boss = createFreshWeeklyBoss(weekKey, 3); // maxHp = 750
+  boss.totalDamage = 265; // ~35% dealt -> 485 / 750 HP remaining
+  boss.damageMap = {
+    mem_ming: { memberId: 'mem_ming', memberName: '阿明', damage: 165, hits: 2 },
+    mem_mei: { memberId: 'mem_mei', memberName: '小美', damage: 100, hits: 1 },
+  };
+  boss.recentHits = [
+    {
+      id: 'hit_demo_1',
+      memberId: 'mem_ming',
+      memberName: '阿明',
+      damage: 115,
+      isCrit: true,
+      source: 'photo_workout',
+      label: '跑步 25 分鐘',
+      createdAt: hoursAgo(6),
+    },
+    {
+      id: 'hit_demo_2',
+      memberId: 'mem_mei',
+      memberName: '小美',
+      damage: 100,
+      isCrit: true,
+      source: 'photo_workout',
+      label: '瑜珈 30 分鐘',
+      createdAt: hoursAgo(18),
+    },
+    {
+      id: 'hit_demo_3',
+      memberId: 'mem_ming',
+      memberName: '阿明',
+      damage: 50,
+      isCrit: false,
+      source: 'workout',
+      label: '深蹲 40 下',
+      createdAt: hoursAgo(30),
+    },
+  ];
+  return boss;
+}
+
+function ensureWeeklyBoss(room, nowMs = Date.now()) {
+  let changed = false;
+  if (!Array.isArray(room.bossHistory)) {
+    room.bossHistory = [];
+    changed = true;
+  }
+  const currentWeekKey = getIsoWeekKey(new Date(nowMs));
+  const memberCount = Array.isArray(room.members) ? room.members.length : 1;
+
+  if (!room.weeklyBoss || typeof room.weeklyBoss !== 'object') {
+    room.weeklyBoss = createFreshWeeklyBoss(currentWeekKey, memberCount);
+    return true;
+  }
+
+  if (room.weeklyBoss.weekKey !== currentWeekKey) {
+    const prev = room.weeklyBoss;
+    const damageEntries = Object.values(prev.damageMap || {});
+    damageEntries.sort((a, b) => (Number(b.damage) || 0) - (Number(a.damage) || 0));
+    const mvpName = damageEntries[0] && damageEntries[0].damage > 0 ? damageEntries[0].memberName : null;
+
+    room.bossHistory.unshift({
+      weekKey: prev.weekKey,
+      bossId: prev.id,
+      bossName: prev.name,
+      maxHp: Number(prev.maxHp) || 400,
+      totalDamage: Number(prev.totalDamage) || 0,
+      defeated: Boolean(prev.defeated),
+      defeatedAt: prev.defeatedAt || null,
+      mvpName,
+    });
+    if (room.bossHistory.length > 20) room.bossHistory.length = 20;
+
+    room.weeklyBoss = createFreshWeeklyBoss(currentWeekKey, memberCount);
+    return true;
+  }
+
+  if (!room.weeklyBoss.damageMap || typeof room.weeklyBoss.damageMap !== 'object') {
+    room.weeklyBoss.damageMap = {};
+    changed = true;
+  }
+  if (!Array.isArray(room.weeklyBoss.recentHits)) {
+    room.weeklyBoss.recentHits = [];
+    changed = true;
+  }
+  const targetMaxHp = computeBossMaxHp(memberCount);
+  if (!room.weeklyBoss.defeated && targetMaxHp > (Number(room.weeklyBoss.maxHp) || 0)) {
+    room.weeklyBoss.maxHp = targetMaxHp;
+    changed = true;
+  }
+  return changed;
+}
+
+function applyBossDamage(room, { memberId, memberName, amount, source, isCrit = false, label = '' }, nowMs = Date.now()) {
+  ensureWeeklyBoss(room, nowMs);
+  const boss = room.weeklyBoss;
+  const damage = Math.max(0, Math.round(Number(amount) || 0));
+  const nowIso = new Date(nowMs).toISOString();
+
+  const prevDefeated = Boolean(boss.defeated);
+  boss.totalDamage = (Number(boss.totalDamage) || 0) + damage;
+  const remainingHp = Math.max(0, (Number(boss.maxHp) || 400) - boss.totalDamage);
+  if (!prevDefeated && remainingHp <= 0) {
+    boss.defeated = true;
+    boss.defeatedAt = nowIso;
+  }
+  const bossDefeatedNow = !prevDefeated && boss.defeated;
+
+  const actorId = String(memberId || 'guest');
+  const actorName = String(memberName || '同伴');
+  const existing = boss.damageMap[actorId] || {
+    memberId: actorId,
+    memberName: actorName,
+    damage: 0,
+    hits: 0,
+  };
+  existing.memberName = actorName;
+  existing.damage = (Number(existing.damage) || 0) + damage;
+  existing.hits = (Number(existing.hits) || 0) + 1;
+  boss.damageMap[actorId] = existing;
+
+  boss.recentHits.unshift({
+    id: randomId('hit'),
+    memberId: actorId,
+    memberName: actorName,
+    damage,
+    isCrit: Boolean(isCrit),
+    source: source || 'workout',
+    label: String(label || '').trim().slice(0, 48),
+    createdAt: nowIso,
+  });
+  if (boss.recentHits.length > 12) boss.recentHits.length = 12;
+
+  return {
+    damage,
+    isCrit: Boolean(isCrit),
+    bossDefeatedNow,
+    remainingHp,
+    bossName: boss.name,
+  };
+}
+
+function serializeWeeklyBoss(room, nowMs = Date.now()) {
+  ensureWeeklyBoss(room, nowMs);
+  const boss = room.weeklyBoss;
+  const membersById = new Map((room.members || []).map((m) => [m.id, m]));
+  const maxHp = Math.max(400, Number(boss.maxHp) || 400);
+  const totalDamage = Math.max(0, Math.round(Number(boss.totalDamage) || 0));
+  const currentHp = Math.max(0, maxHp - totalDamage);
+  const defeated = Boolean(boss.defeated || currentHp <= 0);
+
+  const damageByMember = Object.values(boss.damageMap || {})
+    .map((entry) => {
+      const m = membersById.get(entry.memberId);
+      return {
+        memberId: entry.memberId,
+        memberName: m ? m.name : entry.memberName || '同伴',
+        avatarColor: m ? m.avatarColor || '#38bdf8' : '#38bdf8',
+        damage: Math.max(0, Math.round(Number(entry.damage) || 0)),
+        hits: Math.max(0, Math.round(Number(entry.hits) || 0)),
+      };
+    })
+    .filter((e) => e.damage > 0)
+    .sort((a, b) => b.damage - a.damage || b.hits - a.hits);
+
+  return {
+    weekKey: boss.weekKey,
+    id: boss.id,
+    name: boss.name,
+    title: boss.title,
+    color: boss.color,
+    taunt: boss.taunt,
+    maxHp,
+    currentHp,
+    totalDamage,
+    defeated,
+    defeatedAt: boss.defeatedAt || null,
+    daysRemaining: getDaysRemainingInWeek(nowMs),
+    damageByMember,
+    recentHits: Array.isArray(boss.recentHits) ? boss.recentHits.slice(0, 12) : [],
+    history: Array.isArray(room.bossHistory) ? room.bossHistory.slice(0, 20) : [],
+  };
 }
 
 function makeSvgProofCard({ title, subtitle, stat, badge, bgStart, bgEnd, accent }) {
@@ -472,6 +754,8 @@ function createDemoRoom(nowMs = Date.now()) {
       solvedChapters: [],
     },
     customMysteries: [],
+    weeklyBoss: createSeededDemoBoss(nowMs),
+    bossHistory: [],
     members,
     workouts,
     cheers,
@@ -550,6 +834,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     islandThresholds: [...ISLAND_THRESHOLDS],
     nextIslandEnergy,
     stuckCount,
+    weeklyBoss: serializeWeeklyBoss(room, nowMs),
     mysteries: serializeMysteries(room),
     members,
     workouts,
@@ -565,15 +850,12 @@ class SupabaseAdapter {
   }
 
   headers(extra = {}) {
-    const h = {
+    return {
       apikey: this.key,
+      Authorization: `Bearer ${this.key}`,
       'Content-Type': 'application/json',
       ...extra,
     };
-    if (!this.key.startsWith('sb_secret_') && !this.key.startsWith('sb_publishable_')) {
-      h.Authorization = `Bearer ${this.key}`;
-    }
-    return h;
   }
 
   async loadAllRooms() {
@@ -672,6 +954,14 @@ class RoomStore {
         demo.customMysteries = [];
         migrated = true;
       }
+      if (!demo.weeklyBoss) {
+        demo.weeklyBoss = createSeededDemoBoss();
+        migrated = true;
+      }
+      if (!Array.isArray(demo.bossHistory)) {
+        demo.bossHistory = [];
+        migrated = true;
+      }
       const seeded = createDemoRoom();
       for (const seededWk of seeded.workouts) {
         if (!seededWk.photoDataUrl) continue;
@@ -706,11 +996,16 @@ class RoomStore {
 
   getRoom(code) {
     const normalized = String(code || '').trim().toUpperCase();
-    return this.data.rooms[normalized] || null;
+    const room = this.data.rooms[normalized] || null;
+    if (room && ensureWeeklyBoss(room)) {
+      this.persistRoom(room);
+    }
+    return room;
   }
 
   createRoom({ roomName, memberName, avatarColor, weeklyGoalMins }) {
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     const existing = new Set(Object.keys(this.data.rooms));
     const code = generateRoomCode(existing);
 
@@ -734,6 +1029,8 @@ class RoomStore {
       teamEnergy: 0,
       mysteries: { cluesFound: 0, discoveredRelics: [], solvedChapters: [] },
       customMysteries: [],
+      weeklyBoss: createFreshWeeklyBoss(getIsoWeekKey(new Date(nowMs)), 1),
+      bossHistory: [],
       members: [member],
       workouts: [],
       cheers: [],
@@ -742,7 +1039,7 @@ class RoomStore {
     this.data.rooms[code] = room;
     this.persistRoom(room);
 
-    const serialized = serializeRoom(room);
+    const serialized = serializeRoom(room, nowMs);
     const serializedMember = serialized.members.find((m) => m.id === member.id);
     return { room: serialized, member: serializedMember };
   }
@@ -751,7 +1048,8 @@ class RoomStore {
     const room = this.getRoom(code);
     if (!room) return null;
 
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     const cleanName = String(memberName || '').trim().slice(0, 24);
     let member = null;
 
@@ -783,10 +1081,11 @@ class RoomStore {
       room.members.push(member);
     }
 
+    ensureWeeklyBoss(room, nowMs);
     room.updatedAt = nowIso;
     this.persistRoom(room);
 
-    const serialized = serializeRoom(room);
+    const serialized = serializeRoom(room, nowMs);
     const serializedMember = serialized.members.find((m) => m.id === member.id);
     return { room: serialized, member: serializedMember };
   }
@@ -824,6 +1123,22 @@ class RoomStore {
     const mysteries = ensureRoomMysteries(room);
     mysteries.cluesFound += cluesGained;
 
+    const hitLabelParts = [safeExercise];
+    if (safeMinutes > 0) hitLabelParts.push(`${safeMinutes} 分鐘`);
+    if (safeReps > 0) hitLabelParts.push(`${safeReps} 下`);
+    const bossDamage = applyBossDamage(
+      room,
+      {
+        memberId: member.id,
+        memberName: member.name,
+        amount: energyGained,
+        source: hasPhoto ? 'photo_workout' : 'workout',
+        isCrit: hasPhoto,
+        label: hitLabelParts.join(' '),
+      },
+      nowMs
+    );
+
     member.streakDays = updateStreak(member.streakDays, member.lastWorkoutAt, nowMs);
     member.lastWorkoutAt = nowIso;
     if (clearStuck !== false) {
@@ -860,6 +1175,7 @@ class RoomStore {
       photoBonus,
       cluesGained,
       newlyUnlockedIsland,
+      bossDamage,
     };
   }
 
@@ -879,7 +1195,8 @@ class RoomStore {
     const member = room.members.find((m) => m.id === memberId) || null;
     const actorId = member ? member.id : String(memberId || 'guest');
     const actorName = member ? member.name : '同伴';
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
 
     if (!workout.reactions || typeof workout.reactions !== 'object') {
       workout.reactions = {};
@@ -907,6 +1224,7 @@ class RoomStore {
 
     let energyBoost = 0;
     let newlyUnlockedIsland = null;
+    let bossDamage = null;
     if (cleanComment) {
       workout.comments.push({
         id: randomId('cmt'),
@@ -923,16 +1241,30 @@ class RoomStore {
       room.teamEnergy = (Number(room.teamEnergy) || 0) + energyBoost;
       const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
       newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+      bossDamage = applyBossDamage(
+        room,
+        {
+          memberId: actorId,
+          memberName: actorName,
+          amount: COMMENT_ENERGY_BOOST,
+          source: 'comment',
+          isCrit: false,
+          label: '照片留言助威',
+        },
+        nowMs
+      );
     }
 
     room.updatedAt = nowIso;
     this.persistRoom(room);
 
     return {
-      room: serializeRoom(room),
+      room: serializeRoom(room, nowMs),
       workout: normalizeWorkout(workout),
       energyBoost,
       newlyUnlockedIsland,
+      bossDamage,
     };
   }
 
@@ -960,17 +1292,33 @@ class RoomStore {
     if (!toMember) return { error: 'Target member not found', status: 404 };
 
     const fromMember = room.members.find((m) => m.id === fromMemberId) || null;
-    const nowIso = new Date().toISOString();
+    const actorId = fromMember ? fromMember.id : String(fromMemberId || 'guest');
+    const actorName = fromMember ? fromMember.name : '同伴';
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
 
     const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
     room.teamEnergy = (Number(room.teamEnergy) || 0) + CHEER_ENERGY_BOOST;
     const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
     const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
 
+    const bossDamage = applyBossDamage(
+      room,
+      {
+        memberId: actorId,
+        memberName: actorName,
+        amount: CHEER_ENERGY_BOOST,
+        source: 'cheer',
+        isCrit: false,
+        label: `鼓勵 ${toMember.name}`,
+      },
+      nowMs
+    );
+
     const cheer = {
       id: randomId('ch'),
-      fromMemberId: fromMember ? fromMember.id : String(fromMemberId || 'guest'),
-      fromMemberName: fromMember ? fromMember.name : '同伴',
+      fromMemberId: actorId,
+      fromMemberName: actorName,
       toMemberId: toMember.id,
       toMemberName: toMember.name,
       emoji: String(emoji || '💪').trim().slice(0, 8) || '💪',
@@ -985,10 +1333,11 @@ class RoomStore {
     this.persistRoom(room);
 
     return {
-      room: serializeRoom(room),
+      room: serializeRoom(room, nowMs),
       cheer,
       energyBoost: CHEER_ENERGY_BOOST,
       newlyUnlockedIsland,
+      bossDamage,
     };
   }
 
@@ -1091,7 +1440,7 @@ class RoomStore {
     return { room: serialized, chapter };
   }
 
-  solveMystery(code, chapterId, { answer }) {
+  solveMystery(code, chapterId, { memberId, answer }) {
     const room = this.getRoom(code);
     if (!room) return { error: 'Room not found', status: 404 };
 
@@ -1109,6 +1458,7 @@ class RoomStore {
         storyUnlocked: chapter.story,
         energyGained: 0,
         newlyUnlockedIsland: null,
+        bossDamage: null,
       };
     }
 
@@ -1121,6 +1471,7 @@ class RoomStore {
       };
     }
 
+    const nowMs = Date.now();
     mysteries.solvedChapters.push(chapter.id);
     mysteries.solvedChapters.sort((a, b) => a - b);
 
@@ -1129,17 +1480,32 @@ class RoomStore {
     const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
     const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
 
-    room.updatedAt = new Date().toISOString();
+    const solver = room.members.find((m) => m.id === memberId) || room.members[0] || null;
+    const bossDamage = applyBossDamage(
+      room,
+      {
+        memberId: solver ? solver.id : String(memberId || 'guest'),
+        memberName: solver ? solver.name : '解謎先鋒',
+        amount: MYSTERY_SOLVE_ENERGY,
+        source: 'mystery',
+        isCrit: true,
+        label: `破關「${chapter.title}」`,
+      },
+      nowMs
+    );
+
+    room.updatedAt = new Date(nowMs).toISOString();
     this.persistRoom(room);
 
     return {
       ok: true,
       correct: true,
       alreadySolved: false,
-      room: serializeRoom(room),
+      room: serializeRoom(room, nowMs),
       storyUnlocked: chapter.story,
       energyGained: MYSTERY_SOLVE_ENERGY,
       newlyUnlockedIsland,
+      bossDamage,
     };
   }
 }
@@ -1316,7 +1682,7 @@ export function createAppServer({
           }
           const snapshot = {
             exportedAt: new Date().toISOString(),
-            version: 3,
+            version: 4,
             code: room.code,
             room: serializeRoom(room),
           };

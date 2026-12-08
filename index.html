@@ -26,49 +26,61 @@
 
   <!-- HUD Layer -->
   <div id="hud-root">
-    <!-- Top Compact HUD Bar -->
-    <header class="top-hud">
-      <div class="top-group top-left">
-        <button id="btn-room" class="hud-btn room-badge" type="button" title="房間設定與切換身份">
-          <span id="conn-dot" class="status-dot"></span>
-          <span id="room-label">DEMO01</span>
-        </button>
-        <button id="btn-copy-invite" class="hud-btn" type="button" title="複製邀請連結分享給朋友">
-          <span>🔗</span>
-          <span>邀請</span>
-        </button>
-      </div>
-
-      <div class="energy-pill glass interactive" id="btn-energy-info" role="button" tabindex="0">
-        <div class="energy-meta">
-          <div class="energy-row">
-            <span class="energy-title">
-              <span>🏝️</span>
-              <span id="island-counter">1/4 浮空島</span>
-            </span>
-            <span class="energy-numbers" id="energy-value">0 / 150 能量</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="energy-bar-fill" style="width: 0%;"></div>
-          </div>
+    <!-- Top Stack: Compact HUD Bar + Weekly Boss HP Strip -->
+    <div class="top-stack">
+      <header class="top-hud">
+        <div class="top-group top-left">
+          <button id="btn-room" class="hud-btn room-badge" type="button" title="房間設定與切換身份">
+            <span id="conn-dot" class="status-dot"></span>
+            <span id="room-label">DEMO01</span>
+          </button>
+          <button id="btn-copy-invite" class="hud-btn" type="button" title="複製邀請連結分享給朋友">
+            <span>🔗</span>
+            <span>邀請</span>
+          </button>
         </div>
-        <span class="crystal-chip" id="crystal-counter" title="滑翔收集能量水晶">💎 0/8</span>
-      </div>
 
-      <div class="top-group top-right">
-        <button id="btn-sky" class="hud-btn" type="button" title="切換天色 (快速鍵 T)">
-          <span id="sky-icon">☀️</span>
-          <span id="sky-label">白晝</span>
-        </button>
-        <button id="btn-camera" class="hud-btn" type="button" title="切換視角模式 (快速鍵 C)">
-          <span>🎥</span>
-          <span id="camera-label">跟隨</span>
-        </button>
-        <button id="btn-sound" class="hud-btn icon-only" type="button" title="音效開關" aria-label="音效開關">
-          <span id="sound-icon">🔊</span>
+        <div class="energy-pill glass interactive" id="btn-energy-info" role="button" tabindex="0">
+          <div class="energy-meta">
+            <div class="energy-row">
+              <span class="energy-title">
+                <span>🏝️</span>
+                <span id="island-counter">1/4 浮空島</span>
+              </span>
+              <span class="energy-numbers" id="energy-value">0 / 150 能量</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="energy-bar-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+          <span class="crystal-chip" id="crystal-counter" title="滑翔收集能量水晶">💎 0/8</span>
+        </div>
+
+        <div class="top-group top-right">
+          <button id="btn-sky" class="hud-btn" type="button" title="切換天色 (快速鍵 T)">
+            <span id="sky-icon">☀️</span>
+            <span id="sky-label">白晝</span>
+          </button>
+          <button id="btn-camera" class="hud-btn" type="button" title="切換視角模式 (快速鍵 C)">
+            <span>🎥</span>
+            <span id="camera-label">跟隨</span>
+          </button>
+          <button id="btn-sound" class="hud-btn icon-only" type="button" title="音效開關" aria-label="音效開關">
+            <span id="sound-icon">🔊</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="boss-hud-wrap">
+        <button id="btn-boss-hud" class="boss-hud-pill" type="button" title="查看本週爆肝怪獸與團隊輸出排行">
+          <span id="boss-hud-name" class="boss-hud-name">👾 載入本週魔王…</span>
+          <div class="boss-hp-track">
+            <div id="boss-hud-fill" class="boss-hp-fill" style="width: 100%;"></div>
+          </div>
+          <span id="boss-hud-hp" class="boss-hud-hp">--/-- HP</span>
         </button>
       </div>
-    </header>
+    </div>
 
     <!-- Bottom Area -->
     <div class="bottom-bar-wrap">
@@ -457,6 +469,59 @@
       </details>
 
       <div id="mystery-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+    </div>
+  </section>
+
+  <!-- Sheet 5: 每週爆肝怪獸團隊共鬥 -->
+  <section id="sheet-boss" class="sheet" aria-label="每週魔王討伐戰" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title">👾 每週魔王討伐戰</h2>
+      <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div id="boss-hero-card" class="card boss-hero-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span id="boss-week-pill" class="chip" style="padding:3px 9px;font-size:11px;">本週討伐中</span>
+          <span id="boss-status-pill" class="mystery-status-pill ready">⚔️ 團隊共鬥</span>
+        </div>
+        <div>
+          <div id="boss-name" style="font-size:20px;font-weight:900;">熬夜爆肝魔</div>
+          <div id="boss-title" style="font-size:12px;color:var(--text-secondary);margin-top:2px;"></div>
+        </div>
+        <div id="boss-taunt" class="boss-taunt">「今天先偷懶一天，明天再開始運動吧！」</div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+            <span>魔王剩餘血量</span>
+            <span id="boss-sheet-hp-text" style="font-variant-numeric:tabular-nums;">0 / 0 HP</span>
+          </div>
+          <div class="boss-hp-track" style="height:12px;">
+            <div id="boss-sheet-hp-fill" class="boss-hp-fill" style="width:100%;"></div>
+          </div>
+        </div>
+        <div id="boss-victory-banner" class="boss-victory-banner hidden">
+          🏆 本週魔王已成功擊敗！全員健康力大爆發，下週一將出現新魔王！
+        </div>
+      </div>
+
+      <button id="btn-boss-attack" class="btn btn-cheer btn-block" type="button">
+        ⚔️ 去運動打卡攻擊魔王！
+      </button>
+
+      <div>
+        <div class="section-label">👑 本週輸出排行榜</div>
+        <div id="boss-leaderboard" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div>
+        <div class="section-label">⚔️ 最近攻擊戰報</div>
+        <div id="boss-hits" class="feed-list"></div>
+      </div>
+
+      <div>
+        <div class="section-label">🏛️ 歷史討伐名人堂</div>
+        <div id="boss-history" class="feed-list"></div>
+      </div>
     </div>
   </section>
 

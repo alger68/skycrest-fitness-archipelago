@@ -1343,6 +1343,161 @@ textarea {
   gap: 8px;
 }
 
+/* ==========================================================================
+   Weekly Boss Raid HUD Strip & Boss Sheet
+   ========================================================================== */
+.top-stack {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.boss-hud-wrap {
+  padding: 0 calc(12px + var(--safe-right)) 4px calc(12px + var(--safe-left));
+  display: flex;
+  justify-content: center;
+}
+
+.boss-hud-pill {
+  width: min(100%, 480px);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background: linear-gradient(135deg, rgba(30, 15, 42, 0.72), rgba(15, 23, 42, 0.72));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 6px 20px rgba(2, 6, 23, 0.35);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.boss-hud-pill:hover {
+  border-color: rgba(251, 113, 133, 0.8);
+}
+
+.boss-hud-pill:active {
+  transform: scale(0.98);
+}
+
+.boss-hud-pill.defeated {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.32), rgba(15, 23, 42, 0.78));
+}
+
+.boss-hud-name {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.boss-hp-track {
+  flex: 1;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  min-width: 60px;
+}
+
+.boss-hp-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #f43f5e, #a855f7, #f97316);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.boss-hp-fill.defeated {
+  background: linear-gradient(90deg, #34d399, #fbbf24);
+}
+
+.boss-hud-hp {
+  font-variant-numeric: tabular-nums;
+  color: #fda4af;
+  white-space: nowrap;
+}
+
+.boss-hud-pill.defeated .boss-hud-hp {
+  color: #fde68a;
+}
+
+/* Boss Sheet Cards */
+.boss-hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.2), rgba(244, 63, 94, 0.16));
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
+.boss-hero-card.defeated {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(251, 191, 36, 0.16));
+  border-color: rgba(251, 191, 36, 0.6);
+}
+
+.boss-taunt {
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.55);
+  border-left: 3px solid #f43f5e;
+  font-size: 13px;
+  color: #fecdd3;
+  font-style: italic;
+  line-height: 1.45;
+}
+
+.boss-victory-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fef08a;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.boss-lb-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.boss-lb-row.mvp {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.1);
+}
+
+.boss-lb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.boss-crit-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(251, 191, 36, 0.25);
+  color: #fde68a;
+  font-size: 10px;
+  font-weight: 800;
+  margin-left: 4px;
+}
+
 /* Photo Lightbox */
 .photo-lightbox {
   position: fixed;

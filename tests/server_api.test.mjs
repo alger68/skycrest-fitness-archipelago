@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createAppServer } from '../server.mjs';
+import { createAppServer, WEEKLY_BOSSES, getIsoWeekKey } from '../server.mjs';
 
 async function startIsolatedServer() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skycrest-api-test-'));
@@ -61,6 +61,13 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     for (const ch of body.mysteries.chapters) {
       assert.equal('answer' in ch, false, `Unsolved chapter ${ch.id} must not leak raw answer`);
     }
+
+    assert.ok(body.weeklyBoss, 'DEMO01 should include weeklyBoss');
+    assert.equal(body.weeklyBoss.weekKey, getIsoWeekKey());
+    assert.equal(body.weeklyBoss.maxHp, 750);
+    assert.ok(body.weeklyBoss.currentHp < body.weeklyBoss.maxHp, 'DEMO01 boss should have seeded partial damage');
+    assert.ok(Array.isArray(body.weeklyBoss.damageByMember) && body.weeklyBoss.damageByMember.length >= 2);
+    assert.ok(Array.isArray(body.weeklyBoss.history), 'DEMO01 weeklyBoss should expose history array');
   });
 
   // 2. POST /api/rooms (create a new room)
@@ -350,5 +357,139 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(body.exportedAt);
     assert.ok(body.room && body.room.code === roomCode);
     assert.ok(Array.isArray(body.room.members) && body.room.members.length === 2);
+  });
+
+  // 13. Weekly Boss Raid: photo workout crit damage + defeat when HP reaches 0
+  await t.test('Weekly Boss takes crit damage from photo workouts, tracks damageByMember, and marks defeated at 0 HP', async () => {
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomName: '魔王討伐小隊',
+        memberName: '勇者阿凱',
+        avatarColor: '#f59e0b',
+        weeklyGoalMins: 150,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const bossRoomCode = createRes.body.room.code;
+    const heroId = createRes.body.member.id;
+
+    assert.ok(createRes.body.room.weeklyBoss);
+    assert.equal(createRes.body.room.weeklyBoss.weekKey, getIsoWeekKey());
+    assert.equal(createRes.body.room.weeklyBoss.maxHp, 400);
+    assert.equal(createRes.body.room.weeklyBoss.currentHp, 400);
+    assert.equal(createRes.body.room.weeklyBoss.defeated, false);
+    assert.ok(Array.isArray(createRes.body.room.weeklyBoss.damageByMember));
+    assert.ok(Array.isArray(createRes.body.room.weeklyBoss.history));
+
+    const samplePhoto = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#f59e0b"/></svg>').toString('base64')}`;
+
+    // First photo workout: 20 mins + 25 photo bonus = 225 crit damage
+    const hit1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${bossRoomCode}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: heroId,
+        exercise: '跑步',
+        minutes: 20,
+        reps: 0,
+        mode: 'quick',
+        photoDataUrl: samplePhoto,
+      }),
+    });
+    assert.equal(hit1.status, 201);
+    assert.ok(hit1.body.bossDamage);
+    assert.equal(hit1.body.bossDamage.damage, 225);
+    assert.equal(hit1.body.bossDamage.isCrit, true);
+    assert.equal(hit1.body.bossDamage.bossDefeatedNow, false);
+    assert.equal(hit1.body.room.weeklyBoss.currentHp, 175);
+    assert.equal(hit1.body.room.weeklyBoss.defeated, false);
+    const heroDmg = hit1.body.room.weeklyBoss.damageByMember.find((d) => d.memberId === heroId);
+    assert.ok(heroDmg && heroDmg.damage === 225 && heroDmg.hits === 1);
+
+    // Second photo workout: 20 mins + 25 = 225 crit damage -> defeats boss!
+    const hit2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${bossRoomCode}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: heroId,
+        exercise: '重訓',
+        minutes: 20,
+        reps: 0,
+        mode: 'quick',
+        photoDataUrl: samplePhoto,
+      }),
+    });
+    assert.equal(hit2.status, 201);
+    assert.equal(hit2.body.bossDamage.isCrit, true);
+    assert.equal(hit2.body.bossDamage.bossDefeatedNow, true);
+    assert.equal(hit2.body.room.weeklyBoss.currentHp, 0);
+    assert.equal(hit2.body.room.weeklyBoss.defeated, true);
+    assert.ok(hit2.body.room.weeklyBoss.defeatedAt);
+  });
+
+  // 14. Weekly Boss rollover archives previous week into history and spawns fresh boss
+  await t.test('Weekly Boss auto-rollover archives previous week into history when weekKey changes', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skycrest-rollover-test-'));
+    const dataFile = path.join(tmpDir, 'rooms.json');
+    const oldBoss = WEEKLY_BOSSES[0];
+    fs.writeFileSync(
+      dataFile,
+      JSON.stringify({
+        rooms: {
+          OLDWK1: {
+            code: 'OLDWK1',
+            name: '跨週測試團',
+            createdAt: '2020-01-01T00:00:00.000Z',
+            teamEnergy: 500,
+            members: [
+              {
+                id: 'mem_old',
+                name: '阿舊',
+                avatarColor: '#38bdf8',
+                weeklyGoalMins: 120,
+                streakDays: 3,
+                isManualStuck: false,
+                stuckReason: '',
+                lastWorkoutAt: '2020-01-02T00:00:00.000Z',
+                joinedAt: '2020-01-01T00:00:00.000Z',
+              },
+            ],
+            workouts: [],
+            cheers: [],
+            weeklyBoss: {
+              weekKey: '2020-W01',
+              id: oldBoss.id,
+              name: oldBoss.name,
+              maxHp: 400,
+              totalDamage: 420,
+              defeated: true,
+              defeatedAt: '2020-01-05T10:00:00.000Z',
+              damageMap: { mem_old: { memberId: 'mem_old', memberName: '阿舊', damage: 420, hits: 3 } },
+              recentHits: [],
+            },
+            bossHistory: [],
+          },
+        },
+      }),
+      'utf8'
+    );
+
+    const server = createAppServer({ dataFile });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = server.address().port;
+    try {
+      const { status, body } = await jsonRequest(`http://127.0.0.1:${port}`, '/api/rooms/OLDWK1');
+      assert.equal(status, 200);
+      assert.equal(body.weeklyBoss.weekKey, getIsoWeekKey(), 'Should roll over to current ISO week');
+      assert.equal(body.weeklyBoss.totalDamage, 0, 'Fresh week boss should start at 0 totalDamage');
+      assert.equal(body.weeklyBoss.currentHp, body.weeklyBoss.maxHp, 'Fresh week boss should start at full HP');
+      assert.equal(body.weeklyBoss.defeated, false);
+      assert.ok(Array.isArray(body.weeklyBoss.history) && body.weeklyBoss.history.length === 1);
+      assert.equal(body.weeklyBoss.history[0].weekKey, '2020-W01');
+      assert.equal(body.weeklyBoss.history[0].defeated, true);
+      assert.equal(body.weeklyBoss.history[0].mvpName, '阿舊');
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
