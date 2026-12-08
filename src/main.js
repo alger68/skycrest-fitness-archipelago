@@ -1429,7 +1429,9 @@ function renderMysterySheet() {
 
   const chapters = mysteries.chapters || [];
   const solvedCount = (mysteries.solvedChapters || []).length;
-  $('mystery-clues-summary').textContent = `已收集 ${mysteries.cluesFound || 0} 枚線索碎片 · 已破關 ${solvedCount}/${chapters.length || 4}`;
+  const nextDays = mysteries.nextAutoChapterInDays;
+  const autoNote = Number.isFinite(nextDays) ? ` · ⏳ 每 3 天加開新關（倒數 ${nextDays} 天）` : '';
+  $('mystery-clues-summary').textContent = `已收集 ${mysteries.cluesFound || 0} 枚線索 · 已破關 ${solvedCount}/${chapters.length || 4}${autoNote}`;
 
   // Preserve any typed cipher drafts before re-rendering
   const draftAnswers = {};
@@ -1454,7 +1456,9 @@ function renderMysterySheet() {
 
     const customBadge = ch.isCustom
       ? `<span class="custom-tag">朋友出題${ch.createdBy ? ` · ${escapeHtml(ch.createdBy)}` : ''}</span>`
-      : '';
+      : ch.isAutoTimed
+        ? `<span class="custom-tag" style="background:rgba(56,189,248,0.18);color:#7dd3fc;border-color:rgba(56,189,248,0.45);">⏰ 每3天加開 #${ch.autoWave || 1}</span>`
+        : '';
 
     const unlockedHtml = (ch.unlockedClues || [])
       .map((clue, idx) => `<div class="clue-item">線索 ${idx + 1}：${escapeHtml(clue)}</div>`)
@@ -1471,7 +1475,7 @@ function renderMysterySheet() {
       : '';
 
     const draftVal = draftAnswers[String(ch.id)] || '';
-    const has3dGate = !ch.isCustom && ch.id >= 1 && ch.id <= 4;
+    const has3dGate = !ch.isCustom && !ch.isAutoTimed && ch.id >= 1 && ch.id <= 4;
 
     card.innerHTML = `
       <div class="mystery-head">

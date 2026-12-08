@@ -479,9 +479,138 @@ function ensureRoomMysteries(room) {
   return room.mysteries;
 }
 
-function getAllMysteryChapters(room) {
+export const AUTO_MYSTERY_INTERVAL_DAYS = 3;
+
+export const AUTO_MYSTERY_POOL = [
+  {
+    title: '肝膽保衛戰',
+    subtitle: '每 3 天自動解鎖 · 黃金養肝時刻',
+    answer: '2300',
+    riddle: '中醫與醫師一致叮嚀：「膽經與肝經修復的起點，就在晚間十一點整。」請輸入四位數 24 小時制時間。',
+    clues: [
+      '護肝守則：「晚上 23 時前放下手機躺平，明天才有精神運動。」',
+      '星鐘刻度：「23 時 00 分，四個數字就是開啟肝膽守護結界的密碼。」',
+    ],
+    hint: '提示：晚上十一點整的 24 小時制四位數（HHMM）。',
+    story: '柔和的翡翠星光照亮了群島！今晚早點睡，明天醒來你會感謝自己。',
+  },
+  {
+    title: '喝水能量泉',
+    subtitle: '每 3 天自動解鎖 · 每日補水目標',
+    answer: '2000',
+    riddle: '清澈山泉石碑寫著：「成人每日基本飲水量，剛好是兩公升。」請輸入毫升（cc）四位數字。',
+    clues: [
+      '健康筆記：「1 公升等於 1000 毫升，少喝含糖飲料、多喝白開水。」',
+      '泉水刻度：「兩公升換算成毫升，就是 2 後面三個 0。」',
+    ],
+    hint: '提示：2 公升等於多少毫升（四位數字）？',
+    story: '山泉湧出清涼甘甜的水流！每天補充足夠水分，代謝立刻加速。',
+  },
+  {
+    title: '萬步環島道',
+    subtitle: '每 3 天自動解鎖 · 日行健走挑戰',
+    answer: '8000',
+    riddle: '研究指出：「下班多走一站，每天累積八千步就能大幅降低久坐風險。」請輸入四位步數。',
+    clues: [
+      '健走徽章：「不用硬逼自己破萬，8000 步是最適合上班族天天達標的黃金門檻。」',
+      '石磚數字：「8 開頭，後面跟著三個 0。」',
+    ],
+    hint: '提示：八千步的四位數字。',
+    story: '環島步道的燈籠依序亮起！下班多走一站，日積月累就是最棒的護肝習慣。',
+  },
+  {
+    title: '呼吸回血鐘',
+    subtitle: '每 3 天自動解鎖 · 減壓助眠節奏',
+    answer: '0478',
+    riddle: '風鈴刻著經典減壓呼吸口訣：「吸氣 4 秒、憋氣 7 秒、吐氣 8 秒。」請在前面補 0 輸入四位數。',
+    clues: [
+      '舒壓手冊：「風靡全球的 4-7-8 呼吸法，三輪就能讓心跳慢下來。」',
+      '鐘面提示：「四位數格式為 0 + 4 + 7 + 8。」',
+    ],
+    hint: '提示：0 加上 478。',
+    story: '海風吹響回血風鈴！壓力大的時候先深呼吸三次，再回來陪朋友一起動。',
+  },
+  {
+    title: '拒絕宵夜塔',
+    subtitle: '每 3 天自動解鎖 · 腸胃休兵線',
+    answer: '2100',
+    riddle: '高塔守衛宣布：「晚間九點整之後，關閉鹹酥雞與泡麵補給線！」請輸入 24 小時制四位時間。',
+    clues: [
+      '減脂密語：「睡前 2～3 小時停止進食，晚上 21 時整就是最後防線。」',
+      '塔鐘刻紋：「21 時 00 分，合起來四位數字。」',
+    ],
+    hint: '提示：晚上九點整的 24 小時制（HHMM）。',
+    story: '宵夜誘惑煙消雲散！明天早起吃頓豐盛早餐犒賞自己吧。',
+  },
+  {
+    title: '核心平板橋',
+    subtitle: '每 3 天自動解鎖 · 穩定核心力',
+    answer: '0060',
+    riddle: '木橋刻著：「平板支撐撐滿整整一分鐘，核心就穩如磐石。」請輸入秒數（不足四位前補 0）。',
+    clues: [
+      '教練筆記：「一分鐘等於 60 秒，記得收緊肚子不塌腰！」',
+      '橋柱數字：「前面補兩個 0，後面是 60。」',
+    ],
+    hint: '提示：00 加上 60 秒。',
+    story: '核心木橋閃耀金光！每天一分鐘平板支撐，久坐腰痠慢慢說掰掰。',
+  },
+  {
+    title: '護眼遠眺峰',
+    subtitle: '每 3 天自動解鎖 · 盯螢幕救星',
+    answer: '2020',
+    riddle: '眼科醫師的護眼法則：「每看螢幕 20 分鐘，就要看遠方休息 20 秒。」請輸入這兩組數字。',
+    clues: [
+      '辦公族秘笈：「20-20-20 法則的前兩個數字合起來就是密碼。」',
+      '石碑刻字：「兩個 20 連在一起寫。」',
+    ],
+    hint: '提示：20 加上 20。',
+    story: '雲海散開，遠方的天空群島清晰可見！記得偶爾離開螢幕看看遠方。',
+  },
+  {
+    title: '黃金拉筋刻',
+    subtitle: '每 3 天自動解鎖 · 伸展不鐵腿',
+    answer: '0015',
+    riddle: '涼亭石凳寫著：「伸展 15 分鐘也是超棒的運動，重點是天天動！」請輸入四位分鐘數（前補 0）。',
+    clues: [
+      '小隊原則：「每天花 15 分鐘拉拉筋、鬆鬆肩頸，就能解除卡關！」',
+      '數字格式：「兩個 0 加上 15。」',
+    ],
+    hint: '提示：00 加上 15。',
+    story: '暖風拂過肩頸！不需要大汗淋漓，每天願意伸展 15 分鐘就是勝利。',
+  },
+];
+
+function getAutoTimedMeta(room, nowMs = Date.now()) {
+  const createdMs = Date.parse(room?.createdAt || '') || nowMs;
+  const elapsedMs = Math.max(0, nowMs - createdMs);
+  const daysSinceCreated = Math.floor(elapsedMs / (24 * 60 * 60 * 1000));
+  const autoCount = Math.min(24, Math.floor(daysSinceCreated / AUTO_MYSTERY_INTERVAL_DAYS));
+  const nextAutoChapterInDays =
+    AUTO_MYSTERY_INTERVAL_DAYS - (daysSinceCreated % AUTO_MYSTERY_INTERVAL_DAYS);
+  const autoChapters = [];
+  for (let k = 1; k <= autoCount; k += 1) {
+    const tpl = AUTO_MYSTERY_POOL[(k - 1) % AUTO_MYSTERY_POOL.length];
+    autoChapters.push({
+      id: 100 + k,
+      title: tpl.title,
+      subtitle: `${tpl.subtitle}（第 ${k} 波）`,
+      requiredClues: 2 + k * 2,
+      answer: tpl.answer,
+      riddle: tpl.riddle,
+      clues: tpl.clues,
+      hint: tpl.hint,
+      story: tpl.story,
+      isAutoTimed: true,
+      autoWave: k,
+    });
+  }
+  return { autoChapters, autoCount, nextAutoChapterInDays };
+}
+
+function getAllMysteryChapters(room, nowMs = Date.now()) {
   ensureRoomMysteries(room);
-  return [...MYSTERY_CHAPTERS, ...room.customMysteries];
+  const { autoChapters } = getAutoTimedMeta(room, nowMs);
+  return [...MYSTERY_CHAPTERS, ...autoChapters, ...room.customMysteries];
 }
 
 function serializeChapter(ch, cluesFound, solvedChapters) {
@@ -503,14 +632,17 @@ function serializeChapter(ch, cluesFound, solvedChapters) {
     readyToSolve,
     solved,
     isCustom: Boolean(ch.isCustom),
+    isAutoTimed: Boolean(ch.isAutoTimed),
+    autoWave: ch.autoWave || null,
     createdBy: ch.createdBy || null,
     story: solved ? ch.story : null,
   };
 }
 
-function serializeMysteries(room) {
+function serializeMysteries(room, nowMs = Date.now()) {
   const state = ensureRoomMysteries(room);
-  const allChapters = getAllMysteryChapters(room);
+  const { autoCount, nextAutoChapterInDays } = getAutoTimedMeta(room, nowMs);
+  const allChapters = getAllMysteryChapters(room, nowMs);
   const validIds = new Set(allChapters.map((c) => c.id));
   const cluesFound = Math.max(0, Math.floor(Number(state.cluesFound) || 0));
   const discoveredRelics = [...new Set(state.discoveredRelics.map(String))];
@@ -528,6 +660,9 @@ function serializeMysteries(room) {
     solvedChapters,
     activeChapter,
     allSolved: chapters.length > 0 && solvedChapters.length >= chapters.length,
+    autoIntervalDays: AUTO_MYSTERY_INTERVAL_DAYS,
+    autoUnlockedCount: autoCount,
+    nextAutoChapterInDays,
     chapters,
   };
 }
@@ -1430,8 +1565,8 @@ class RoomStore {
     }
 
     const mysteries = ensureRoomMysteries(room);
-    const allChapters = getAllMysteryChapters(room);
-    const nextId = allChapters.reduce((max, c) => Math.max(max, Number(c.id) || 0), 4) + 1;
+    const manualChapters = [...MYSTERY_CHAPTERS, ...room.customMysteries];
+    const nextId = manualChapters.reduce((max, c) => Math.max(max, Number(c.id) || 0), 4) + 1;
 
     const member = room.members.find((m) => m.id === memberId) || null;
     const createdBy = member ? member.name : '熱心隊友';
