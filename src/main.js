@@ -423,7 +423,7 @@ function applyRoomData(data) {
 
 async function fetchRoomState(showError = false) {
   try {
-    const res = await getRoom(state.roomCode);
+    const res = await getRoom(state.roomCode, state.activeMemberId || '');
     applyRoomData(res);
   } catch (err) {
     if (showError) {
@@ -582,6 +582,7 @@ function renderTeamSheet() {
             <div class="member-name">
               <span title="${escapeHtml(styleMeta.label)}">${styleMeta.icon}</span>
               <span>${escapeHtml(m.name)}</span>
+              ${m.isOnline ? '<span class="me-tag" style="background:rgba(34,197,94,0.22);color:#86efac;border:1px solid rgba(34,197,94,0.45);">🟢 在線中</span>' : ''}
               ${isMemberAdmin ? '<span class="admin-tag">👑 管理員</span>' : ''}
               ${isMe ? '<span class="me-tag">我</span>' : ''}
               ${isStuck ? '<span class="stuck-pill">⚠️ 卡關中</span>' : ''}
@@ -2852,9 +2853,9 @@ applySkyPreset('daylight', true);
 updateCameraButton();
 fetchRoomState(true);
 
-// Poll room state every 8 seconds for cross-device updates
+// Poll room state every 4 seconds for responsive online presence & chat
 setInterval(() => {
   fetchRoomState(false);
-}, 8000);
+}, 4000);
 
 requestAnimationFrame(animate);

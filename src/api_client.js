@@ -1031,10 +1031,11 @@ export async function createRoom({ roomName, memberName, avatarColor, avatarStyl
   );
 }
 
-export async function getRoom(code = DEFAULT_ROOM_CODE) {
+export async function getRoom(code = DEFAULT_ROOM_CODE, activeMemberId = '') {
   const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  const qs = activeMemberId ? `?activeMemberId=${encodeURIComponent(activeMemberId)}` : '';
   return requestJson(
-    `/api/rooms/${encodeURIComponent(normalized)}`,
+    `/api/rooms/${encodeURIComponent(normalized)}${qs}`,
     { method: 'GET' },
     () => {
       const store = loadOfflineStore();

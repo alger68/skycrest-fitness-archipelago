@@ -8,6 +8,20 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export const ISLAND_THRESHOLDS = [0, 150, 400, 800];
+export const ONLINE_TTL_MS = 25 * 1000;
+const presenceMap = new Map(); // `${roomCode}:${memberId}` -> lastSeenMs
+
+function touchPresence(roomCode, memberId, nowMs = Date.now()) {
+  if (!roomCode || !memberId) return;
+  presenceMap.set(`${String(roomCode).toUpperCase()}:${String(memberId)}`, nowMs);
+}
+
+function isMemberOnline(roomCode, memberId, nowMs = Date.now()) {
+  if (!roomCode || !memberId) return false;
+  const last = presenceMap.get(`${String(roomCode).toUpperCase()}:${String(memberId)}`);
+  return Boolean(last && nowMs - last <= ONLINE_TTL_MS);
+}
+
 export const AUTO_STUCK_HOURS = 72;
 export const CHEER_ENERGY_BOOST = 5;
 export const COMMENT_ENERGY_BOOST = 2;
@@ -1008,6 +1022,7 @@ function serializeRoom(room, nowMs = Date.now()) {
       id: m.id,
       name: m.name,
       isAdmin: Boolean(room.adminMemberId && m.id === room.adminMemberId),
+      isOnline: isMemberOnline(room.code, m.id, nowMs),
       avatarColor: m.avatarColor || '#38bdf8',
       avatarStyle: sanitizeAvatarStyle(m.avatarStyle),
       weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
@@ -2063,6 +2078,10 @@ export function createAppServer({
           if (!room) {
             sendJson(res, 404, { error: 'Room not found', code: code.toUpperCase() });
             return;
+          }
+          const activeMemberId = urlObj.searchParams.get('activeMemberId');
+          if (activeMemberId) {
+            touchPresence(room.code, activeMemberId);
           }
           sendJson(res, 200, serializeRoom(room));
           return;

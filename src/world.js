@@ -1384,12 +1384,24 @@ export function createWorld(scene) {
     ctx.textBaseline = 'middle';
     ctx.fillText(initial, cx, cy + 2);
 
+    // Green online presence dot on avatar circle
+    if (member.isOnline) {
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(cx + 22, cy + 20, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#0f172a';
+      ctx.stroke();
+    }
+
     // Name + status text
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 28px sans-serif';
     const crown = member.isAdmin ? '👑 ' : '';
-    ctx.fillText(`${crown}${nameStr.slice(0, 8)}`, 98, 40);
+    const onlineTag = member.isOnline ? ' 🟢' : '';
+    ctx.fillText(`${crown}${nameStr.slice(0, 7)}${onlineTag}`, 98, 40);
 
     ctx.font = 'bold 22px sans-serif';
     if (isStuck) {
@@ -1970,7 +1982,7 @@ export function createWorld(scene) {
         entry.statusRingMat.color.setHex(0x34d399);
       }
 
-      const nextLabelKey = `${member.name}|${member.avatarColor}|${member.isAdmin}|${stuck}|${member.streakDays}|${member.weeklyMinutes}`;
+      const nextLabelKey = `${member.name}|${member.avatarColor}|${member.isAdmin}|${Boolean(member.isOnline)}|${stuck}|${member.streakDays}|${member.weeklyMinutes}`;
       if (entry.labelKey !== nextLabelKey && entry.labelMat) {
         const nextTex = createAvatarBadgeTexture(member, stuck);
         if (nextTex) {
