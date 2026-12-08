@@ -134,7 +134,8 @@ renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(
@@ -281,10 +282,17 @@ async function copyInviteLink() {
 // ============================================================================
 // Sky & Camera Controls
 // ============================================================================
+const SKY_EXPOSURE = {
+  daylight: 1.06,
+  sunset: 1.12,
+  starlight: 1.15,
+};
+
 function applySkyPreset(presetName, silent = false) {
   const valid = SKY_PRESETS.includes(presetName) ? presetName : SKY_PRESETS[0];
   const applied = world.setSkyPreset(valid) || valid;
   state.skyPreset = applied;
+  renderer.toneMappingExposure = SKY_EXPOSURE[applied] ?? 1.08;
   document.body.dataset.sky = applied;
   const meta = SKY_META[applied] || SKY_META.daylight;
   $('sky-icon').textContent = meta.icon;

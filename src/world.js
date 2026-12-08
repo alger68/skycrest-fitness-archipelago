@@ -14,55 +14,88 @@ export const SKY_PRESETS = ['daylight', 'sunset', 'starlight'];
 
 const SKY_CONFIGS = {
   daylight: {
-    bg: 0x7dd3fc,
-    fogColor: 0xbae6fd,
-    fogDensity: 0.0042,
-    hemiSky: 0xe0f2fe,
-    hemiGround: 0x4d7c4f,
-    hemiIntensity: 1.05,
-    sunColor: 0xfff7e6,
-    sunIntensity: 1.45,
-    sunPos: [58, 74, 34],
-    celestialColor: 0xfff3b0,
-    oceanColor: 0x1aa6c8,
-    oceanEmissive: 0x072c3c,
+    bg: 0x6ec6f5,
+    skyTop: 0x2b7de9,
+    skyMid: 0x6ec6f5,
+    skyHorizon: 0xdff6ff,
+    sunGlow: 0xfff5cc,
+    sunGlowStrength: 0.95,
+    auroraStrength: 0.0,
+    fogColor: 0xd4f1fc,
+    fogDensity: 0.0036,
+    hemiSky: 0xe8f6ff,
+    hemiGround: 0x5c8b5e,
+    hemiIntensity: 1.08,
+    sunColor: 0xfff5e0,
+    sunIntensity: 1.48,
+    sunPos: [58, 72, 34],
+    rimColor: 0xbae6fd,
+    rimIntensity: 0.42,
+    celestialColor: 0xfff6c4,
+    oceanShallow: 0x3ad5d0,
+    oceanDeep: 0x16689e,
+    oceanReflect: 0xc2ecff,
+    oceanFoam: 0xf4fcff,
     cloudColor: 0xffffff,
     cloudOpacity: 0.92,
     starOpacity: 0,
+    moteOpacity: 0.62,
   },
   sunset: {
-    bg: 0xf97316,
-    fogColor: 0xfdba74,
-    fogDensity: 0.0052,
-    hemiSky: 0xffedd5,
-    hemiGround: 0x4c2b4f,
-    hemiIntensity: 0.9,
-    sunColor: 0xff9e5e,
-    sunIntensity: 1.55,
-    sunPos: [-72, 26, -42],
-    celestialColor: 0xff6b35,
-    oceanColor: 0x2b4c7e,
-    oceanEmissive: 0x2a1428,
-    cloudColor: 0xffd6b3,
+    bg: 0xe6846e,
+    skyTop: 0x1e1b4b,
+    skyMid: 0xb0537a,
+    skyHorizon: 0xffba86,
+    sunGlow: 0xffd099,
+    sunGlowStrength: 1.15,
+    auroraStrength: 0.0,
+    fogColor: 0xf6b186,
+    fogDensity: 0.0045,
+    hemiSky: 0xffe4cc,
+    hemiGround: 0x4c2d52,
+    hemiIntensity: 0.92,
+    sunColor: 0xffa060,
+    sunIntensity: 1.6,
+    sunPos: [-72, 24, -42],
+    rimColor: 0xc4b5fd,
+    rimIntensity: 0.48,
+    celestialColor: 0xff7b42,
+    oceanShallow: 0x7c6fa8,
+    oceanDeep: 0x233863,
+    oceanReflect: 0xffbd91,
+    oceanFoam: 0xffe7d1,
+    cloudColor: 0xffd6ba,
     cloudOpacity: 0.88,
-    starOpacity: 0.25,
+    starOpacity: 0.28,
+    moteOpacity: 0.82,
   },
   starlight: {
-    bg: 0x0b1226,
-    fogColor: 0x131d3a,
-    fogDensity: 0.0058,
-    hemiSky: 0x6366f1,
-    hemiGround: 0x111827,
-    hemiIntensity: 0.65,
-    sunColor: 0xc7d2fe,
-    sunIntensity: 0.95,
+    bg: 0x0b162e,
+    skyTop: 0x060b1e,
+    skyMid: 0x132247,
+    skyHorizon: 0x1d4d6b,
+    sunGlow: 0xdbeafe,
+    sunGlowStrength: 0.72,
+    auroraStrength: 0.48,
+    fogColor: 0x162b4a,
+    fogDensity: 0.0049,
+    hemiSky: 0x7c8cf8,
+    hemiGround: 0x142033,
+    hemiIntensity: 0.72,
+    sunColor: 0xdbeafe,
+    sunIntensity: 1.02,
     sunPos: [44, 66, -48],
+    rimColor: 0x2dd4bf,
+    rimIntensity: 0.55,
     celestialColor: 0xe2e8f0,
-    oceanColor: 0x11254a,
-    oceanEmissive: 0x061026,
-    cloudColor: 0x334155,
+    oceanShallow: 0x1e6078,
+    oceanDeep: 0x0b1a36,
+    oceanReflect: 0x2a5b7c,
+    oceanFoam: 0x99e6f0,
+    cloudColor: 0x3b4d6b,
     cloudOpacity: 0.62,
-    starOpacity: 0.95,
+    starOpacity: 0.96,
+    moteOpacity: 0.95,
   },
 };
 
@@ -78,23 +111,24 @@ function mulberry32(seed) {
   };
 }
 
+// Cohesive painterly YARETA terrain palette (ivory sand, sage/emerald meadow, lavender-slate cliffs, sunlit snow)
 function colorForElevation(y, outColor) {
   if (y < -2.2) {
-    outColor.setHex(0x16425b);
+    outColor.setHex(0x1b4d69);
   } else if (y < 0.25) {
-    outColor.setHex(0xc9b48a);
-  } else if (y < 1.9) {
-    outColor.setHex(0xe8d5a3);
+    outColor.setHex(0xd9caa6);
+  } else if (y < 1.95) {
+    outColor.setHex(0xf0e2c0);
   } else if (y < 5.6) {
-    outColor.setHex(0x4ea854);
+    outColor.setHex(0x63b366);
   } else if (y < 9.2) {
-    outColor.setHex(0x3f8f4e);
+    outColor.setHex(0x4b995b);
   } else if (y < 11.8) {
-    outColor.setHex(0x6e8b63);
+    outColor.setHex(0x7ca673);
   } else if (y < 14.0) {
-    outColor.setHex(0x8b939c);
+    outColor.setHex(0x8b8ca3);
   } else {
-    outColor.setHex(0xedf4fa);
+    outColor.setHex(0xf3f7fc);
   }
 }
 
@@ -105,12 +139,12 @@ export function createWorld(scene) {
 
   const rand = mulberry32(202607);
 
-  // --- Lights & Sky Elements ---
-  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x4d7c4f, 1.05);
+  // --- Lights & Painterly Sky Dome ---
+  const hemiLight = new THREE.HemisphereLight(0xe8f6ff, 0x5c8b5e, 1.08);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xfff7e6, 1.45);
-  dirLight.position.set(58, 74, 34);
+  const dirLight = new THREE.DirectionalLight(0xfff5e0, 1.48);
+  dirLight.position.set(58, 72, 34);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(1024, 1024);
   dirLight.shadow.camera.near = 10;
@@ -123,14 +157,79 @@ export function createWorld(scene) {
   dirLight.shadow.bias = -0.0005;
   scene.add(dirLight);
 
+  // Subtle painter's rim fill light (shadow-free for mobile performance)
+  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.42);
+  rimLight.position.set(-48, 34, -52);
+  scene.add(rimLight);
+
+  // Custom GLSL Painterly Sky Dome (zenith -> horizon gradient + sun halo + starlight aurora)
+  const skyDomeMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTopColor: { value: new THREE.Color(0x2b7de9) },
+      uMidColor: { value: new THREE.Color(0x6ec6f5) },
+      uHorizonColor: { value: new THREE.Color(0xdff6ff) },
+      uSunDir: { value: new THREE.Vector3(58, 72, 34).normalize() },
+      uSunGlowColor: { value: new THREE.Color(0xfff5cc) },
+      uSunGlowStrength: { value: 0.95 },
+      uAuroraStrength: { value: 0.0 },
+      uTime: { value: 0.0 },
+    },
+    vertexShader: `
+      varying vec3 vWorldDir;
+      void main() {
+        vWorldDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTopColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunGlowColor;
+      uniform float uSunGlowStrength;
+      uniform float uAuroraStrength;
+      uniform float uTime;
+      varying vec3 vWorldDir;
+      void main() {
+        vec3 dir = normalize(vWorldDir);
+        float h = clamp(dir.y, 0.0, 1.0);
+        vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
+        col = mix(col, uTopColor, smoothstep(0.22, 0.85, h));
+
+        float haze = pow(1.0 - h, 5.0);
+        col = mix(col, uHorizonColor, haze * 0.45);
+
+        float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
+        float glow = pow(sunAmt, 7.0) * 0.32 + pow(sunAmt, 56.0) * 0.58;
+        col += uSunGlowColor * glow * uSunGlowStrength;
+
+        if (uAuroraStrength > 0.01) {
+          float band = smoothstep(0.10, 0.28, dir.y) * (1.0 - smoothstep(0.32, 0.62, dir.y));
+          float wave = sin(dir.x * 5.0 + uTime * 0.28) * 0.5 + 0.5;
+          float wave2 = cos(dir.z * 4.2 - uTime * 0.22 + dir.x * 2.5) * 0.5 + 0.5;
+          vec3 auroraCol = mix(vec3(0.12, 0.84, 0.76), vec3(0.55, 0.36, 0.96), wave2);
+          col += auroraCol * band * wave * uAuroraStrength * 0.48;
+        }
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(260, 32, 20), skyDomeMat);
+  root.add(skyDome);
+
   // Celestial orb (Sun / Moon)
-  const celestialMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false });
+  const celestialMat = new THREE.MeshBasicMaterial({ color: 0xfff6c4, fog: false });
   const celestialMesh = new THREE.Mesh(new THREE.SphereGeometry(7.5, 16, 16), celestialMat);
-  celestialMesh.position.set(58 * 1.8, 74 * 1.4, 34 * 1.8);
+  celestialMesh.position.set(58 * 1.8, 72 * 1.4, 34 * 1.8);
   root.add(celestialMesh);
 
   // Starfield dome
-  const starCount = 520;
+  const starCount = 560;
   const starPositions = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i += 1) {
     const theta = rand() * Math.PI * 2;
@@ -144,7 +243,7 @@ export function createWorld(scene) {
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   const starMat = new THREE.PointsMaterial({
     color: 0xf8fafc,
-    size: 1.5,
+    size: 1.55,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -179,59 +278,261 @@ export function createWorld(scene) {
 
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.88,
-    metalness: 0.04,
+    roughness: 0.86,
+    metalness: 0.03,
     flatShading: true,
   });
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;
   root.add(terrainMesh);
 
-  // --- Animated Ocean Mesh ---
-  const oceanGeo = new THREE.PlaneGeometry(WORLD_RADIUS * 3.4, WORLD_RADIUS * 3.4, 44, 44);
+  // --- Mirror-Sheen Reflective Ocean & Shoreline Foam (GPU ShaderMaterial) ---
+  const oceanGeo = new THREE.PlaneGeometry(WORLD_RADIUS * 3.4, WORLD_RADIUS * 3.4, 64, 64);
   oceanGeo.rotateX(-Math.PI / 2);
   const oceanPosAttr = oceanGeo.attributes.position;
-  const oceanBaseCoords = new Float32Array(oceanPosAttr.count * 2);
+  const oceanTerrainHeights = new Float32Array(oceanPosAttr.count);
   for (let i = 0; i < oceanPosAttr.count; i += 1) {
-    oceanBaseCoords[i * 2] = oceanPosAttr.getX(i);
-    oceanBaseCoords[i * 2 + 1] = oceanPosAttr.getZ(i);
+    const ox = oceanPosAttr.getX(i);
+    const oz = oceanPosAttr.getZ(i);
+    oceanTerrainHeights[i] = getTerrainHeight(ox, oz);
   }
-  const oceanMat = new THREE.MeshStandardMaterial({
-    color: 0x1aa6c8,
-    emissive: 0x072c3c,
-    roughness: 0.28,
-    metalness: 0.18,
+  oceanGeo.setAttribute('aTerrainHeight', new THREE.BufferAttribute(oceanTerrainHeights, 1));
+
+  const oceanMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.84,
-    flatShading: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0.0 },
+      uShallowColor: { value: new THREE.Color(0x3ad5d0) },
+      uDeepColor: { value: new THREE.Color(0x16689e) },
+      uSkyReflectColor: { value: new THREE.Color(0xc2ecff) },
+      uSunDir: { value: new THREE.Vector3(58, 72, 34).normalize() },
+      uSunColor: { value: new THREE.Color(0xfff5e0) },
+      uFoamColor: { value: new THREE.Color(0xf4fcff) },
+      uFogColor: { value: new THREE.Color(0xd4f1fc) },
+      uFogDensity: { value: 0.0036 },
+    },
+    vertexShader: `
+      attribute float aTerrainHeight;
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying float vTerrainHeight;
+      void main() {
+        vec3 pos = position;
+        float w1 = sin(pos.x * 0.085 + uTime * 1.25) * 0.22;
+        float w2 = cos(pos.z * 0.075 + uTime * 0.95) * 0.18;
+        float w3 = sin((pos.x + pos.z) * 0.055 - uTime * 0.7) * 0.10;
+        pos.y += w1 + w2 + w3;
+        vTerrainHeight = aTerrainHeight;
+        vec4 wp = modelMatrix * vec4(pos, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uShallowColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uSkyReflectColor;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform vec3 uFoamColor;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      varying vec3 vWorldPos;
+      varying float vTerrainHeight;
+      void main() {
+        float nx = cos(vWorldPos.x * 0.18 + uTime * 1.4) * 0.07 + cos(vWorldPos.z * 0.26 - uTime * 1.1) * 0.04;
+        float nz = sin(vWorldPos.z * 0.17 + uTime * 1.15) * 0.07 + sin(vWorldPos.x * 0.23 + uTime * 0.9) * 0.04;
+        vec3 N = normalize(vec3(-nx, 1.0, -nz));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uSunDir);
+
+        float depth = max(0.0, -vTerrainHeight);
+        float depthFactor = smoothstep(0.0, 5.2, depth);
+        vec3 waterCol = mix(uShallowColor, uDeepColor, depthFactor);
+
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+        waterCol = mix(waterCol, uSkyReflectColor, clamp(fresnel * 0.72 + 0.12, 0.0, 0.86));
+
+        vec3 H = normalize(L + V);
+        float spec = pow(max(dot(N, H), 0.0), 72.0) * 0.85 + pow(max(dot(N, H), 0.0), 16.0) * 0.18;
+        waterCol += uSunColor * spec;
+
+        float foamWave = sin(depth * 7.5 - uTime * 2.4 + vWorldPos.x * 0.25) * 0.5 + 0.5;
+        float shoreline = (1.0 - smoothstep(0.0, 1.25, depth)) * (0.55 + foamWave * 0.45);
+        waterCol = mix(waterCol, uFoamColor, clamp(shoreline * 0.78, 0.0, 0.85));
+
+        float camDist = length(cameraPosition - vWorldPos);
+        float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
+        waterCol = mix(waterCol, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+        float alpha = mix(0.76, 0.96, clamp(depthFactor + fresnel * 0.4, 0.0, 1.0));
+        gl_FragColor = vec4(waterCol, alpha);
+      }
+    `,
   });
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
   oceanMesh.position.y = WATER_LEVEL;
-  oceanMesh.receiveShadow = true;
   root.add(oceanMesh);
 
-  // --- Instanced Pine Trees & Rocks (low draw calls for mobile 60fps) ---
+  // --- Centerpiece Landmark: 巨樹遺跡 (Giant Ancient Tree Ruins) ---
+  const TREE_SITE = { x: 25, z: -3 };
+  const treeSiteY = Math.max(getTerrainHeight(TREE_SITE.x, TREE_SITE.z), WATER_LEVEL + 2.0);
+  const ancientTreeGroup = new THREE.Group();
+  ancientTreeGroup.name = 'AncientWorldTreeRuins';
+  ancientTreeGroup.position.set(TREE_SITE.x, treeSiteY, TREE_SITE.z);
+  root.add(ancientTreeGroup);
+
+  const ruinStoneMat = new THREE.MeshStandardMaterial({
+    color: 0xb8c0cc,
+    roughness: 0.88,
+    flatShading: true,
+  });
+  const altarBase = new THREE.Mesh(new THREE.CylinderGeometry(6.6, 7.6, 0.7, 16), ruinStoneMat);
+  altarBase.position.y = 0.2;
+  altarBase.receiveShadow = true;
+  ancientTreeGroup.add(altarBase);
+
+  const altarRuneRingMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const altarRuneRing = new THREE.Mesh(new THREE.TorusGeometry(6.1, 0.11, 8, 36), altarRuneRingMat);
+  altarRuneRing.rotation.x = Math.PI / 2;
+  altarRuneRing.position.y = 0.6;
+  ancientTreeGroup.add(altarRuneRing);
+
+  // 5 Ancient Rune Stone Pillars framing the World Tree altar
+  const altarPillarGeo = new THREE.BoxGeometry(0.72, 3.6, 0.72);
+  const altarGlyphGeo = new THREE.OctahedronGeometry(0.32, 0);
+  const altarGlyphMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 1.0,
+    roughness: 0.2,
+    flatShading: true,
+  });
+  const ancientTreeGlyphs = [];
+  for (let i = 0; i < 5; i += 1) {
+    const angle = (i / 5) * Math.PI * 2 + 0.3;
+    const px = Math.cos(angle) * 5.6;
+    const pz = Math.sin(angle) * 5.6;
+    const pillar = new THREE.Mesh(altarPillarGeo, ruinStoneMat);
+    pillar.position.set(px, 2.0 + (i % 2) * 0.45, pz);
+    pillar.rotation.y = -angle;
+    pillar.castShadow = true;
+    ancientTreeGroup.add(pillar);
+
+    const glyph = new THREE.Mesh(altarGlyphGeo, altarGlyphMat);
+    glyph.position.set(px, 4.35 + (i % 2) * 0.45, pz);
+    ancientTreeGroup.add(glyph);
+    ancientTreeGlyphs.push({ mesh: glyph, baseY: glyph.position.y, phase: i * 1.2 });
+  }
+
+  // Gnarled tapered trunk, sweeping roots & boughs
+  const ancientBarkMat = new THREE.MeshStandardMaterial({
+    color: 0x6f4e37,
+    roughness: 0.92,
+    flatShading: true,
+  });
+  const mainTrunk = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.35, 10.5, 9), ancientBarkMat);
+  mainTrunk.position.y = 5.4;
+  mainTrunk.castShadow = true;
+  ancientTreeGroup.add(mainTrunk);
+
+  const rootGeo = new THREE.CylinderGeometry(0.42, 0.92, 5.2, 6);
+  for (let i = 0; i < 5; i += 1) {
+    const a = (i / 5) * Math.PI * 2 + 0.15;
+    const rMesh = new THREE.Mesh(rootGeo, ancientBarkMat);
+    rMesh.position.set(Math.cos(a) * 2.2, 1.35, Math.sin(a) * 2.2);
+    rMesh.rotation.z = -Math.cos(a) * 0.72;
+    rMesh.rotation.x = Math.sin(a) * 0.72;
+    ancientTreeGroup.add(rMesh);
+  }
+
+  const boughGeo = new THREE.CylinderGeometry(0.32, 0.72, 5.4, 6);
+  const boughConfigs = [
+    [1.9, 9.8, 1.1, 0.45, 0, -0.58],
+    [-2.0, 9.6, 0.8, 0.35, 0, 0.62],
+    [0.4, 10.2, -2.0, -0.58, 0, -0.15],
+    [-0.8, 10.5, 1.8, 0.55, 0, 0.25],
+  ];
+  boughConfigs.forEach(([bx, by, bz, rx, ry, rz]) => {
+    const bough = new THREE.Mesh(boughGeo, ancientBarkMat);
+    bough.position.set(bx, by, bz);
+    bough.rotation.set(rx, ry, rz);
+    ancientTreeGroup.add(bough);
+  });
+
+  // Layered sunlit emerald / sage / warm-gold foliage canopies
+  const canopyGeo = new THREE.IcosahedronGeometry(3.2, 1);
+  const canopyPalette = [
+    new THREE.MeshStandardMaterial({ color: 0x3aa35c, emissive: 0x0f3b22, emissiveIntensity: 0.24, roughness: 0.78, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0x62c271, emissive: 0x1c4f2b, emissiveIntensity: 0.22, roughness: 0.76, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0xa2de74, emissive: 0x3b591e, emissiveIntensity: 0.26, roughness: 0.72, flatShading: true }),
+  ];
+  const canopySpecs = [
+    [0, 13.8, 0, 1.45, 0.72, 1.45, 0],
+    [3.8, 11.8, 2.0, 1.15, 0.58, 1.15, 1],
+    [-4.0, 11.6, 1.6, 1.18, 0.56, 1.12, 0],
+    [0.8, 12.2, -3.8, 1.2, 0.6, 1.15, 1],
+    [-2.4, 12.6, -2.6, 1.0, 0.54, 1.0, 2],
+    [2.6, 14.6, -1.2, 0.92, 0.52, 0.92, 2],
+    [-1.4, 15.1, 1.1, 0.88, 0.52, 0.88, 2],
+    [0, 16.0, 0, 0.78, 0.48, 0.78, 2],
+  ];
+  canopySpecs.forEach(([cx, cy, cz, sx, sy, sz, matIdx]) => {
+    const puff = new THREE.Mesh(canopyGeo, canopyPalette[matIdx]);
+    puff.position.set(cx, cy, cz);
+    puff.scale.set(sx, sy, sz);
+    puff.castShadow = true;
+    ancientTreeGroup.add(puff);
+  });
+
+  // Delicate glowing light vines hanging beneath the Ancient World Tree canopy
+  const vineGeo = new THREE.CylinderGeometry(0.04, 0.02, 4.2, 4);
+  const vineMat = new THREE.MeshBasicMaterial({
+    color: 0xfde68a,
+    transparent: true,
+    opacity: 0.55,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    const r = 2.6 + (i % 2) * 1.4;
+    const vine = new THREE.Mesh(vineGeo, vineMat);
+    vine.position.set(Math.cos(a) * r, 9.2 + (i % 3) * 0.4, Math.sin(a) * r);
+    ancientTreeGroup.add(vine);
+  }
+
+  // --- Instanced Pine Trees, Rocks, Wildflowers & Ancient Ruin Obelisks (low draw calls) ---
   const treeSpots = [];
-  for (let attempt = 0; attempt < 320 && treeSpots.length < 78; attempt += 1) {
+  for (let attempt = 0; attempt < 340 && treeSpots.length < 74; attempt += 1) {
     const angle = rand() * Math.PI * 2;
     const radius = 11 + rand() * 44;
     const tx = Math.cos(angle) * radius;
     const tz = Math.sin(angle) * radius;
     const ty = getTerrainHeight(tx, tz);
-    // Keep trees off beaches, peaks, and central member ring
+    // Keep trees off beaches, peaks, central member ring, and Ancient World Tree clearing
     if (ty < 2.4 || ty > 10.6) continue;
     if (radius > 12.5 && radius < 20.5) continue;
+    if (Math.hypot(tx - TREE_SITE.x, tz - TREE_SITE.z) < 11.5) continue;
     treeSpots.push({ x: tx, y: ty, z: tz, scale: 0.75 + rand() * 0.65, rot: rand() * Math.PI * 2 });
   }
 
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 1.4, 6);
   trunkGeo.translate(0, 0.7, 0);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.95, flatShading: true });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5434, roughness: 0.95, flatShading: true });
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpots.length);
 
   const foliageGeo = new THREE.ConeGeometry(1.15, 3.1, 7);
   foliageGeo.translate(0, 2.55, 0);
-  const foliageMat = new THREE.MeshStandardMaterial({ color: 0x2d7a47, roughness: 0.85, flatShading: true });
+  const foliageMat = new THREE.MeshStandardMaterial({ color: 0x358852, roughness: 0.84, flatShading: true });
   const foliageInst = new THREE.InstancedMesh(foliageGeo, foliageMat, treeSpots.length);
   foliageInst.castShadow = true;
 
@@ -255,6 +556,7 @@ export function createWorld(scene) {
     const rz = Math.sin(angle) * radius;
     const ry = getTerrainHeight(rx, rz);
     if (ry < 0.8 || ry > 13.5) continue;
+    if (Math.hypot(rx - TREE_SITE.x, rz - TREE_SITE.z) < 9.5) continue;
     rockSpots.push({
       x: rx,
       y: ry,
@@ -266,7 +568,7 @@ export function createWorld(scene) {
     });
   }
   const rockGeo = new THREE.DodecahedronGeometry(0.85, 0);
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x808b96, roughness: 0.92, flatShading: true });
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x898f9e, roughness: 0.92, flatShading: true });
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockSpots.length);
   rockSpots.forEach((spot, i) => {
     dummy.position.set(spot.x, spot.y + 0.1, spot.z);
@@ -276,6 +578,129 @@ export function createWorld(scene) {
     rockInst.setMatrixAt(i, dummy.matrix);
   });
   root.add(rockInst);
+
+  // Wildflower & Grass Tufts (1 InstancedMesh with painterly per-instance blossom colors)
+  const flowerSpots = [];
+  for (let attempt = 0; attempt < 320 && flowerSpots.length < 110; attempt += 1) {
+    const angle = rand() * Math.PI * 2;
+    const radius = 5 + rand() * 38;
+    const fx = Math.cos(angle) * radius;
+    const fz = Math.sin(angle) * radius;
+    const fy = getTerrainHeight(fx, fz);
+    if (fy < 2.2 || fy > 10.5) continue;
+    flowerSpots.push({ x: fx, y: fy, z: fz, scale: 0.6 + rand() * 0.65, rot: rand() * Math.PI * 2 });
+  }
+  const flowerGeo = new THREE.ConeGeometry(0.32, 0.55, 5);
+  flowerGeo.translate(0, 0.25, 0);
+  const flowerMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.75,
+    flatShading: true,
+  });
+  const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerSpots.length);
+  const flowerColors = [0xfde047, 0xf9a8d4, 0x7dd3fc, 0xfef9c3, 0xa7f3d0];
+  const flowerColorTmp = new THREE.Color();
+  flowerSpots.forEach((spot, i) => {
+    dummy.position.set(spot.x, spot.y, spot.z);
+    dummy.rotation.set(0, spot.rot, 0);
+    dummy.scale.setScalar(spot.scale);
+    dummy.updateMatrix();
+    flowerInst.setMatrixAt(i, dummy.matrix);
+    flowerColorTmp.setHex(flowerColors[i % flowerColors.length]);
+    flowerInst.setColorAt(i, flowerColorTmp);
+  });
+  if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
+  root.add(flowerInst);
+
+  // Scenic Ancient Ruin Obelisks along ridges (1 InstancedMesh)
+  const obeliskCoords = [
+    [-16, 22],
+    [14, 24],
+    [-32, 10],
+    [34, 14],
+    [-12, -26],
+    [22, -24],
+  ];
+  const obeliskGeo = new THREE.CylinderGeometry(0.35, 0.72, 4.4, 5);
+  obeliskGeo.translate(0, 2.0, 0);
+  const obeliskInst = new THREE.InstancedMesh(obeliskGeo, ruinStoneMat, obeliskCoords.length);
+  obeliskCoords.forEach(([ox, oz], i) => {
+    const oy = Math.max(getTerrainHeight(ox, oz), WATER_LEVEL + 0.6);
+    dummy.position.set(ox, oy - 0.2, oz);
+    dummy.rotation.set((i % 2 === 0 ? 1 : -1) * 0.08, i * 1.1, 0.05);
+    dummy.scale.set(1, 0.85 + (i % 3) * 0.2, 1);
+    dummy.updateMatrix();
+    obeliskInst.setMatrixAt(i, dummy.matrix);
+  });
+  root.add(obeliskInst);
+
+  // --- Drifting Ambient Light Motes (Golden/Cyan Fireflies & Floating Spores) ---
+  const moteCount = 140;
+  const motePositions = new Float32Array(moteCount * 3);
+  const motePhases = new Float32Array(moteCount);
+  const moteColors = new Float32Array(moteCount * 3);
+  const moteColA = new THREE.Color(0xfde68a);
+  const moteColB = new THREE.Color(0x67e8f9);
+  for (let i = 0; i < moteCount; i += 1) {
+    const a = rand() * Math.PI * 2;
+    const r = 3 + rand() * 44;
+    const mx = Math.cos(a) * r;
+    const mz = Math.sin(a) * r;
+    const my = Math.max(getTerrainHeight(mx, mz), WATER_LEVEL + 0.8) + 1.0 + rand() * 13.0;
+    motePositions[i * 3] = mx;
+    motePositions[i * 3 + 1] = my;
+    motePositions[i * 3 + 2] = mz;
+    motePhases[i] = rand() * Math.PI * 2;
+    const c = i % 3 === 0 ? moteColB : moteColA;
+    moteColors[i * 3] = c.r;
+    moteColors[i * 3 + 1] = c.g;
+    moteColors[i * 3 + 2] = c.b;
+  }
+  const motesGeo = new THREE.BufferGeometry();
+  motesGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+  motesGeo.setAttribute('aPhase', new THREE.BufferAttribute(motePhases, 1));
+  motesGeo.setAttribute('aColor', new THREE.BufferAttribute(moteColors, 3));
+
+  const motesMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0.0 },
+      uOpacity: { value: 0.65 },
+    },
+    vertexShader: `
+      attribute float aPhase;
+      attribute vec3 aColor;
+      uniform float uTime;
+      varying vec3 vColor;
+      varying float vTwinkle;
+      void main() {
+        vec3 pos = position;
+        pos.y += mod(uTime * 0.45 + aPhase * 2.0, 8.0) - 4.0;
+        pos.x += sin(uTime * 0.65 + aPhase) * 1.1;
+        pos.z += cos(uTime * 0.55 + aPhase * 1.3) * 1.1;
+        vColor = aColor;
+        vTwinkle = 0.5 + 0.5 * sin(uTime * 2.4 + aPhase * 3.0);
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        gl_PointSize = clamp(240.0 / max(-mvPosition.z, 1.0), 3.0, 12.0);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vTwinkle;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5));
+        if (d > 0.5) discard;
+        float glow = smoothstep(0.5, 0.05, d);
+        gl_FragColor = vec4(vColor, glow * uOpacity * (0.45 + vTwinkle * 0.55));
+      }
+    `,
+  });
+  const ambientMotes = new THREE.Points(motesGeo, motesMat);
+  root.add(ambientMotes);
 
   // --- Drifting Low-Poly Clouds ---
   const cloudMat = new THREE.MeshStandardMaterial({
@@ -396,6 +821,30 @@ export function createWorld(scene) {
     const bridgeMesh = new THREE.Mesh(bridgeGeo, bridgeMat);
     root.add(bridgeMesh);
 
+    // Updraft wind ribbons softly swirling around unlocked Sky Islands
+    const windRibbonGroup = new THREE.Group();
+    const windMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f7ff,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ribbon1 = new THREE.Mesh(
+      new THREE.TorusGeometry(island.radius * 1.18, 0.11, 5, 24, Math.PI * 0.72),
+      windMat
+    );
+    ribbon1.rotation.set(Math.PI * 0.46, 0, 0);
+    ribbon1.position.y = 1.6;
+    const ribbon2 = new THREE.Mesh(
+      new THREE.TorusGeometry(island.radius * 1.26, 0.08, 5, 24, Math.PI * 0.62),
+      windMat
+    );
+    ribbon2.rotation.set(Math.PI * 0.54, 0, Math.PI);
+    ribbon2.position.y = 3.2;
+    windRibbonGroup.add(ribbon1, ribbon2);
+    group.add(windRibbonGroup);
+
     root.add(group);
     skyIslandEntries.push({
       data: island,
@@ -405,6 +854,7 @@ export function createWorld(scene) {
       rimMat,
       beaconMesh,
       bridgeMesh,
+      windRibbonGroup,
       accentHex,
       unlocked: idx === 0,
       phase: idx * 1.4,
@@ -427,6 +877,7 @@ export function createWorld(scene) {
         entry.rimMat.opacity = 0.95;
         entry.beaconMesh.visible = true;
         entry.bridgeMesh.visible = true;
+        entry.windRibbonGroup.visible = true;
       } else {
         entry.deckMat.color.setHex(0x64748b);
         entry.deckMat.emissive.setHex(0x0f172a);
@@ -439,6 +890,7 @@ export function createWorld(scene) {
         entry.rimMat.opacity = 0.35;
         entry.beaconMesh.visible = false;
         entry.bridgeMesh.visible = false;
+        entry.windRibbonGroup.visible = false;
       }
     });
   }
@@ -1145,17 +1597,37 @@ export function createWorld(scene) {
     dirLight.intensity = cfg.sunIntensity;
     dirLight.position.set(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]);
 
+    rimLight.color.setHex(cfg.rimColor);
+    rimLight.intensity = cfg.rimIntensity;
+
+    const sunDirNorm = new THREE.Vector3(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]).normalize();
+    skyDomeMat.uniforms.uTopColor.value.setHex(cfg.skyTop);
+    skyDomeMat.uniforms.uMidColor.value.setHex(cfg.skyMid);
+    skyDomeMat.uniforms.uHorizonColor.value.setHex(cfg.skyHorizon);
+    skyDomeMat.uniforms.uSunDir.value.copy(sunDirNorm);
+    skyDomeMat.uniforms.uSunGlowColor.value.setHex(cfg.sunGlow);
+    skyDomeMat.uniforms.uSunGlowStrength.value = cfg.sunGlowStrength;
+    skyDomeMat.uniforms.uAuroraStrength.value = cfg.auroraStrength;
+
     celestialMat.color.setHex(cfg.celestialColor);
     celestialMesh.position.set(cfg.sunPos[0] * 1.8, cfg.sunPos[1] * 1.35, cfg.sunPos[2] * 1.8);
 
-    oceanMat.color.setHex(cfg.oceanColor);
-    oceanMat.emissive.setHex(cfg.oceanEmissive);
+    oceanMat.uniforms.uShallowColor.value.setHex(cfg.oceanShallow);
+    oceanMat.uniforms.uDeepColor.value.setHex(cfg.oceanDeep);
+    oceanMat.uniforms.uSkyReflectColor.value.setHex(cfg.oceanReflect);
+    oceanMat.uniforms.uSunDir.value.copy(sunDirNorm);
+    oceanMat.uniforms.uSunColor.value.setHex(cfg.sunColor);
+    oceanMat.uniforms.uFoamColor.value.setHex(cfg.oceanFoam);
+    oceanMat.uniforms.uFogColor.value.setHex(cfg.fogColor);
+    oceanMat.uniforms.uFogDensity.value = cfg.fogDensity;
 
     cloudMat.color.setHex(cfg.cloudColor);
     cloudMat.opacity = cfg.cloudOpacity;
 
     starMat.opacity = cfg.starOpacity;
     starField.visible = cfg.starOpacity > 0.01;
+
+    motesMat.uniforms.uOpacity.value = cfg.moteOpacity;
 
     return activeSkyPreset;
   }
@@ -1168,17 +1640,16 @@ export function createWorld(scene) {
     const safeDt = Math.min(Math.max(dt, 0), 0.1);
     const t = elapsed || 0;
 
-    // 1. Ocean gentle waves
-    const oceanPos = oceanGeo.attributes.position;
-    for (let i = 0; i < oceanPos.count; i += 1) {
-      const bx = oceanBaseCoords[i * 2];
-      const bz = oceanBaseCoords[i * 2 + 1];
-      const wave =
-        Math.sin(bx * 0.09 + t * 1.35) * 0.24 +
-        Math.cos(bz * 0.08 + t * 1.05) * 0.2;
-      oceanPos.setY(i, wave);
+    // 1. GPU Painterly Sky Dome, Mirror-Sheen Ocean, Ambient Motes & Ancient Tree Glyphs
+    skyDomeMat.uniforms.uTime.value = t;
+    oceanMat.uniforms.uTime.value = t;
+    motesMat.uniforms.uTime.value = t;
+    altarRuneRing.rotation.z += safeDt * 0.25;
+    for (let i = 0; i < ancientTreeGlyphs.length; i += 1) {
+      const g = ancientTreeGlyphs[i];
+      g.mesh.rotation.y += safeDt * 1.35;
+      g.mesh.position.y = g.baseY + Math.sin(t * 2.0 + g.phase) * 0.16;
     }
-    oceanPos.needsUpdate = true;
 
     // 2. Drifting low-poly clouds
     const wrapLimit = WORLD_RADIUS * 1.45;
@@ -1191,13 +1662,14 @@ export function createWorld(scene) {
       c.group.position.y = c.baseY + Math.sin(t * 0.5 + c.phase) * 0.65;
     }
 
-    // 3. Sky islands subtle hover & beacon shimmer
+    // 3. Sky islands subtle hover, beacon shimmer & updraft wind ribbons
     for (let i = 0; i < skyIslandEntries.length; i += 1) {
       const island = skyIslandEntries[i];
       const bobAmp = island.unlocked ? 0.32 : 0.12;
       island.group.position.y = island.data.y + Math.sin(t * 0.8 + island.phase) * bobAmp;
       if (island.unlocked) {
         island.beaconMesh.material.opacity = 0.16 + Math.sin(t * 2.2 + island.phase) * 0.07;
+        island.windRibbonGroup.rotation.y += safeDt * 0.85;
       }
     }
 
