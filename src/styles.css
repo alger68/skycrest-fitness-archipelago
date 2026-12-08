@@ -2028,6 +2028,59 @@ body.scenic-mode #hud-root .interactive {
   font-weight: 700;
 }
 
+/* ==========================================================================
+   v9: Journal Build Dot, Co-Built Island Facilities & Personal Badges
+   ========================================================================== */
+.journal-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fbbf24;
+  border: 1.5px solid rgba(15, 23, 42, 0.9);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.9);
+  animation: badge-pulse 1.8s infinite;
+}
+
+.facility-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.facility-card.built {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(56, 189, 248, 0.1));
+  border-color: rgba(52, 211, 153, 0.48);
+}
+
+.facility-card.can-build {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(249, 115, 22, 0.12));
+  border-color: rgba(251, 191, 36, 0.6);
+}
+
+.member-badges-row {
+  margin-top: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.member-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 /* Photo Lightbox */
 .photo-lightbox {
   position: fixed;

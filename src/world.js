@@ -2111,16 +2111,16 @@ export function createWorld(scene) {
     sosBeam.visible = false;
     group.add(sosBeam);
 
-    // Floating 3D billboard nameplate sprite above avatar head
+    // Floating 3D billboard nameplate sprite above avatar head (anti-overlap sleek proportions)
     const initTex = createAvatarBadgeTexture(member, false);
     const labelMat = new THREE.SpriteMaterial({
       map: initTex,
       transparent: true,
-      depthTest: false,
+      depthTest: true,
     });
     const labelSprite = new THREE.Sprite(labelMat);
-    labelSprite.position.set(0, 4.15, 0);
-    labelSprite.scale.set(4.5, 1.32, 1);
+    labelSprite.position.set(0, 3.85, 0);
+    labelSprite.scale.set(3.35, 0.96, 1);
     labelSprite.renderOrder = 10;
     group.add(labelSprite);
 
@@ -2128,11 +2128,11 @@ export function createWorld(scene) {
     const chatMat = new THREE.SpriteMaterial({
       transparent: true,
       opacity: 0,
-      depthTest: false,
+      depthTest: true,
     });
     const chatSprite = new THREE.Sprite(chatMat);
-    chatSprite.position.set(0, 5.45, 0);
-    chatSprite.scale.set(5.2, 1.62, 1);
+    chatSprite.position.set(0, 5.05, 0);
+    chatSprite.scale.set(4.1, 1.24, 1);
     chatSprite.visible = false;
     chatSprite.renderOrder = 12;
     group.add(chatSprite);
@@ -2174,11 +2174,361 @@ export function createWorld(scene) {
       chatMat,
       chatRemaining: 0,
       chatDuration: 18,
+      celebrateTimer: 0,
+      liveTarget: null,
       isStuck: false,
       baseY: 0,
       phase: Math.random() * Math.PI * 2,
     };
   }
+
+  // --- 5 Co-Built 3D Island Landmarks (campfire, calisthenics, sakura, hotspring, ferris) ---
+  const facilitiesRoot = new THREE.Group();
+  facilitiesRoot.name = 'CoBuiltFacilities';
+  root.add(facilitiesRoot);
+
+  const facilityMap = new Map();
+  const facilityAnim = {
+    campfireFlames: [],
+    campfireSparks: [],
+    sakuraPetals: [],
+    steamPuffs: [],
+    ferrisWheel: null,
+    ferrisGondolas: [],
+  };
+
+  // 1. Campfire at (-14, y, 10)
+  {
+    const fx = -14;
+    const fz = 10;
+    const fy = Math.max(getTerrainHeight(fx, fz), WATER_LEVEL + 0.6);
+    const g = new THREE.Group();
+    g.position.set(fx, fy, fz);
+
+    const ringStoneMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.9, flatShading: true });
+    const ringStoneGeo = new THREE.DodecahedronGeometry(0.42, 0);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const st = new THREE.Mesh(ringStoneGeo, ringStoneMat);
+      st.position.set(Math.cos(a) * 1.25, 0.2, Math.sin(a) * 1.25);
+      st.scale.set(1.1, 0.75, 1.0);
+      g.add(st);
+    }
+
+    const logMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.92, flatShading: true });
+    const logGeo = new THREE.CylinderGeometry(0.16, 0.18, 1.8, 6);
+    for (let i = 0; i < 3; i += 1) {
+      const log = new THREE.Mesh(logGeo, logMat);
+      log.position.y = 0.25;
+      log.rotation.z = Math.PI / 2 - 0.25;
+      log.rotation.y = (i / 3) * Math.PI;
+      g.add(log);
+    }
+
+    const outerFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.68, 1.85, 6),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.88 })
+    );
+    outerFlame.position.y = 1.05;
+    const innerFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.38, 1.25, 5),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95 })
+    );
+    innerFlame.position.y = 0.85;
+    g.add(outerFlame, innerFlame);
+    facilityAnim.campfireFlames.push(outerFlame, innerFlame);
+
+    const fireLight = new THREE.PointLight(0xff8c42, 2.2, 18);
+    fireLight.position.set(0, 1.8, 0);
+    g.add(fireLight);
+
+    // 3 wooden log benches
+    const benchGeo = new THREE.CylinderGeometry(0.28, 0.28, 2.2, 7);
+    benchGeo.rotateZ(Math.PI / 2);
+    for (let i = 0; i < 3; i += 1) {
+      const a = (i / 3) * Math.PI * 2 + 0.4;
+      const bench = new THREE.Mesh(benchGeo, logMat);
+      bench.position.set(Math.cos(a) * 3.1, 0.35, Math.sin(a) * 3.1);
+      bench.rotation.y = -a + Math.PI / 2;
+      bench.castShadow = true;
+      g.add(bench);
+    }
+
+    // Rising ember sparks
+    const sparkGeo = new THREE.OctahedronGeometry(0.11, 0);
+    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.9 });
+    for (let i = 0; i < 6; i += 1) {
+      const sp = new THREE.Mesh(sparkGeo, sparkMat);
+      sp.position.set((rand() - 0.5) * 0.9, 1.0 + i * 0.45, (rand() - 0.5) * 0.9);
+      g.add(sp);
+      facilityAnim.campfireSparks.push({ mesh: sp, phase: i * 1.1 });
+    }
+
+    g.visible = false;
+    facilitiesRoot.add(g);
+    facilityMap.set('campfire', g);
+  }
+
+  // 2. Calisthenics Park at (12, y, 15)
+  {
+    const fx = 12;
+    const fz = 15;
+    const fy = Math.max(getTerrainHeight(fx, fz), WATER_LEVEL + 0.6);
+    const g = new THREE.Group();
+    g.position.set(fx, fy, fz);
+
+    const matMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(6.4, 0.16, 4.4),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
+    );
+    matMesh.position.y = 0.08;
+    matMesh.receiveShadow = true;
+    g.add(matMesh);
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.3 });
+    const accentBarMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.4, roughness: 0.35 });
+
+    // Pull-up bar frame
+    const postGeo = new THREE.CylinderGeometry(0.1, 0.1, 3.2, 8);
+    const pLeft = new THREE.Mesh(postGeo, steelMat);
+    pLeft.position.set(-1.8, 1.6, -0.8);
+    const pRight = new THREE.Mesh(postGeo, steelMat);
+    pRight.position.set(0.6, 1.6, -0.8);
+    const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 8), accentBarMat);
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(-0.6, 3.1, -0.8);
+    g.add(pLeft, pRight, topBar);
+
+    // Parallel dip bars
+    const dipPostGeo = new THREE.CylinderGeometry(0.08, 0.08, 1.5, 8);
+    const dipRailGeo = new THREE.CylinderGeometry(0.07, 0.07, 2.2, 8);
+    dipRailGeo.rotateX(Math.PI / 2);
+    for (const dx of [1.5, 2.4]) {
+      const dp1 = new THREE.Mesh(dipPostGeo, steelMat);
+      dp1.position.set(dx, 0.75, -0.4);
+      const dp2 = new THREE.Mesh(dipPostGeo, steelMat);
+      dp2.position.set(dx, 0.75, 1.4);
+      const rail = new THREE.Mesh(dipRailGeo, accentBarMat);
+      rail.position.set(dx, 1.5, 0.5);
+      g.add(dp1, dp2, rail);
+    }
+
+    g.visible = false;
+    facilitiesRoot.add(g);
+    facilityMap.set('calisthenics', g);
+  }
+
+  // 3. Sakura Grove at (-18, y, -12)
+  {
+    const fx = -18;
+    const fz = -12;
+    const fy = Math.max(getTerrainHeight(fx, fz), WATER_LEVEL + 0.6);
+    const g = new THREE.Group();
+    g.position.set(fx, fy, fz);
+
+    const sakuraBarkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d31, roughness: 0.9, flatShading: true });
+    const sakuraPinkA = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, emissive: 0x831843, emissiveIntensity: 0.16, roughness: 0.75, flatShading: true });
+    const sakuraPinkB = new THREE.MeshStandardMaterial({ color: 0xfbcfe8, emissive: 0x9d174d, emissiveIntensity: 0.14, roughness: 0.75, flatShading: true });
+
+    const treeOffsets = [
+      [0, 0, 1.15],
+      [-3.4, 2.2, 0.92],
+      [3.2, 1.9, 0.98],
+      [-2.5, -2.9, 0.88],
+      [2.8, -2.5, 1.02],
+    ];
+    const sTrunkGeo = new THREE.CylinderGeometry(0.22, 0.42, 3.2, 7);
+    const sCanopyGeo = new THREE.DodecahedronGeometry(1.75, 0);
+
+    treeOffsets.forEach(([ox, oz, sc], idx) => {
+      const localY = Math.max(getTerrainHeight(fx + ox, fz + oz), WATER_LEVEL + 0.5) - fy;
+      const tGroup = new THREE.Group();
+      tGroup.position.set(ox, localY, oz);
+      tGroup.scale.setScalar(sc);
+
+      const trunk = new THREE.Mesh(sTrunkGeo, sakuraBarkMat);
+      trunk.position.y = 1.55;
+      trunk.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.08;
+      trunk.castShadow = true;
+      tGroup.add(trunk);
+
+      const c1 = new THREE.Mesh(sCanopyGeo, sakuraPinkA);
+      c1.position.set(0, 3.4, 0);
+      c1.scale.set(1.25, 0.72, 1.25);
+      const c2 = new THREE.Mesh(sCanopyGeo, sakuraPinkB);
+      c2.position.set(0.95, 2.95, 0.6);
+      c2.scale.set(0.85, 0.62, 0.85);
+      const c3 = new THREE.Mesh(sCanopyGeo, sakuraPinkB);
+      c3.position.set(-0.9, 3.05, -0.5);
+      c3.scale.set(0.8, 0.58, 0.8);
+      tGroup.add(c1, c2, c3);
+      g.add(tGroup);
+    });
+
+    // Gently drifting pink petals
+    const sPetalGeo = new THREE.OctahedronGeometry(0.12, 0);
+    const sPetalMat = new THREE.MeshBasicMaterial({ color: 0xfbcfe8, transparent: true, opacity: 0.85 });
+    for (let i = 0; i < 16; i += 1) {
+      const p = new THREE.Mesh(sPetalGeo, sPetalMat);
+      const bx = (rand() - 0.5) * 7.5;
+      const bz = (rand() - 0.5) * 6.5;
+      p.position.set(bx, 1.0 + rand() * 3.5, bz);
+      g.add(p);
+      facilityAnim.sakuraPetals.push({ mesh: p, bx, bz, phase: i * 0.75 });
+    }
+
+    g.visible = false;
+    facilitiesRoot.add(g);
+    facilityMap.set('sakura', g);
+  }
+
+  // 4. Starlight Hot Spring at (22, y, -16)
+  {
+    const fx = 22;
+    const fz = -16;
+    const fy = Math.max(getTerrainHeight(fx, fz), WATER_LEVEL + 0.6);
+    const g = new THREE.Group();
+    g.position.set(fx, fy, fz);
+
+    const rimRockMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88, flatShading: true });
+    const rimRockGeo = new THREE.DodecahedronGeometry(0.75, 0);
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      const rk = new THREE.Mesh(rimRockGeo, rimRockMat);
+      rk.position.set(Math.cos(a) * 2.85, 0.35, Math.sin(a) * 2.55);
+      rk.scale.set(1.25, 0.72, 1.1);
+      g.add(rk);
+    }
+
+    const poolWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.7, 2.7, 0.25, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0x2dd4bf,
+        emissive: 0x0d9488,
+        emissiveIntensity: 0.55,
+        roughness: 0.18,
+        transparent: true,
+        opacity: 0.88,
+      })
+    );
+    poolWater.position.y = 0.28;
+    g.add(poolWater);
+
+    // Wooden lantern beside the pool
+    const lanternPost = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 2.1, 0.32),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 })
+    );
+    lanternPost.position.set(3.2, 1.05, 1.2);
+    const lanternGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.48, 0.45),
+      new THREE.MeshBasicMaterial({ color: 0xfde68a })
+    );
+    lanternGlow.position.set(3.2, 2.2, 1.2);
+    g.add(lanternPost, lanternGlow);
+
+    // Rising soft white steam puffs
+    const steamGeo = new THREE.DodecahedronGeometry(0.52, 0);
+    for (let i = 0; i < 6; i += 1) {
+      const sMat = new THREE.MeshBasicMaterial({
+        color: 0xf8fafc,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+      });
+      const puff = new THREE.Mesh(steamGeo, sMat);
+      const sx = (rand() - 0.5) * 2.6;
+      const sz = (rand() - 0.5) * 2.2;
+      puff.position.set(sx, 0.8 + i * 0.5, sz);
+      g.add(puff);
+      facilityAnim.steamPuffs.push({ mesh: puff, mat: sMat, sx, sz, phase: i * 1.15 });
+    }
+
+    g.visible = false;
+    facilitiesRoot.add(g);
+    facilityMap.set('hotspring', g);
+  }
+
+  // 5. Sky-Crest Aurora Ferris Wheel at (-26, y, 4)
+  {
+    const fx = -26;
+    const fz = 4;
+    const fy = Math.max(getTerrainHeight(fx, fz), WATER_LEVEL + 0.6);
+    const g = new THREE.Group();
+    g.position.set(fx, fy, fz);
+    g.lookAt(0, fy, 0);
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.55, roughness: 0.35 });
+    const legGeo = new THREE.CylinderGeometry(0.18, 0.28, 8.6, 6);
+    const legConfigs = [
+      [-2.1, 4.0, -0.9, 0, 0, -0.26],
+      [2.1, 4.0, -0.9, 0, 0, 0.26],
+      [-2.1, 4.0, 0.9, 0, 0, -0.26],
+      [2.1, 4.0, 0.9, 0, 0, 0.26],
+    ];
+    legConfigs.forEach(([lx, ly, lz, rx, ry, rz]) => {
+      const leg = new THREE.Mesh(legGeo, frameMat);
+      leg.position.set(lx, ly, lz);
+      leg.rotation.set(rx, ry, rz);
+      g.add(leg);
+    });
+
+    const wheelGroup = new THREE.Group();
+    wheelGroup.position.set(0, 7.8, 0);
+    g.add(wheelGroup);
+    facilityAnim.ferrisWheel = wheelGroup;
+
+    const wheelRadius = 5.8;
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+    });
+    const frontRim = new THREE.Mesh(new THREE.TorusGeometry(wheelRadius, 0.16, 8, 28), rimMat);
+    frontRim.position.z = 0.55;
+    const backRim = new THREE.Mesh(new THREE.TorusGeometry(wheelRadius, 0.16, 8, 28), rimMat);
+    backRim.position.z = -0.55;
+    wheelGroup.add(frontRim, backRim);
+
+    const spokeGeo = new THREE.CylinderGeometry(0.06, 0.06, wheelRadius * 2, 5);
+    const gondolaColors = [0xf472b6, 0xfbbf24, 0x38bdf8, 0x34d399, 0xa78bfa, 0xfb7185, 0x2dd4bf, 0xfacc15];
+    const gondolaGeo = new THREE.BoxGeometry(0.95, 1.05, 0.85);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      if (i < 4) {
+        const spoke = new THREE.Mesh(spokeGeo, frameMat);
+        spoke.rotation.z = a;
+        wheelGroup.add(spoke);
+      }
+      const cabin = new THREE.Mesh(
+        gondolaGeo,
+        new THREE.MeshStandardMaterial({
+          color: gondolaColors[i % gondolaColors.length],
+          emissive: gondolaColors[i % gondolaColors.length],
+          emissiveIntensity: 0.45,
+          roughness: 0.35,
+          flatShading: true,
+        })
+      );
+      cabin.position.set(Math.cos(a) * wheelRadius, Math.sin(a) * wheelRadius, 0);
+      wheelGroup.add(cabin);
+      facilityAnim.ferrisGondolas.push(cabin);
+    }
+
+    g.visible = false;
+    facilitiesRoot.add(g);
+    facilityMap.set('ferris', g);
+  }
+
+  function syncFacilities(builtIds) {
+    const builtSet = new Set(Array.isArray(builtIds) ? builtIds : []);
+    for (const [id, group] of facilityMap.entries()) {
+      group.visible = builtSet.has(id);
+    }
+  }
+
+  let activeDrivenMemberId = null;
 
   const shownChatIds = new Set();
 
@@ -2239,17 +2589,42 @@ export function createWorld(scene) {
         memberAvatarMap.delete(member.id);
         entry = null;
       }
+      let wasNew = false;
       if (!entry) {
         entry = createMemberAvatar(member);
         memberAvatarMap.set(member.id, entry);
+        wasNew = true;
       }
 
       const anchor = getMemberAnchorPosition(idx, members.length);
-      entry.group.position.set(anchor.x, anchor.y, anchor.z);
-      entry.baseY = anchor.y;
+      const hasLivePos =
+        Boolean(member.isOnline) &&
+        member.livePos &&
+        Number.isFinite(Number(member.livePos.x)) &&
+        Number.isFinite(Number(member.livePos.z));
 
-      // Face gently toward the center plaza
-      entry.group.lookAt(0, anchor.y, 0);
+      if (member.id === activeDrivenMemberId) {
+        entry.liveTarget = null;
+      } else if (hasLivePos) {
+        const lx = Number(member.livePos.x);
+        const lz = Number(member.livePos.z);
+        const ly = Number.isFinite(Number(member.livePos.y))
+          ? Number(member.livePos.y)
+          : Math.max(getTerrainHeight(lx, lz), WATER_LEVEL + 0.2);
+        const lyaw = Number.isFinite(Number(member.livePos.yaw)) ? Number(member.livePos.yaw) : 0;
+        entry.liveTarget = { x: lx, y: ly, z: lz, yaw: lyaw };
+        if (wasNew) {
+          entry.group.position.set(lx, ly, lz);
+          entry.group.rotation.y = lyaw;
+        }
+        entry.baseY = ly;
+      } else {
+        entry.liveTarget = null;
+        entry.group.position.set(anchor.x, anchor.y, anchor.z);
+        entry.baseY = anchor.y;
+        // Face gently toward the center plaza
+        entry.group.lookAt(0, anchor.y, 0);
+      }
 
       // Update color if changed
       if (member.avatarColor) {
@@ -2311,6 +2686,13 @@ export function createWorld(scene) {
       if (bossState.hitFlashRemaining <= 0) {
         applyBossVisuals();
       }
+    }
+
+    // 4b. Sync 5 Co-Built 3D Island Facilities
+    if (room.facilities && Array.isArray(room.facilities.builtIds)) {
+      syncFacilities(room.facilities.builtIds);
+    } else if (Array.isArray(room.builtFacilities)) {
+      syncFacilities(room.builtFacilities);
     }
 
     // 5. Auto-pop 3D speech bubbles for brand-new chat messages within the last 2 minutes
@@ -2484,9 +2866,41 @@ export function createWorld(scene) {
       mesh.position.y = mesh.userData.baseY + Math.sin(t * 2.4 + mesh.userData.phase) * 0.35;
     }
 
-    // 5. Friend avatars: distinct style animations, lively active workout bounce, slow stuck sway & speech bubbles
+    // 5. Friend avatars: smooth live walking, celebration jump emote, distinct styles, stuck sway & speech bubbles
     for (const entry of memberAvatarMap.values()) {
-      if (entry.isStuck) {
+      let isWalkingLive = false;
+      if (entry.liveTarget && entry.memberId !== activeDrivenMemberId) {
+        const dx = entry.liveTarget.x - entry.group.position.x;
+        const dy = entry.liveTarget.y - entry.group.position.y;
+        const dz = entry.liveTarget.z - entry.group.position.z;
+        const distSq = dx * dx + dz * dz;
+        const lerpAmt = Math.min(1, safeDt * 5.2);
+        entry.group.position.x += dx * lerpAmt;
+        entry.group.position.y += dy * lerpAmt;
+        entry.group.position.z += dz * lerpAmt;
+        let angleDiff = ((entry.liveTarget.yaw - entry.group.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+        entry.group.rotation.y += angleDiff * Math.min(1, safeDt * 7.0);
+        isWalkingLive = distSq > 0.02;
+      }
+
+      if (entry.celebrateTimer > 0) {
+        entry.celebrateTimer = Math.max(0, entry.celebrateTimer - safeDt);
+        const p = 1 - entry.celebrateTimer / 1.5;
+        entry.bodyGroup.position.y = Math.abs(Math.sin(p * Math.PI * 2)) * 1.15;
+        entry.bodyGroup.rotation.y = p * Math.PI * 2;
+        entry.bodyGroup.rotation.z = 0;
+        entry.bodyGroup.rotation.x = 0;
+        entry.leftArm.rotation.z = 2.65;
+        entry.rightArm.rotation.z = -2.65;
+        entry.leftArm.rotation.x = 0;
+        entry.rightArm.rotation.x = 0;
+        if (entry.celebrateTimer === 0) {
+          entry.bodyGroup.rotation.y = 0;
+          entry.leftArm.rotation.z = 0.22;
+          entry.rightArm.rotation.z = -0.22;
+        }
+      } else if (entry.isStuck && !isWalkingLive) {
         entry.bodyGroup.position.y = Math.sin(t * 1.5 + entry.phase) * 0.05;
         entry.bodyGroup.rotation.z = Math.sin(t * 1.3 + entry.phase) * 0.08;
         entry.bodyGroup.rotation.x = 0.08;
@@ -2500,7 +2914,14 @@ export function createWorld(scene) {
         entry.sosBeacon.position.y = 3.1 + Math.sin(t * 4.5 + entry.phase) * 0.25;
         entry.sosBeacon.rotation.y += safeDt * 3.2;
       } else {
-        if (entry.avatarStyle === 'yogi') {
+        if (isWalkingLive) {
+          const walkCycle = t * 8.2 + entry.phase;
+          entry.bodyGroup.position.y = Math.abs(Math.sin(walkCycle)) * 0.32;
+          entry.bodyGroup.rotation.z = Math.sin(walkCycle) * 0.08;
+          entry.bodyGroup.rotation.x = 0.14;
+          entry.leftArm.rotation.x = Math.sin(walkCycle) * 0.9;
+          entry.rightArm.rotation.x = -Math.sin(walkCycle) * 0.9;
+        } else if (entry.avatarStyle === 'yogi') {
           entry.bodyGroup.position.y = 0.35 + Math.sin(t * 2.2 + entry.phase) * 0.18;
           entry.bodyGroup.rotation.z = Math.sin(t * 1.2 + entry.phase) * 0.04;
           entry.bodyGroup.rotation.x = 0;
@@ -2542,7 +2963,7 @@ export function createWorld(scene) {
       // Floating 3D chat speech bubble fade & auto-hide
       if (entry.chatRemaining > 0 && entry.chatSprite) {
         entry.chatRemaining = Math.max(0, entry.chatRemaining - safeDt);
-        entry.chatSprite.position.y = 5.45 + Math.sin(t * 2.6 + entry.phase) * 0.08;
+        entry.chatSprite.position.y = 5.05 + Math.sin(t * 2.6 + entry.phase) * 0.08;
         if (entry.chatRemaining <= 0) {
           entry.chatSprite.visible = false;
           entry.chatMat.opacity = 0;
@@ -2550,6 +2971,46 @@ export function createWorld(scene) {
           entry.chatMat.opacity = entry.chatRemaining / 1.2;
         }
       }
+    }
+
+    // 5a. Animate visible Co-Built Island Landmarks
+    if (facilityMap.get('campfire')?.visible) {
+      facilityAnim.campfireFlames.forEach((fl, idx) => {
+        const flick = 0.86 + Math.sin(t * 11 + idx * 2.1) * 0.18;
+        fl.scale.set(0.95 + Math.cos(t * 9 + idx) * 0.08, flick, 0.95 + Math.sin(t * 8 + idx) * 0.08);
+      });
+      facilityAnim.campfireSparks.forEach((sp) => {
+        const cyc = (t * 1.15 + sp.phase) % 2.8;
+        sp.mesh.position.y = 0.9 + cyc * 1.2;
+        sp.mesh.position.x = Math.sin(t * 2.5 + sp.phase) * 0.45;
+        sp.mesh.position.z = Math.cos(t * 2.2 + sp.phase) * 0.45;
+      });
+    }
+    if (facilityMap.get('sakura')?.visible) {
+      facilityAnim.sakuraPetals.forEach((p) => {
+        const cyc = 3.8 - ((t * 0.55 + p.phase) % 3.5);
+        p.mesh.position.y = 0.4 + cyc;
+        p.mesh.position.x = p.bx + Math.sin(t * 1.3 + p.phase) * 0.65;
+        p.mesh.position.z = p.bz + Math.cos(t * 1.1 + p.phase) * 0.65;
+        p.mesh.rotation.y += safeDt * 1.8;
+      });
+    }
+    if (facilityMap.get('hotspring')?.visible) {
+      facilityAnim.steamPuffs.forEach((st) => {
+        const cyc = (t * 0.45 + st.phase) % 2.4;
+        const norm = cyc / 2.4;
+        st.mesh.position.y = 0.6 + cyc * 1.1;
+        st.mesh.position.x = st.sx + Math.sin(t * 0.9 + st.phase) * 0.3;
+        st.mesh.scale.setScalar(0.65 + norm * 0.9);
+        st.mat.opacity = Math.sin(norm * Math.PI) * 0.34;
+      });
+    }
+    if (facilityMap.get('ferris')?.visible && facilityAnim.ferrisWheel) {
+      facilityAnim.ferrisWheel.rotation.z += safeDt * 0.24;
+      const counterRot = -facilityAnim.ferrisWheel.rotation.z;
+      facilityAnim.ferrisGondolas.forEach((cab) => {
+        cab.rotation.z = counterRot;
+      });
     }
 
     // 5b. Mystery Gate runes & solved light beams + trail lanterns
@@ -2771,6 +3232,7 @@ export function createWorld(scene) {
 
   function setActiveMemberPose(memberId, pos, yaw = 0, isGliding = false) {
     if (!memberId || !pos) return false;
+    activeDrivenMemberId = memberId;
     const entry = memberAvatarMap.get(memberId);
     if (!entry) return false;
     entry.group.visible = !isGliding;
@@ -2778,6 +3240,17 @@ export function createWorld(scene) {
     entry.baseY = pos.y;
     entry.group.rotation.y = yaw;
     return true;
+  }
+
+  function triggerAvatarCelebrate(memberId) {
+    const entry = memberAvatarMap.get(memberId);
+    if (!entry) return;
+    entry.celebrateTimer = 1.5;
+  }
+
+  function getFacilityPosition(facilityId) {
+    const group = facilityMap.get(facilityId);
+    return group ? group.position.clone() : null;
   }
 
   function getActiveSkyPreset() {
@@ -2791,6 +3264,7 @@ export function createWorld(scene) {
     setActiveMemberPose,
     triggerCheerBurst,
     triggerMysteryBurst,
+    triggerAvatarCelebrate,
     getCrystalMeshes,
     getMemberInteractables,
     getMemberPosition,
@@ -2800,6 +3274,7 @@ export function createWorld(scene) {
     getBossPosition,
     getLoreInteractables,
     getLorePosition,
+    getFacilityPosition,
     triggerBossHit,
     showChatBubble,
     update,

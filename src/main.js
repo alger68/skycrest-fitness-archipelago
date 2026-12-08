@@ -21,6 +21,7 @@ import {
   deleteMember,
   updateMemberStyle,
   sendChatMessage,
+  buildFacility,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -210,6 +211,7 @@ const state = {
   selectedCreateStyle: 'explorer',
   chatReplyTo: null, // { memberId, memberName } | null
   seenMessageIds: new Set(),
+  lastPlayerPose: null,
 };
 
 const virtualInput = { moveX: 0, moveY: 0, jump: false, boost: false };
@@ -499,7 +501,7 @@ function applyRoomData(data) {
 
 async function fetchRoomState(showError = false) {
   try {
-    const res = await getRoom(state.roomCode, state.activeMemberId || '');
+    const res = await getRoom(state.roomCode, state.activeMemberId || '', state.lastPlayerPose);
     applyRoomData(res);
   } catch (err) {
     if (showError) {
@@ -575,6 +577,13 @@ function renderTopHud() {
     } else {
       chatBadge.classList.add('hidden');
     }
+  }
+
+  // Journal buildable dot on top-right HUD
+  const jDot = $('journal-dot');
+  if (jDot) {
+    const anyBuildable = (room.facilities?.items || []).some((f) => f.canBuild);
+    jDot.classList.toggle('hidden', !anyBuildable);
   }
 
   // Top Weekly Boss HP Strip
@@ -680,6 +689,17 @@ function renderTeamSheet() {
       </div>
 
       ${reasonText ? `<div class="stuck-reason-box">🆘 ${escapeHtml(reasonText)}</div>` : ''}
+
+      ${
+        Array.isArray(m.badges) && m.badges.length > 0
+          ? `<div class="member-badges-row">${m.badges
+              .map(
+                (b) =>
+                  `<span class="member-badge-pill">${escapeHtml(b.icon || '🏅')} ${escapeHtml(b.label || '')}</span>`
+              )
+              .join('')}</div>`
+          : ''
+      }
 
       <div class="member-actions">
         <button type="button" class="btn btn-sm" data-focus-btn="${escapeHtml(m.id)}">📍 看 3D 頭像</button>
@@ -1950,6 +1970,37 @@ function renderJournalSheet() {
     $('tree-stage-next').textContent = `距離下一階段還需 ${Math.max(0, info.nextEnergy - info.energy)} 能量`;
   }
 
+  // Co-Built Island Facilities
+  const facEl = $('facility-list');
+  if (facEl) {
+    facEl.innerHTML = '';
+    const items = room.facilities?.items || [];
+    for (const f of items) {
+      const card = document.createElement('div');
+      card.className = `card facility-card ${f.built ? 'built' : f.canBuild ? 'can-build' : ''}`;
+      const statusPill = f.built
+        ? '<span class="mystery-status-pill solved">✅ 已建成</span>'
+        : f.canBuild
+          ? '<span class="mystery-status-pill ready">✨ 可建造！</span>'
+          : `<span class="mystery-status-pill locked">🔒 需 ${f.unlockEnergy} 能量</span>`;
+      const actionHtml = f.built
+        ? `<button type="button" class="btn btn-sm" data-visit-facility="${escapeHtml(f.id)}">📍 飛去參觀</button>`
+        : f.canBuild
+          ? `<button type="button" class="btn btn-sm btn-cheer" data-build-facility="${escapeHtml(f.id)}">🏗️ 立即建造！</button>`
+          : '';
+
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <strong style="font-size:14px;">${escapeHtml(f.icon || '🏗️')} ${escapeHtml(f.name)}</strong>
+          ${statusPill}
+        </div>
+        <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;">${escapeHtml(f.desc || '')}</div>
+        ${actionHtml ? `<div style="margin-top:2px;">${actionHtml}</div>` : ''}
+      `;
+      facEl.appendChild(card);
+    }
+  }
+
   const discovered = new Set(room.mysteries?.discoveredRelics || []);
   const listEl = $('journal-lore-list');
   if (!listEl) return;
@@ -2293,6 +2344,45 @@ function bindEvents() {
     if (e.target === $('lore-overlay')) closeLoreOverlay();
   });
 
+  $('facility-list')?.addEventListener('click', async (e) => {
+    const visitBtn = e.target.closest('[data-visit-facility]');
+    if (visitBtn) {
+      const id = visitBtn.dataset.visitFacility;
+      const pos = world.getFacilityPosition?.(id);
+      if (pos) {
+        player.focusOnPosition(pos);
+        state.cameraMode = 'orbit';
+        updateCameraButton();
+      }
+      closeSheets();
+      showToast('📍 鏡頭已飛往島嶼地標！');
+      return;
+    }
+
+    const buildBtn = e.target.closest('[data-build-facility]');
+    if (buildBtn) {
+      const id = buildBtn.dataset.buildFacility;
+      const me = getActiveMember();
+      try {
+        const res = await buildFacility(state.roomCode, id, me?.id);
+        applyRoomData(res);
+        audio.playIslandUnlock();
+        launchConfetti();
+        closeSheets(true);
+        const pos = world.getFacilityPosition?.(id);
+        if (pos) {
+          player.focusOnPosition(pos);
+          state.cameraMode = 'orbit';
+          updateCameraButton();
+        }
+        const facName = res.facility?.name || id;
+        showToast(`🏗️ 落成大吉！團隊共同建成了「${facName}」！`, 'success');
+      } catch (err) {
+        showToast(`建造失敗：${err.message}`, 'warn');
+      }
+    }
+  });
+
   $('journal-lore-list')?.addEventListener('click', (e) => {
     const readBtn = e.target.closest('[data-read-lore]');
     if (readBtn) {
@@ -2463,6 +2553,7 @@ function bindEvents() {
       applyRoomData(res);
       audio.playCheer();
       world.triggerCheerBurst(targetId, CHEER_COLORS[state.cheerEmoji] || '#fbbf24');
+      world.triggerAvatarCelebrate?.(targetId);
       if (res.bossDamage?.damage > 0) {
         world.triggerBossHit?.(false);
       }
@@ -2746,6 +2837,7 @@ function bindEvents() {
       applyRoomData(res);
       audio.playWorkoutLogged();
       world.triggerCheerBurst(me.id, '#34d399');
+      world.triggerAvatarCelebrate?.(me.id);
       if (res.bossDamage?.damage > 0) {
         world.triggerBossHit?.(Boolean(res.bossDamage.isCrit));
       }
@@ -2827,6 +2919,7 @@ function bindEvents() {
       applyRoomData(res);
       audio.playWorkoutLogged();
       world.triggerCheerBurst(me.id, '#38bdf8');
+      world.triggerAvatarCelebrate?.(me.id);
       if (res.bossDamage?.damage > 0) {
         world.triggerBossHit?.(Boolean(res.bossDamage.isCrit));
       }
@@ -3060,6 +3153,16 @@ function animate(now) {
   elapsedSec += dt;
 
   const pState = player.update(dt);
+  if (pState?.position) {
+    const yaw = player.mesh ? player.mesh.rotation.y : 0;
+    state.lastPlayerPose = {
+      x: Number(pState.position.x.toFixed(2)),
+      y: Number(pState.position.y.toFixed(2)),
+      z: Number(pState.position.z.toFixed(2)),
+      yaw: Number(yaw.toFixed(2)),
+      isGliding: Boolean(pState.isGliding),
+    };
+  }
   if (pState?.position && state.activeMemberId && world.setActiveMemberPose) {
     const syncedOwn = world.setActiveMemberPose(
       state.activeMemberId,
@@ -3118,6 +3221,7 @@ window.__SKYCREST__ = {
       bossDefeated: Boolean(state.room?.weeklyBoss?.defeated),
       chatCount: state.room?.messages?.length ?? 0,
       activeAvatarStyle: getActiveMember()?.avatarStyle ?? 'explorer',
+      builtFacilities: state.room?.facilities?.builtIds ?? [],
       offline: state.offline,
       activeSheet: state.activeSheet,
     };

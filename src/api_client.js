@@ -1,8 +1,15 @@
 export const ISLAND_THRESHOLDS = [0, 150, 400, 800];
+export const ISLAND_FACILITIES = [
+  { id: 'campfire', name: '海邊營火營地', icon: '🔥', desc: '溫暖海灘營火與木頭長椅，夜晚聊天最有氛圍', unlockEnergy: 100 },
+  { id: 'calisthenics', name: '露天單槓健身區', icon: '🏋️', desc: '海風相伴的單槓與雙槓體能公園', unlockEnergy: 250 },
+  { id: 'sakura', name: '櫻花祈願步道', icon: '🌸', desc: '粉紅櫻花林與飄落花瓣的療癒慢跑道', unlockEnergy: 450 },
+  { id: 'hotspring', name: '星空秘境溫泉池', icon: '♨️', desc: '運動完泡腳舒緩的冒煙溫泉秘境', unlockEnergy: 650 },
+  { id: 'ferris', name: '雲端極光摩天輪', icon: '🎡', desc: '俯瞰鏡面湖與整座群島的發光摩天輪', unlockEnergy: 950 },
+];
 export const DEFAULT_ROOM_CODE = 'DEMO01';
 export const AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
 
-const STORAGE_KEY = 'skycrest_offline_rooms_v7';
+const STORAGE_KEY = 'skycrest_offline_rooms_v9';
 
 function sanitizeAvatarStyle(style) {
   const s = String(style || '').trim().toLowerCase();
@@ -597,6 +604,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
       solvedChapters: [],
     },
     customMysteries: [],
+    builtFacilities: ['campfire'],
     weeklyBoss: createSeededDemoBoss(nowMs),
     bossHistory: [],
     members: [
@@ -800,6 +808,30 @@ function serializeRoom(room, nowMs = Date.now()) {
   }
   const availableWeeks = [...weekSet].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 
+  const teamEnergy = Math.max(0, Math.round(Number(room.teamEnergy) || 0));
+  const unlockedIslands = computeUnlockedIslands(teamEnergy);
+  const nextIslandEnergy =
+    unlockedIslands < ISLAND_THRESHOLDS.length ? ISLAND_THRESHOLDS[unlockedIslands] : null;
+  const weeklyBoss = serializeWeeklyBoss(room, nowMs);
+  const mvpMemberId =
+    weeklyBoss.damageByMember[0] && weeklyBoss.damageByMember[0].damage > 0
+      ? weeklyBoss.damageByMember[0].memberId
+      : null;
+
+  const builtSet = new Set(Array.isArray(room.builtFacilities) ? room.builtFacilities.map(String) : []);
+  const builtIds = ISLAND_FACILITIES.filter((f) => builtSet.has(f.id)).map((f) => f.id);
+  const facilities = {
+    builtIds,
+    items: ISLAND_FACILITIES.map((f) => {
+      const built = builtSet.has(f.id);
+      return {
+        ...f,
+        built,
+        canBuild: !built && teamEnergy >= f.unlockEnergy,
+      };
+    }),
+  };
+
   const members = (room.members || []).map((m) => {
     const memberWorkouts = workouts.filter((w) => w.memberId === m.id);
     const weeklyMinutes = memberWorkouts.reduce((sum, w) => {
@@ -809,6 +841,8 @@ function serializeRoom(room, nowMs = Date.now()) {
       }
       return sum;
     }, 0);
+    const photoWorkoutCount = memberWorkouts.filter((w) => Boolean(w.photoDataUrl)).length;
+    const cheersSent = cheers.filter((c) => c.fromMemberId === m.id).length;
 
     const lastWorkout = memberWorkouts[0] || null;
     const lastWorkoutAt = m.lastWorkoutAt || (lastWorkout ? lastWorkout.createdAt : null);
@@ -833,15 +867,28 @@ function serializeRoom(room, nowMs = Date.now()) {
       lastWorkoutSummary = parts.join(' ');
     }
 
+    const isAdmin = Boolean(room.adminMemberId && m.id === room.adminMemberId);
+    const streakDays = Number(m.streakDays) || 0;
+    const badges = [];
+    if (isAdmin) badges.push({ id: 'captain', icon: '👑', label: '護肝隊長' });
+    if (streakDays >= 3) badges.push({ id: 'streak', icon: '🔥', label: '連勝不滅' });
+    if (photoWorkoutCount >= 2) badges.push({ id: 'photographer', icon: '📸', label: '拍照魔人' });
+    if (cheersSent >= 2) badges.push({ id: 'rescuer', icon: '❤️', label: '最佳救援王' });
+    if (weeklyMinutes >= 60) badges.push({ id: 'grit', icon: '💪', label: '毅力達人' });
+    if (mvpMemberId && m.id === mvpMemberId) badges.push({ id: 'mvp', icon: '⚔️', label: '討伐輸出王' });
+
     return {
       id: m.id,
       name: m.name,
-      isAdmin: Boolean(room.adminMemberId && m.id === room.adminMemberId),
+      isAdmin,
+      isOnline: false,
+      livePos: null,
+      badges,
       avatarColor: m.avatarColor || '#38bdf8',
       avatarStyle: sanitizeAvatarStyle(m.avatarStyle),
       weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
       weeklyMinutes,
-      streakDays: Number(m.streakDays) || 0,
+      streakDays,
       lastWorkoutAt,
       lastWorkoutSummary,
       isManualStuck,
@@ -853,10 +900,6 @@ function serializeRoom(room, nowMs = Date.now()) {
     };
   });
 
-  const teamEnergy = Math.max(0, Math.round(Number(room.teamEnergy) || 0));
-  const unlockedIslands = computeUnlockedIslands(teamEnergy);
-  const nextIslandEnergy =
-    unlockedIslands < ISLAND_THRESHOLDS.length ? ISLAND_THRESHOLDS[unlockedIslands] : null;
   const stuckCount = members.filter((m) => m.autoStuck).length;
 
   const messages = Array.isArray(room.messages)
@@ -878,7 +921,8 @@ function serializeRoom(room, nowMs = Date.now()) {
     nextIslandEnergy,
     stuckCount,
     availableWeeks,
-    weeklyBoss: serializeWeeklyBoss(room, nowMs),
+    facilities,
+    weeklyBoss,
     mysteries: serializeMysteries(room),
     members,
     workouts,
@@ -1013,6 +1057,7 @@ export async function createRoom({ roomName, memberName, avatarColor, avatarStyl
         teamEnergy: 0,
         mysteries: { cluesFound: 0, discoveredRelics: [], solvedChapters: [] },
         customMysteries: [],
+        builtFacilities: [],
         weeklyBoss: createFreshWeeklyBoss(getIsoWeekKey(new Date(nowMs)), 1),
         bossHistory: [],
         members: [member],
@@ -1031,9 +1076,28 @@ export async function createRoom({ roomName, memberName, avatarColor, avatarStyl
   );
 }
 
-export async function getRoom(code = DEFAULT_ROOM_CODE, activeMemberId = '') {
+export async function getRoom(code = DEFAULT_ROOM_CODE, activeMemberId = '', livePos = null) {
   const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
-  const qs = activeMemberId ? `?activeMemberId=${encodeURIComponent(activeMemberId)}` : '';
+  const params = new URLSearchParams();
+  if (activeMemberId) {
+    params.set('activeMemberId', String(activeMemberId));
+    if (
+      livePos &&
+      typeof livePos === 'object' &&
+      Number.isFinite(Number(livePos.x)) &&
+      Number.isFinite(Number(livePos.y)) &&
+      Number.isFinite(Number(livePos.z))
+    ) {
+      params.set('px', String(Math.round(Number(livePos.x) * 100) / 100));
+      params.set('py', String(Math.round(Number(livePos.y) * 100) / 100));
+      params.set('pz', String(Math.round(Number(livePos.z) * 100) / 100));
+      if (Number.isFinite(Number(livePos.yaw))) {
+        params.set('pyaw', String(Math.round(Number(livePos.yaw) * 1000) / 1000));
+      }
+      params.set('pglide', livePos.isGliding ? '1' : '0');
+    }
+  }
+  const qs = params.toString() ? `?${params.toString()}` : '';
   return requestJson(
     `/api/rooms/${encodeURIComponent(normalized)}${qs}`,
     { method: 'GET' },
@@ -1046,7 +1110,28 @@ export async function getRoom(code = DEFAULT_ROOM_CODE, activeMemberId = '') {
         throw err;
       }
       if (ensureWeeklyBoss(room)) saveOfflineStore(store);
-      return serializeRoom(room);
+      const serialized = serializeRoom(room);
+      if (activeMemberId) {
+        const me = serialized.members.find((m) => m.id === activeMemberId);
+        if (me) {
+          me.isOnline = true;
+          if (
+            livePos &&
+            Number.isFinite(Number(livePos.x)) &&
+            Number.isFinite(Number(livePos.y)) &&
+            Number.isFinite(Number(livePos.z))
+          ) {
+            me.livePos = {
+              x: Number(livePos.x),
+              y: Number(livePos.y),
+              z: Number(livePos.z),
+              yaw: Number.isFinite(Number(livePos.yaw)) ? Number(livePos.yaw) : 0,
+              isGliding: Boolean(livePos.isGliding),
+            };
+          }
+        }
+      }
+      return serialized;
     }
   );
 }
@@ -1818,6 +1903,68 @@ export async function sendChatMessage(code, payload = {}) {
       room.updatedAt = nowIso;
       saveOfflineStore(store);
       return { room: serializeRoom(room), chatMessage };
+    }
+  );
+}
+
+export async function sendPresence(code, payload = {}) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/presence`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    () => ({ ok: true })
+  );
+}
+
+export async function buildFacility(code, facilityId, memberId = '') {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/facilities/${encodeURIComponent(String(facilityId))}/build`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ memberId }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const facility = ISLAND_FACILITIES.find((f) => f.id === String(facilityId || '').trim());
+      if (!facility) {
+        const err = new Error('Facility not found');
+        err.status = 404;
+        throw err;
+      }
+      if (!Array.isArray(room.builtFacilities)) room.builtFacilities = [];
+      if (room.builtFacilities.includes(facility.id)) {
+        return {
+          ok: true,
+          newlyBuilt: false,
+          facility,
+          room: serializeRoom(room),
+        };
+      }
+      const teamEnergy = Math.max(0, Math.round(Number(room.teamEnergy) || 0));
+      if (teamEnergy < facility.unlockEnergy) {
+        const err = new Error('團隊能量尚不足，再一起運動打卡吧！');
+        err.status = 400;
+        throw err;
+      }
+      room.builtFacilities.push(facility.id);
+      room.updatedAt = new Date().toISOString();
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        newlyBuilt: true,
+        facility,
+        room: serializeRoom(room),
+      };
     }
   );
 }

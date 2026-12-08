@@ -8,18 +8,48 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export const ISLAND_THRESHOLDS = [0, 150, 400, 800];
+export const ISLAND_FACILITIES = [
+  { id: 'campfire', name: '海邊營火營地', icon: '🔥', desc: '溫暖海灘營火與木頭長椅，夜晚聊天最有氛圍', unlockEnergy: 100 },
+  { id: 'calisthenics', name: '露天單槓健身區', icon: '🏋️', desc: '海風相伴的單槓與雙槓體能公園', unlockEnergy: 250 },
+  { id: 'sakura', name: '櫻花祈願步道', icon: '🌸', desc: '粉紅櫻花林與飄落花瓣的療癒慢跑道', unlockEnergy: 450 },
+  { id: 'hotspring', name: '星空秘境溫泉池', icon: '♨️', desc: '運動完泡腳舒緩的冒煙溫泉秘境', unlockEnergy: 650 },
+  { id: 'ferris', name: '雲端極光摩天輪', icon: '🎡', desc: '俯瞰鏡面湖與整座群島的發光摩天輪', unlockEnergy: 950 },
+];
 export const ONLINE_TTL_MS = 25 * 1000;
-const presenceMap = new Map(); // `${roomCode}:${memberId}` -> lastSeenMs
+const presenceMap = new Map(); // `${roomCode}:${memberId}` -> { lastSeenMs, pos }
 
-function touchPresence(roomCode, memberId, nowMs = Date.now()) {
-  if (!roomCode || !memberId) return;
-  presenceMap.set(`${String(roomCode).toUpperCase()}:${String(memberId)}`, nowMs);
+function sanitizeLivePos(pos) {
+  if (!pos || typeof pos !== 'object') return null;
+  const x = Number(pos.x);
+  const y = Number(pos.y);
+  const z = Number(pos.z);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+  const yaw = Number(pos.yaw);
+  return {
+    x: Math.round(x * 100) / 100,
+    y: Math.round(y * 100) / 100,
+    z: Math.round(z * 100) / 100,
+    yaw: Number.isFinite(yaw) ? Math.round(yaw * 1000) / 1000 : 0,
+    isGliding: Boolean(pos.isGliding),
+  };
 }
 
-function isMemberOnline(roomCode, memberId, nowMs = Date.now()) {
-  if (!roomCode || !memberId) return false;
-  const last = presenceMap.get(`${String(roomCode).toUpperCase()}:${String(memberId)}`);
-  return Boolean(last && nowMs - last <= ONLINE_TTL_MS);
+function touchPresence(roomCode, memberId, pos = null, nowMs = Date.now()) {
+  if (!roomCode || !memberId) return;
+  const key = `${String(roomCode).toUpperCase()}:${String(memberId)}`;
+  const prev = presenceMap.get(key);
+  const cleanPos = sanitizeLivePos(pos);
+  const nextPos = cleanPos || (prev && nowMs - prev.lastSeenMs <= ONLINE_TTL_MS ? prev.pos : null);
+  presenceMap.set(key, { lastSeenMs: nowMs, pos: nextPos });
+}
+
+function getMemberPresence(roomCode, memberId, nowMs = Date.now()) {
+  if (!roomCode || !memberId) return { isOnline: false, livePos: null };
+  const entry = presenceMap.get(`${String(roomCode).toUpperCase()}:${String(memberId)}`);
+  if (!entry || nowMs - entry.lastSeenMs > ONLINE_TTL_MS) {
+    return { isOnline: false, livePos: null };
+  }
+  return { isOnline: true, livePos: entry.pos || null };
 }
 
 export const AUTO_STUCK_HOURS = 72;
@@ -964,6 +994,7 @@ function createDemoRoom(nowMs = Date.now()) {
       solvedChapters: [],
     },
     customMysteries: [],
+    builtFacilities: ['campfire'],
     weeklyBoss: createSeededDemoBoss(nowMs),
     bossHistory: [],
     members,
@@ -984,6 +1015,30 @@ function serializeRoom(room, nowMs = Date.now()) {
   }
   const availableWeeks = [...weekSet].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 
+  const teamEnergy = Math.max(0, Math.round(Number(room.teamEnergy) || 0));
+  const unlockedIslands = computeUnlockedIslands(teamEnergy);
+  const nextIslandEnergy =
+    unlockedIslands < ISLAND_THRESHOLDS.length ? ISLAND_THRESHOLDS[unlockedIslands] : null;
+  const weeklyBoss = serializeWeeklyBoss(room, nowMs);
+  const mvpMemberId =
+    weeklyBoss.damageByMember[0] && weeklyBoss.damageByMember[0].damage > 0
+      ? weeklyBoss.damageByMember[0].memberId
+      : null;
+
+  const builtSet = new Set(Array.isArray(room.builtFacilities) ? room.builtFacilities.map(String) : []);
+  const builtIds = ISLAND_FACILITIES.filter((f) => builtSet.has(f.id)).map((f) => f.id);
+  const facilities = {
+    builtIds,
+    items: ISLAND_FACILITIES.map((f) => {
+      const built = builtSet.has(f.id);
+      return {
+        ...f,
+        built,
+        canBuild: !built && teamEnergy >= f.unlockEnergy,
+      };
+    }),
+  };
+
   const members = (room.members || []).map((m) => {
     const memberWorkouts = workouts.filter((w) => w.memberId === m.id);
     const weeklyMinutes = memberWorkouts.reduce((sum, w) => {
@@ -993,6 +1048,8 @@ function serializeRoom(room, nowMs = Date.now()) {
       }
       return sum;
     }, 0);
+    const photoWorkoutCount = memberWorkouts.filter((w) => Boolean(w.photoDataUrl)).length;
+    const cheersSent = cheers.filter((c) => c.fromMemberId === m.id).length;
 
     const lastWorkout = memberWorkouts[0] || null;
     const lastWorkoutAt = m.lastWorkoutAt || (lastWorkout ? lastWorkout.createdAt : null);
@@ -1018,16 +1075,30 @@ function serializeRoom(room, nowMs = Date.now()) {
       lastWorkoutSummary = parts.join(' ');
     }
 
+    const isAdmin = Boolean(room.adminMemberId && m.id === room.adminMemberId);
+    const streakDays = Number(m.streakDays) || 0;
+    const badges = [];
+    if (isAdmin) badges.push({ id: 'captain', icon: '👑', label: '護肝隊長' });
+    if (streakDays >= 3) badges.push({ id: 'streak', icon: '🔥', label: '連勝不滅' });
+    if (photoWorkoutCount >= 2) badges.push({ id: 'photographer', icon: '📸', label: '拍照魔人' });
+    if (cheersSent >= 2) badges.push({ id: 'rescuer', icon: '❤️', label: '最佳救援王' });
+    if (weeklyMinutes >= 60) badges.push({ id: 'grit', icon: '💪', label: '毅力達人' });
+    if (mvpMemberId && m.id === mvpMemberId) badges.push({ id: 'mvp', icon: '⚔️', label: '討伐輸出王' });
+
+    const { isOnline, livePos } = getMemberPresence(room.code, m.id, nowMs);
+
     return {
       id: m.id,
       name: m.name,
-      isAdmin: Boolean(room.adminMemberId && m.id === room.adminMemberId),
-      isOnline: isMemberOnline(room.code, m.id, nowMs),
+      isAdmin,
+      isOnline,
+      livePos,
+      badges,
       avatarColor: m.avatarColor || '#38bdf8',
       avatarStyle: sanitizeAvatarStyle(m.avatarStyle),
       weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
       weeklyMinutes,
-      streakDays: Number(m.streakDays) || 0,
+      streakDays,
       lastWorkoutAt,
       lastWorkoutSummary,
       isManualStuck,
@@ -1039,10 +1110,6 @@ function serializeRoom(room, nowMs = Date.now()) {
     };
   });
 
-  const teamEnergy = Math.max(0, Math.round(Number(room.teamEnergy) || 0));
-  const unlockedIslands = computeUnlockedIslands(teamEnergy);
-  const nextIslandEnergy =
-    unlockedIslands < ISLAND_THRESHOLDS.length ? ISLAND_THRESHOLDS[unlockedIslands] : null;
   const stuckCount = members.filter((m) => m.autoStuck).length;
 
   const messages = Array.isArray(room.messages)
@@ -1064,7 +1131,8 @@ function serializeRoom(room, nowMs = Date.now()) {
     nextIslandEnergy,
     stuckCount,
     availableWeeks,
-    weeklyBoss: serializeWeeklyBoss(room, nowMs),
+    facilities,
+    weeklyBoss,
     mysteries: serializeMysteries(room),
     members,
     workouts,
@@ -1201,6 +1269,10 @@ class RoomStore {
         demo.messages = seeded.messages;
         migrated = true;
       }
+      if (!Array.isArray(demo.builtFacilities)) {
+        demo.builtFacilities = ['campfire'];
+        migrated = true;
+      }
       for (const seededMem of seeded.members) {
         const existingMem = (demo.members || []).find((m) => m.id === seededMem.id);
         if (existingMem && !existingMem.avatarStyle) {
@@ -1276,6 +1348,7 @@ class RoomStore {
       teamEnergy: 0,
       mysteries: { cluesFound: 0, discoveredRelics: [], solvedChapters: [] },
       customMysteries: [],
+      builtFacilities: [],
       weeklyBoss: createFreshWeeklyBoss(getIsoWeekKey(new Date(nowMs)), 1),
       bossHistory: [],
       members: [member],
@@ -1887,6 +1960,46 @@ class RoomStore {
 
     return { room: serializeRoom(room), chatMessage };
   }
+
+  buildFacility(code, facilityId) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const facility = ISLAND_FACILITIES.find((f) => f.id === String(facilityId || '').trim());
+    if (!facility) return { error: 'Facility not found', status: 404 };
+
+    if (!Array.isArray(room.builtFacilities)) {
+      room.builtFacilities = [];
+    }
+
+    if (room.builtFacilities.includes(facility.id)) {
+      return {
+        ok: true,
+        newlyBuilt: false,
+        facility,
+        room: serializeRoom(room),
+      };
+    }
+
+    const teamEnergy = Math.max(0, Math.round(Number(room.teamEnergy) || 0));
+    if (teamEnergy < facility.unlockEnergy) {
+      return {
+        error: '團隊能量尚不足，再一起運動打卡吧！',
+        status: 400,
+      };
+    }
+
+    room.builtFacilities.push(facility.id);
+    room.updatedAt = new Date().toISOString();
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      newlyBuilt: true,
+      facility,
+      room: serializeRoom(room),
+    };
+  }
 }
 
 function setCorsHeaders(res) {
@@ -2081,9 +2194,57 @@ export function createAppServer({
           }
           const activeMemberId = urlObj.searchParams.get('activeMemberId');
           if (activeMemberId) {
-            touchPresence(room.code, activeMemberId);
+            const px = urlObj.searchParams.get('px');
+            const py = urlObj.searchParams.get('py');
+            const pz = urlObj.searchParams.get('pz');
+            const pyaw = urlObj.searchParams.get('pyaw');
+            const pglide = urlObj.searchParams.get('pglide');
+            const livePos =
+              px !== null && py !== null && pz !== null
+                ? {
+                    x: Number(px),
+                    y: Number(py),
+                    z: Number(pz),
+                    yaw: pyaw !== null ? Number(pyaw) : 0,
+                    isGliding: pglide === '1' || pglide === 'true',
+                  }
+                : null;
+            touchPresence(room.code, activeMemberId, livePos);
           }
           sendJson(res, 200, serializeRoom(room));
+          return;
+        }
+
+        const presenceMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/presence$/);
+        if (method === 'POST' && presenceMatch) {
+          const code = decodeURIComponent(presenceMatch[1]);
+          const room = store.getRoom(code);
+          if (!room) {
+            sendJson(res, 404, { error: 'Room not found', code: code.toUpperCase() });
+            return;
+          }
+          const body = await readJsonBody(req);
+          const memberId = String(body.memberId || '').trim();
+          if (!memberId) {
+            sendJson(res, 400, { error: 'memberId is required' });
+            return;
+          }
+          touchPresence(room.code, memberId, body);
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+
+        const facilityBuildMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/facilities\/([^/]+)\/build$/);
+        if (method === 'POST' && facilityBuildMatch) {
+          const code = decodeURIComponent(facilityBuildMatch[1]);
+          const facilityId = decodeURIComponent(facilityBuildMatch[2]);
+          await readJsonBody(req);
+          const result = store.buildFacility(code, facilityId);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
           return;
         }
 

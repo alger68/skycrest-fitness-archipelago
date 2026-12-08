@@ -72,8 +72,9 @@
           <button id="btn-sound" class="hud-btn icon-only" type="button" title="音效開關" aria-label="音效開關">
             <span id="sound-icon">🔊</span>
           </button>
-          <button id="btn-journal" class="hud-btn icon-only" type="button" title="秘境手札" aria-label="秘境手札">
+          <button id="btn-journal" class="hud-btn icon-only" type="button" title="秘境手札與島嶼共建" aria-label="秘境手札與島嶼共建" style="position:relative;">
             <span>📖</span>
+            <span id="journal-dot" class="journal-dot hidden"></span>
           </button>
           <button id="btn-scenic" class="hud-btn icon-only" type="button" title="純淨觀景模式" aria-label="純淨觀景模式">
             <span>📷</span>
@@ -683,6 +684,12 @@
         <div id="tree-stage-next" style="font-size:11px;color:var(--text-muted);text-align:right;">
           距離下一階段還需 0 能量
         </div>
+      </div>
+
+      <!-- Co-Built Island Facilities -->
+      <div>
+        <div class="section-label">🏗️ 島嶼共建裝飾（用團隊能量打造家園）</div>
+        <div id="facility-list" style="display:flex;flex-direction:column;gap:10px;"></div>
       </div>
 
       <div>

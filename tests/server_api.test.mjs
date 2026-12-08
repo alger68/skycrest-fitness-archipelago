@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createAppServer, WEEKLY_BOSSES, getIsoWeekKey, AVATAR_STYLES } from '../server.mjs';
+import { createAppServer, WEEKLY_BOSSES, getIsoWeekKey, AVATAR_STYLES, ISLAND_FACILITIES } from '../server.mjs';
 
 async function startIsolatedServer() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skycrest-api-test-'));
@@ -84,6 +84,15 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(body.members.find((m) => m.name === '小美')?.avatarStyle, 'yogi');
     assert.equal(body.members.find((m) => m.name === '阿豪')?.avatarStyle, 'cat');
     assert.ok(Array.isArray(body.messages) && body.messages.length >= 3, 'DEMO01 should include >= 3 seeded chat messages');
+
+    // v9: Seeded facilities & personal achievement badges on DEMO01
+    assert.equal(ISLAND_FACILITIES.length, 5, 'Should export 5 ISLAND_FACILITIES');
+    assert.ok(body.facilities && Array.isArray(body.facilities.builtIds) && body.facilities.builtIds.includes('campfire'));
+    assert.equal(body.facilities.items.length, 5);
+    const ming = body.members.find((m) => m.name === '阿明');
+    assert.ok(Array.isArray(ming.badges), 'Member should expose badges array');
+    assert.ok(ming.badges.some((b) => b.id === 'captain'), 'DEMO01 admin 阿明 should have captain badge');
+    assert.ok(ming.badges.some((b) => b.id === 'mvp'), 'DEMO01 top damage dealer 阿明 should have mvp badge');
   });
 
   // 2. POST /api/rooms (create a new room)
@@ -653,5 +662,56 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       ),
       'GET /api/rooms/:code should include persisted chat message with reply metadata'
     );
+  });
+
+  // 18. v9: Live Co-Presence livePos + Co-Built Island Facilities + Personal Badges
+  await t.test('v9 livePos presence, facility build gating/idempotency, and member badges work end-to-end', async () => {
+    // 1) Live presence via GET query params
+    const presRes = await jsonRequest(
+      ctx.baseUrl,
+      `/api/rooms/${roomCode}?activeMemberId=${founderId}&px=5&py=2&pz=-3&pyaw=1.2&pglide=0`
+    );
+    assert.equal(presRes.status, 200);
+    const liveFounder = presRes.body.members.find((m) => m.id === founderId);
+    assert.equal(liveFounder.isOnline, true);
+    assert.ok(liveFounder.livePos, 'Online member with query coords should return livePos');
+    assert.equal(liveFounder.livePos.x, 5);
+    assert.equal(liveFounder.livePos.y, 2);
+    assert.equal(liveFounder.livePos.z, -3);
+    assert.equal(liveFounder.livePos.yaw, 1.2);
+    assert.equal(liveFounder.livePos.isGliding, false);
+
+    // Verify founder badges include captain & mvp (founder dealt workout damage earlier)
+    assert.ok(Array.isArray(liveFounder.badges));
+    assert.ok(liveFounder.badges.some((b) => b.id === 'captain'), 'Founder should earn captain badge');
+    assert.ok(liveFounder.badges.some((b) => b.id === 'mvp'), 'Top damage founder should earn mvp badge');
+
+    // 2) Facility build gating (ferris needs 950 energy -> 400 when teamEnergy < 950)
+    assert.ok(presRes.body.teamEnergy < 950, 'Test room should have < 950 energy before ferris test');
+    const lowRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/facilities/ferris/build`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId }),
+    });
+    assert.equal(lowRes.status, 400);
+
+    // 3) Facility build success (campfire needs 100 energy -> 200 newlyBuilt: true)
+    const build1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/facilities/campfire/build`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId }),
+    });
+    assert.equal(build1.status, 200);
+    assert.equal(build1.body.ok, true);
+    assert.equal(build1.body.newlyBuilt, true);
+    assert.equal(build1.body.facility.id, 'campfire');
+    assert.ok(build1.body.room.facilities.builtIds.includes('campfire'));
+
+    // 4) Facility build idempotency (second build -> 200 newlyBuilt: false)
+    const build2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/facilities/campfire/build`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId }),
+    });
+    assert.equal(build2.status, 200);
+    assert.equal(build2.body.ok, true);
+    assert.equal(build2.body.newlyBuilt, false);
   });
 });
