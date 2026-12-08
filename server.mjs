@@ -533,12 +533,27 @@ function serializeMysteries(room) {
 }
 
 function normalizeWorkout(w) {
+  const createdMs = Date.parse(w.createdAt);
+  const weekKey = w.weekKey || getIsoWeekKey(Number.isFinite(createdMs) ? new Date(createdMs) : new Date());
   return {
     ...w,
+    weekKey,
     photoDataUrl: w.photoDataUrl || null,
     reactions: w.reactions && typeof w.reactions === 'object' ? w.reactions : {},
     comments: Array.isArray(w.comments) ? w.comments : [],
   };
+}
+
+function ensureRoomAdmin(room) {
+  const members = Array.isArray(room.members) ? room.members : [];
+  if (!room.adminMemberId || !members.some((m) => m.id === room.adminMemberId)) {
+    const nextAdmin = members[0]?.id || null;
+    if (room.adminMemberId !== nextAdmin) {
+      room.adminMemberId = nextAdmin;
+      return true;
+    }
+  }
+  return false;
 }
 
 function toDayKey(ms) {
@@ -745,6 +760,7 @@ function createDemoRoom(nowMs = Date.now()) {
   return {
     code: DEFAULT_DEMO_CODE,
     name: '天際健身小隊',
+    adminMemberId: 'mem_ming',
     createdAt: hoursAgo(168),
     updatedAt: hoursAgo(3),
     teamEnergy: 220,
@@ -763,8 +779,15 @@ function createDemoRoom(nowMs = Date.now()) {
 }
 
 function serializeRoom(room, nowMs = Date.now()) {
+  ensureRoomAdmin(room);
   const workouts = Array.isArray(room.workouts) ? room.workouts.map(normalizeWorkout) : [];
   const cheers = Array.isArray(room.cheers) ? room.cheers : [];
+  const currentWeekKey = getIsoWeekKey(new Date(nowMs));
+  const weekSet = new Set([currentWeekKey]);
+  for (const w of workouts) {
+    if (w.weekKey) weekSet.add(w.weekKey);
+  }
+  const availableWeeks = [...weekSet].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 
   const members = (room.members || []).map((m) => {
     const memberWorkouts = workouts.filter((w) => w.memberId === m.id);
@@ -803,6 +826,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     return {
       id: m.id,
       name: m.name,
+      isAdmin: Boolean(room.adminMemberId && m.id === room.adminMemberId),
       avatarColor: m.avatarColor || '#38bdf8',
       weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
       weeklyMinutes,
@@ -827,6 +851,7 @@ function serializeRoom(room, nowMs = Date.now()) {
   return {
     code: room.code,
     name: room.name,
+    adminMemberId: room.adminMemberId || null,
     createdAt: room.createdAt,
     updatedAt: room.updatedAt || room.createdAt,
     teamEnergy,
@@ -834,6 +859,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     islandThresholds: [...ISLAND_THRESHOLDS],
     nextIslandEnergy,
     stuckCount,
+    availableWeeks,
     weeklyBoss: serializeWeeklyBoss(room, nowMs),
     mysteries: serializeMysteries(room),
     members,
@@ -962,6 +988,9 @@ class RoomStore {
         demo.bossHistory = [];
         migrated = true;
       }
+      if (ensureRoomAdmin(demo)) {
+        migrated = true;
+      }
       const seeded = createDemoRoom();
       for (const seededWk of seeded.workouts) {
         if (!seededWk.photoDataUrl) continue;
@@ -1024,6 +1053,7 @@ class RoomStore {
     const room = {
       code,
       name: String(roomName || '天際健身小隊').trim().slice(0, 40) || '天際健身小隊',
+      adminMemberId: member.id,
       createdAt: nowIso,
       updatedAt: nowIso,
       teamEnergy: 0,
@@ -1508,11 +1538,82 @@ class RoomStore {
       bossDamage,
     };
   }
+
+  deleteWorkout(code, workoutId, { requesterId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+    ensureRoomAdmin(room);
+
+    const idx = (room.workouts || []).findIndex((w) => w.id === workoutId);
+    if (idx < 0) return { error: 'Workout not found', status: 404 };
+
+    const workout = room.workouts[idx];
+    const reqId = String(requesterId || '').trim();
+    const isOwner = Boolean(reqId && reqId === workout.memberId);
+    const isAdmin = Boolean(reqId && room.adminMemberId && reqId === room.adminMemberId);
+    if (!isOwner && !isAdmin) {
+      return { error: '只有本人或房間管理員可以刪除此紀錄', status: 403 };
+    }
+
+    room.workouts.splice(idx, 1);
+
+    const energyToDeduct = Math.max(0, Number(workout.energyGained) || 0);
+    room.teamEnergy = Math.max(0, (Number(room.teamEnergy) || 0) - energyToDeduct);
+
+    const mysteries = ensureRoomMysteries(room);
+    const cluesToDeduct = Math.max(
+      0,
+      Number.isFinite(Number(workout.cluesGained))
+        ? Number(workout.cluesGained)
+        : workout.photoDataUrl
+        ? 2
+        : 1
+    );
+    mysteries.cluesFound = Math.max(0, (Number(mysteries.cluesFound) || 0) - cluesToDeduct);
+
+    room.updatedAt = new Date().toISOString();
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      deletedId: workoutId,
+      room: serializeRoom(room),
+    };
+  }
+
+  deleteMember(code, memberId, { requesterId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+    ensureRoomAdmin(room);
+
+    const idx = (room.members || []).findIndex((m) => m.id === memberId);
+    if (idx < 0) return { error: 'Member not found', status: 404 };
+
+    const reqId = String(requesterId || '').trim();
+    const isAdmin = Boolean(reqId && room.adminMemberId && reqId === room.adminMemberId);
+    if (!isAdmin) {
+      return { error: '只有房間管理員可以移除成員', status: 403 };
+    }
+
+    if (memberId === room.adminMemberId || room.members.length <= 1) {
+      return { error: '無法移除房間管理員或最後一位成員', status: 400 };
+    }
+
+    room.members.splice(idx, 1);
+    room.updatedAt = new Date().toISOString();
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      deletedMemberId: memberId,
+      room: serializeRoom(room),
+    };
+  }
 }
 
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
@@ -1737,6 +1838,36 @@ export function createAppServer({
           const chapterId = decodeURIComponent(mysterySolveMatch[2]);
           const body = await readJsonBody(req);
           const result = store.solveMystery(code, chapterId, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const deleteWorkoutMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/workouts\/([^/]+)$/);
+        if (method === 'DELETE' && deleteWorkoutMatch) {
+          const code = decodeURIComponent(deleteWorkoutMatch[1]);
+          const workoutId = decodeURIComponent(deleteWorkoutMatch[2]);
+          const body = await readJsonBody(req);
+          const requesterId = body.requesterId || urlObj.searchParams.get('requesterId') || '';
+          const result = store.deleteWorkout(code, workoutId, { requesterId });
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const deleteMemberMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/members\/([^/]+)$/);
+        if (method === 'DELETE' && deleteMemberMatch) {
+          const code = decodeURIComponent(deleteMemberMatch[1]);
+          const memberId = decodeURIComponent(deleteMemberMatch[2]);
+          const body = await readJsonBody(req);
+          const requesterId = body.requesterId || urlObj.searchParams.get('requesterId') || '';
+          const result = store.deleteMember(code, memberId, { requesterId });
           if (result.error) {
             sendJson(res, result.status || 400, { error: result.error });
             return;

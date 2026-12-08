@@ -1,7 +1,7 @@
 export const ISLAND_THRESHOLDS = [0, 150, 400, 800];
 export const DEFAULT_ROOM_CODE = 'DEMO01';
 
-const STORAGE_KEY = 'skycrest_offline_rooms_v4';
+const STORAGE_KEY = 'skycrest_offline_rooms_v5';
 const AUTO_STUCK_MS = 72 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -514,12 +514,27 @@ function serializeMysteries(room) {
 }
 
 function normalizeWorkout(w) {
+  const createdMs = Date.parse(w.createdAt);
+  const weekKey = w.weekKey || getIsoWeekKey(Number.isFinite(createdMs) ? new Date(createdMs) : new Date());
   return {
     ...w,
+    weekKey,
     photoDataUrl: w.photoDataUrl || null,
     reactions: w.reactions && typeof w.reactions === 'object' ? w.reactions : {},
     comments: Array.isArray(w.comments) ? w.comments : [],
   };
+}
+
+function ensureRoomAdmin(room) {
+  const members = Array.isArray(room.members) ? room.members : [];
+  if (!room.adminMemberId || !members.some((m) => m.id === room.adminMemberId)) {
+    const nextAdmin = members[0]?.id || null;
+    if (room.adminMemberId !== nextAdmin) {
+      room.adminMemberId = nextAdmin;
+      return true;
+    }
+  }
+  return false;
 }
 
 function toDayKey(ms) {
@@ -566,6 +581,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
   return {
     code: DEFAULT_ROOM_CODE,
     name: '天際健身小隊',
+    adminMemberId: 'mem_ming',
     createdAt: hoursAgo(168),
     updatedAt: hoursAgo(3),
     teamEnergy: 220,
@@ -730,8 +746,15 @@ function createSeededDemoRoom(nowMs = Date.now()) {
 }
 
 function serializeRoom(room, nowMs = Date.now()) {
+  ensureRoomAdmin(room);
   const workouts = Array.isArray(room.workouts) ? room.workouts.map(normalizeWorkout) : [];
   const cheers = Array.isArray(room.cheers) ? room.cheers : [];
+  const currentWeekKey = getIsoWeekKey(new Date(nowMs));
+  const weekSet = new Set([currentWeekKey]);
+  for (const w of workouts) {
+    if (w.weekKey) weekSet.add(w.weekKey);
+  }
+  const availableWeeks = [...weekSet].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 
   const members = (room.members || []).map((m) => {
     const memberWorkouts = workouts.filter((w) => w.memberId === m.id);
@@ -769,6 +792,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     return {
       id: m.id,
       name: m.name,
+      isAdmin: Boolean(room.adminMemberId && m.id === room.adminMemberId),
       avatarColor: m.avatarColor || '#38bdf8',
       weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
       weeklyMinutes,
@@ -793,6 +817,7 @@ function serializeRoom(room, nowMs = Date.now()) {
   return {
     code: room.code,
     name: room.name,
+    adminMemberId: room.adminMemberId || null,
     createdAt: room.createdAt,
     updatedAt: room.updatedAt || room.createdAt,
     teamEnergy,
@@ -800,6 +825,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     islandThresholds: [...ISLAND_THRESHOLDS],
     nextIslandEnergy,
     stuckCount,
+    availableWeeks,
     weeklyBoss: serializeWeeklyBoss(room, nowMs),
     mysteries: serializeMysteries(room),
     members,
@@ -927,6 +953,7 @@ export async function createRoom({ roomName, memberName, avatarColor, weeklyGoal
       const room = {
         code,
         name: String(roomName || '天際健身小隊').trim().slice(0, 40) || '天際健身小隊',
+        adminMemberId: member.id,
         createdAt: nowIso,
         updatedAt: nowIso,
         teamEnergy: 0,
@@ -1540,6 +1567,111 @@ export async function solveMystery(code, chapterId, payload = {}) {
         energyGained: MYSTERY_SOLVE_ENERGY,
         newlyUnlockedIsland,
         bossDamage,
+      };
+    }
+  );
+}
+
+export async function deleteWorkout(code, workoutId, requesterId) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  const reqId = String(requesterId || '').trim();
+  const qs = reqId ? `?requesterId=${encodeURIComponent(reqId)}` : '';
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/workouts/${encodeURIComponent(String(workoutId))}${qs}`,
+    {
+      method: 'DELETE',
+      body: JSON.stringify({ requesterId: reqId }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      ensureRoomAdmin(room);
+      const idx = (room.workouts || []).findIndex((w) => w.id === workoutId);
+      if (idx < 0) {
+        const err = new Error('Workout not found');
+        err.status = 404;
+        throw err;
+      }
+      const workout = room.workouts[idx];
+      const isOwner = Boolean(reqId && reqId === workout.memberId);
+      const isAdmin = Boolean(reqId && room.adminMemberId && reqId === room.adminMemberId);
+      if (!isOwner && !isAdmin) {
+        const err = new Error('只有本人或房間管理員可以刪除此紀錄');
+        err.status = 403;
+        throw err;
+      }
+      room.workouts.splice(idx, 1);
+      const energyToDeduct = Math.max(0, Number(workout.energyGained) || 0);
+      room.teamEnergy = Math.max(0, (Number(room.teamEnergy) || 0) - energyToDeduct);
+      const mysteries = ensureRoomMysteries(room);
+      const cluesToDeduct = Math.max(
+        0,
+        Number.isFinite(Number(workout.cluesGained))
+          ? Number(workout.cluesGained)
+          : workout.photoDataUrl
+          ? 2
+          : 1
+      );
+      mysteries.cluesFound = Math.max(0, (Number(mysteries.cluesFound) || 0) - cluesToDeduct);
+      room.updatedAt = new Date().toISOString();
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        deletedId: workoutId,
+        room: serializeRoom(room),
+      };
+    }
+  );
+}
+
+export async function deleteMember(code, memberId, requesterId) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  const reqId = String(requesterId || '').trim();
+  const qs = reqId ? `?requesterId=${encodeURIComponent(reqId)}` : '';
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/members/${encodeURIComponent(String(memberId))}${qs}`,
+    {
+      method: 'DELETE',
+      body: JSON.stringify({ requesterId: reqId }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      ensureRoomAdmin(room);
+      const idx = (room.members || []).findIndex((m) => m.id === memberId);
+      if (idx < 0) {
+        const err = new Error('Member not found');
+        err.status = 404;
+        throw err;
+      }
+      const isAdmin = Boolean(reqId && room.adminMemberId && reqId === room.adminMemberId);
+      if (!isAdmin) {
+        const err = new Error('只有房間管理員可以移除成員');
+        err.status = 403;
+        throw err;
+      }
+      if (memberId === room.adminMemberId || room.members.length <= 1) {
+        const err = new Error('無法移除房間管理員或最後一位成員');
+        err.status = 400;
+        throw err;
+      }
+      room.members.splice(idx, 1);
+      room.updatedAt = new Date().toISOString();
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        deletedMemberId: memberId,
+        room: serializeRoom(room),
       };
     }
   );

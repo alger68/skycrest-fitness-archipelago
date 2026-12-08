@@ -68,6 +68,15 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(body.weeklyBoss.currentHp < body.weeklyBoss.maxHp, 'DEMO01 boss should have seeded partial damage');
     assert.ok(Array.isArray(body.weeklyBoss.damageByMember) && body.weeklyBoss.damageByMember.length >= 2);
     assert.ok(Array.isArray(body.weeklyBoss.history), 'DEMO01 weeklyBoss should expose history array');
+
+    // v5: Room admin & workout weekKey / availableWeeks on DEMO01
+    assert.equal(body.adminMemberId, body.members[0].id, 'DEMO01 should default adminMemberId to first member');
+    assert.equal(body.members[0].isAdmin, true, 'DEMO01 admin member should have isAdmin: true');
+    assert.equal(body.members[1].isAdmin, false, 'Non-admin DEMO01 member should have isAdmin: false');
+    assert.ok(Array.isArray(body.availableWeeks) && body.availableWeeks.includes(getIsoWeekKey()), 'DEMO01 should expose availableWeeks including current week');
+    for (const w of body.workouts) {
+      assert.match(w.weekKey, /^\d{4}-W\d{2}$/, `Workout ${w.id} should have ISO weekKey`);
+    }
   });
 
   // 2. POST /api/rooms (create a new room)
@@ -93,6 +102,9 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(body.room.unlockedIslands, 1);
     assert.ok(body.member && body.member.id);
     assert.equal(body.member.name, '小杰');
+    assert.equal(body.room.adminMemberId, body.member.id, 'Room founder should be adminMemberId');
+    assert.equal(body.room.members[0].isAdmin, true, 'Founder member should have isAdmin: true');
+    assert.ok(Array.isArray(body.room.availableWeeks) && body.room.availableWeeks.includes(getIsoWeekKey()));
 
     roomCode = body.room.code;
     founderId = body.member.id;
@@ -491,5 +503,104 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       await new Promise((resolve) => server.close(resolve));
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  // 15. v5: Delete Workout / Photo (auth: 403 non-owner non-admin, 200 owner/admin, incl. mode:'camera', deducts energy)
+  await t.test('DELETE /api/rooms/:code/workouts/:workoutId enforces owner/admin auth, deletes camera workouts, and deducts energy', async () => {
+    // Join a 3rd member to test non-owner non-admin 403
+    const join3 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/join`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberName: '路人丙',
+        avatarColor: '#a78bfa',
+        weeklyGoalMins: 90,
+      }),
+    });
+    assert.equal(join3.status, 200);
+    const thirdId = join3.body.member.id;
+    const thirdMember = join3.body.room.members.find((m) => m.id === thirdId);
+    assert.equal(thirdMember.isAdmin, false);
+
+    // Teammate logs a camera workout
+    const camRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: teammateId,
+        exercise: '深蹲',
+        minutes: 10,
+        reps: 30,
+        mode: 'camera',
+        note: '鏡頭自動計數測試',
+      }),
+    });
+    assert.equal(camRes.status, 201);
+    const camWorkoutId = camRes.body.workout.id;
+    const camEnergy = camRes.body.energyGained;
+    assert.match(camRes.body.room.workouts[0].weekKey, /^\d{4}-W\d{2}$/);
+    const energyAfterCam = camRes.body.room.teamEnergy;
+
+    // Non-owner, non-admin (thirdId) -> 403
+    const forbidRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/workouts/${camWorkoutId}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ requesterId: thirdId }),
+    });
+    assert.equal(forbidRes.status, 403);
+
+    // Author (teammateId) -> 200, removes camera workout and deducts energy
+    const ownDel = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/workouts/${camWorkoutId}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ requesterId: teammateId }),
+    });
+    assert.equal(ownDel.status, 200);
+    assert.equal(ownDel.body.ok, true);
+    assert.equal(ownDel.body.deletedId, camWorkoutId);
+    assert.equal(ownDel.body.room.workouts.some((w) => w.id === camWorkoutId), false);
+    assert.equal(ownDel.body.room.teamEnergy, Math.max(0, energyAfterCam - camEnergy));
+
+    // Teammate logs another workout; Admin (founderId) deletes it -> 200
+    const wk2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: teammateId,
+        exercise: '開合跳',
+        minutes: 5,
+        reps: 20,
+        mode: 'quick',
+      }),
+    });
+    assert.equal(wk2.status, 201);
+    const wk2Id = wk2.body.workout.id;
+    const energyBeforeAdminDel = wk2.body.room.teamEnergy;
+
+    const adminDel = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/workouts/${wk2Id}?requesterId=${founderId}`, {
+      method: 'DELETE',
+    });
+    assert.equal(adminDel.status, 200);
+    assert.equal(adminDel.body.ok, true);
+    assert.equal(adminDel.body.deletedId, wk2Id);
+    assert.equal(adminDel.body.room.workouts.some((w) => w.id === wk2Id), false);
+    assert.equal(adminDel.body.room.teamEnergy, Math.max(0, energyBeforeAdminDel - wk2.body.energyGained));
+
+    // 16. v5: Delete Member (auth: 403 non-admin, 400 self-delete, 200 admin removes another member)
+    const nonAdminMemberDel = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/members/${thirdId}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ requesterId: teammateId }),
+    });
+    assert.equal(nonAdminMemberDel.status, 403);
+
+    const selfAdminDel = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/members/${founderId}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ requesterId: founderId }),
+    });
+    assert.equal(selfAdminDel.status, 400);
+
+    const adminMemberDel = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/members/${thirdId}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ requesterId: founderId }),
+    });
+    assert.equal(adminMemberDel.status, 200);
+    assert.equal(adminMemberDel.body.ok, true);
+    assert.equal(adminMemberDel.body.deletedMemberId, thirdId);
+    assert.equal(adminMemberDel.body.room.members.some((m) => m.id === thirdId), false);
   });
 });

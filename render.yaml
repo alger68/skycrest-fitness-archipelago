@@ -3,6 +3,7 @@ services:
     name: skycrest-fitness-archipelago
     runtime: node
     plan: free
+    autoDeploy: true
     buildCommand: ""
     startCommand: node server.mjs
     healthCheckPath: /api/health

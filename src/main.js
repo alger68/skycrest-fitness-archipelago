@@ -17,6 +17,8 @@ import {
   solveMystery,
   reactToWorkout,
   createCustomMystery,
+  deleteWorkout,
+  deleteMember,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -113,6 +115,7 @@ const state = {
   lightboxWorkoutId: null,
   focusedMysteryChapterId: null,
   mysteryHints: {},
+  selectedWeek: 'all',
 };
 
 const virtualInput = { moveX: 0, moveY: 0, jump: false, boost: false };
@@ -164,6 +167,40 @@ function showToast(message, type = 'info') {
     el.classList.add('toast-out');
     setTimeout(() => el.remove(), 260);
   }, 2800);
+}
+
+function formatWorkoutTimestamp(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${mm}/${dd} ${hh}:${mi}`;
+}
+
+function formatShortWeek(weekKey) {
+  if (!weekKey) return '';
+  const parts = String(weekKey).split('-');
+  return parts[1] || weekKey;
+}
+
+function getModeBadgeHtml(w) {
+  let mainBadge = '<span class="mode-badge">⚡ 快速打卡</span>';
+  if (w.mode === 'camera') {
+    mainBadge = '<span class="mode-badge camera">🎥 鏡頭自動計數</span>';
+  } else if (w.mode === 'timer') {
+    mainBadge = '<span class="mode-badge">⏱️ 計時器</span>';
+  }
+  const photoBadge = w.photoDataUrl ? '<span class="mode-badge photo">📸 附照</span>' : '';
+  return `${mainBadge}${photoBadge}`;
+}
+
+function canDeleteWorkout(w, me) {
+  if (!me || !w) return false;
+  const isAdmin = Boolean(me.isAdmin || me.id === state.room?.adminMemberId);
+  return isAdmin || me.id === w.memberId;
 }
 
 function escapeHtml(str) {
@@ -465,9 +502,11 @@ function renderTeamSheet() {
 
   const listEl = $('team-list');
   listEl.innerHTML = '';
+  const meIsAdmin = Boolean(me && (me.isAdmin || me.id === room.adminMemberId));
 
   for (const m of members) {
     const isMe = me && m.id === me.id;
+    const isMemberAdmin = Boolean(m.isAdmin || m.id === room.adminMemberId);
     const isStuck = Boolean(m.isStuck || m.autoStuck || m.isManualStuck);
     const goal = Math.max(1, m.weeklyGoalMins || 120);
     const mins = m.weeklyMinutes || 0;
@@ -492,6 +531,7 @@ function renderTeamSheet() {
           <div>
             <div class="member-name">
               <span>${escapeHtml(m.name)}</span>
+              ${isMemberAdmin ? '<span class="admin-tag">👑 管理員</span>' : ''}
               ${isMe ? '<span class="me-tag">我</span>' : ''}
               ${isStuck ? '<span class="stuck-pill">⚠️ 卡關中</span>' : ''}
             </div>
@@ -520,20 +560,27 @@ function renderTeamSheet() {
             ? `<button type="button" class="btn btn-sm btn-cheer" data-cheer-btn="${escapeHtml(m.id)}">👏 拉他一把 / 送鼓勵</button>`
             : ''
         }
+        ${
+          meIsAdmin && !isMe
+            ? `<button type="button" class="btn-delete-xs" style="margin-left:auto;" data-remove-member="${escapeHtml(m.id)}" data-member-name="${escapeHtml(m.name)}">🗑️ 移除</button>`
+            : ''
+        }
       </div>
     `;
     listEl.appendChild(card);
   }
 
-  // Teammate Workout Photo Wall
+  // Weekly filter tabs + Photo Wall + Full Workout Log Manager
+  renderWeekTabs(room);
   renderPhotoWall(room);
+  renderWorkoutManageList(room);
 
-  // Recent cheers & workouts feed
+  // Recent cheers feed
   const feedEl = $('recent-feed');
   feedEl.innerHTML = '';
   const memberById = new Map((room.members || []).map((m) => [m.id, m.name]));
   const items = [];
-  for (const c of (room.cheers || []).slice(-6)) {
+  for (const c of (room.cheers || []).slice(-8)) {
     const fromName = c.fromName || memberById.get(c.fromMemberId) || '同伴';
     const toName = c.toName || memberById.get(c.toMemberId) || '同伴';
     items.push({
@@ -541,18 +588,10 @@ function renderTeamSheet() {
       text: `${c.emoji || '💪'} ${fromName} 鼓勵了 ${toName}：${c.message || '加油！'}`,
     });
   }
-  for (const w of (room.workouts || []).slice(-6)) {
-    const who = w.memberName || memberById.get(w.memberId) || '同伴';
-    const detail = w.reps > 0 ? `${w.reps} 下` : `${w.minutes} 分鐘`;
-    items.push({
-      ts: new Date(w.createdAt || 0).getTime(),
-      text: `⚡ ${who} 完成了 ${w.exercise}（${detail}）`,
-    });
-  }
   items.sort((a, b) => b.ts - a.ts);
 
   if (items.length === 0) {
-    feedEl.innerHTML = '<div class="feed-item">還沒有動態，快成為第一個打卡或送鼓勵的人吧！</div>';
+    feedEl.innerHTML = '<div class="feed-item">還沒有打氣動態，快送個鼓勵給同伴吧！</div>';
   } else {
     for (const it of items.slice(0, 8)) {
       const row = document.createElement('div');
@@ -563,17 +602,105 @@ function renderTeamSheet() {
   }
 }
 
+function renderWeekTabs(room) {
+  const tabsEl = $('photo-week-tabs');
+  if (!tabsEl) return;
+  const weeks = Array.isArray(room.availableWeeks) ? room.availableWeeks : [];
+  if (state.selectedWeek !== 'all' && !weeks.includes(state.selectedWeek)) {
+    state.selectedWeek = 'all';
+  }
+  const currentWeek = room.weeklyBoss?.weekKey || weeks[0] || '';
+
+  tabsEl.innerHTML = '';
+  const allBtn = document.createElement('button');
+  allBtn.type = 'button';
+  allBtn.className = `chip ${state.selectedWeek === 'all' ? 'selected' : ''}`;
+  allBtn.dataset.weekFilter = 'all';
+  allBtn.textContent = '全部週別';
+  tabsEl.appendChild(allBtn);
+
+  for (const wk of weeks) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `chip ${state.selectedWeek === wk ? 'selected' : ''}`;
+    btn.dataset.weekFilter = wk;
+    btn.textContent = wk === currentWeek ? `本週 ${wk}` : wk;
+    tabsEl.appendChild(btn);
+  }
+}
+
+function renderWorkoutManageList(room) {
+  const listEl = $('workout-manage-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  const me = getActiveMember();
+  const memberById = new Map((room.members || []).map((m) => [m.id, m.name]));
+  const workouts = (room.workouts || [])
+    .filter((w) => state.selectedWeek === 'all' || w.weekKey === state.selectedWeek)
+    .slice()
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+    .slice(0, 25);
+
+  if (workouts.length === 0) {
+    listEl.innerHTML = '<div class="feed-item">此週別尚無運動紀錄，快去打卡累積能量吧！</div>';
+    return;
+  }
+
+  for (const w of workouts) {
+    const who = w.memberName || memberById.get(w.memberId) || '同伴';
+    const detail =
+      w.reps > 0 && w.minutes > 0
+        ? `${w.minutes} 分 · ${w.reps} 下`
+        : w.reps > 0
+          ? `${w.reps} 下`
+          : `${w.minutes} 分鐘`;
+    const tsStr = formatWorkoutTimestamp(w.createdAt);
+    const wkShort = formatShortWeek(w.weekKey);
+    const deletable = canDeleteWorkout(w, me);
+
+    const row = document.createElement('div');
+    row.className = 'workout-log-row';
+    row.dataset.workoutRow = w.id;
+    row.innerHTML = `
+      <div class="workout-log-top">
+        <div style="font-size:13px;font-weight:700;">
+          ${escapeHtml(who)} · ${escapeHtml(w.exercise)}（${escapeHtml(detail)}）
+        </div>
+        ${
+          deletable
+            ? `<button type="button" class="btn-delete-xs" data-delete-workout="${escapeHtml(w.id)}">🗑️ 刪除</button>`
+            : ''
+        }
+      </div>
+      <div class="workout-log-badges">
+        ${tsStr ? `<span class="time-badge">🕒 ${escapeHtml(tsStr)}${wkShort ? ` · ${escapeHtml(wkShort)}` : ''}</span>` : ''}
+        ${getModeBadgeHtml(w)}
+      </div>
+      ${w.note ? `<div style="font-size:12px;color:var(--text-secondary);">${escapeHtml(w.note)}</div>` : ''}
+    `;
+    listEl.appendChild(row);
+  }
+}
+
 const PHOTO_REACT_EMOJIS = ['🔥', '💪', '❤️'];
 
-function renderWorkoutSocialHtml(w, meId) {
+function renderWorkoutSocialHtml(w, me) {
+  const meId = me?.id;
   const reactions = w.reactions || {};
   const comments = w.comments || [];
+  const deletable = canDeleteWorkout(w, me);
 
-  const reactBtns = PHOTO_REACT_EMOJIS.map((emoji) => {
-    const list = Array.isArray(reactions[emoji]) ? reactions[emoji] : [];
-    const active = meId && list.includes(meId);
-    return `<button type="button" class="react-btn ${active ? 'active' : ''}" data-react-workout="${escapeHtml(w.id)}" data-react-emoji="${emoji}">${emoji} <span>${list.length}</span></button>`;
-  }).join('') + `<button type="button" class="react-btn" data-share-photo="${escapeHtml(w.id)}" title="分享或下載這張運動照">📤 分享</button>`;
+  const reactBtns =
+    PHOTO_REACT_EMOJIS.map((emoji) => {
+      const list = Array.isArray(reactions[emoji]) ? reactions[emoji] : [];
+      const active = meId && list.includes(meId);
+      return `<button type="button" class="react-btn ${active ? 'active' : ''}" data-react-workout="${escapeHtml(w.id)}" data-react-emoji="${emoji}">${emoji} <span>${list.length}</span></button>`;
+    }).join('') +
+    `<button type="button" class="react-btn" data-share-photo="${escapeHtml(w.id)}" title="分享或下載這張運動照">📤 分享</button>` +
+    (deletable
+      ? `<button type="button" class="btn-delete-xs" style="margin-left:auto;" data-delete-workout="${escapeHtml(w.id)}">🗑️ 刪除</button>`
+      : '');
 
   const commentsHtml = comments.length
     ? `<div class="photo-comments-list">${comments
@@ -610,19 +737,29 @@ function renderPhotoWall(room) {
   const me = getActiveMember();
   const memberById = new Map((room.members || []).map((m) => [m.id, m.name]));
   const photoWorkouts = (room.workouts || [])
-    .filter((w) => typeof w.photoDataUrl === 'string' && w.photoDataUrl.startsWith('data:image/'))
+    .filter(
+      (w) =>
+        typeof w.photoDataUrl === 'string' &&
+        w.photoDataUrl.startsWith('data:image/') &&
+        (state.selectedWeek === 'all' || w.weekKey === state.selectedWeek)
+    )
+    .slice()
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
     .slice(0, 12);
 
   if (photoWorkouts.length === 0) {
     gridEl.innerHTML =
-      '<div class="feed-item">還沒有運動打卡照，點擊「＋ 記錄運動」上傳第一張照片賺 +25 能量與 +2 線索！</div>';
+      '<div class="feed-item">此週別還沒有運動打卡照，點擊「＋ 記錄運動」上傳照片賺 +25 能量與 +2 線索！</div>';
     return;
   }
 
   for (const w of photoWorkouts) {
     const who = w.memberName || memberById.get(w.memberId) || '同伴';
     const detail = w.reps > 0 ? `${w.reps} 下` : `${w.minutes} 分鐘`;
-    const caption = `${who} · ${w.exercise}（${detail}）${w.note ? ` — ${w.note}` : ''}`;
+    const tsStr = formatWorkoutTimestamp(w.createdAt);
+    const wkShort = formatShortWeek(w.weekKey);
+    const timeLabel = tsStr ? `🕒 ${tsStr}${wkShort ? ` · ${wkShort}` : ''}` : '';
+    const caption = `${who} · ${w.exercise}（${detail}）${tsStr ? ` · ${tsStr}` : ''}${w.note ? ` — ${w.note}` : ''}`;
 
     const card = document.createElement('div');
     card.className = 'photo-wall-card';
@@ -630,9 +767,12 @@ function renderPhotoWall(room) {
     card.innerHTML = `
       <img class="photo-wall-img" src="${escapeHtml(w.photoDataUrl)}" alt="${escapeHtml(who)} 的運動打卡照" loading="lazy" data-open-lightbox="${escapeHtml(w.id)}" data-photo-caption="${escapeHtml(caption)}" />
       <div class="photo-wall-meta">
-        <div class="photo-wall-title">${escapeHtml(who)} · ${escapeHtml(w.exercise)}（${escapeHtml(detail)}）</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+          <div class="photo-wall-title">${escapeHtml(who)} · ${escapeHtml(w.exercise)}（${escapeHtml(detail)}）</div>
+          ${timeLabel ? `<span class="time-badge">${escapeHtml(timeLabel)}</span>` : ''}
+        </div>
         ${w.note ? `<div class="photo-wall-sub">${escapeHtml(w.note)}</div>` : ''}
-        ${renderWorkoutSocialHtml(w, me?.id)}
+        ${renderWorkoutSocialHtml(w, me)}
       </div>
     `;
     const draft = draftComments[w.id];
@@ -648,9 +788,43 @@ function renderLightboxSocial() {
   const panel = $('lightbox-social');
   if (!panel || !state.lightboxWorkoutId || !state.room) return;
   const w = (state.room.workouts || []).find((wk) => wk.id === state.lightboxWorkoutId);
-  if (!w) return;
+  if (!w) {
+    closePhotoLightbox();
+    return;
+  }
   const me = getActiveMember();
-  panel.innerHTML = renderWorkoutSocialHtml(w, me?.id);
+  panel.innerHTML = renderWorkoutSocialHtml(w, me);
+}
+
+async function handleDeleteWorkout(workoutId) {
+  const me = getActiveMember();
+  if (!me || !workoutId) return;
+  if (!window.confirm('確定要刪除這筆運動紀錄／照片嗎？')) return;
+  try {
+    const res = await deleteWorkout(state.roomCode, workoutId, me.id);
+    if (state.lightboxWorkoutId === workoutId) {
+      closePhotoLightbox();
+    }
+    applyRoomData(res);
+    audio.playUiTap();
+    showToast('🗑️ 已刪除該筆運動紀錄', 'info');
+  } catch (e) {
+    showToast(`刪除失敗：${e.message}`, 'warn');
+  }
+}
+
+async function handleDeleteMember(memberId, memberName) {
+  const me = getActiveMember();
+  if (!me || !memberId) return;
+  if (!window.confirm(`確定要將「${memberName || '此同伴'}」移出房間嗎？`)) return;
+  try {
+    const res = await deleteMember(state.roomCode, memberId, me.id);
+    applyRoomData(res);
+    audio.playUiTap();
+    showToast(`已將「${memberName || '同伴'}」移出房間`, 'info');
+  } catch (e) {
+    showToast(`移除失敗：${e.message}`, 'warn');
+  }
 }
 
 function openPhotoLightbox(workoutId, caption) {
@@ -1126,10 +1300,11 @@ function renderRoomSheet() {
   const switchEl = $('switch-member-list');
   switchEl.innerHTML = '';
   for (const m of room.members || []) {
+    const isAdmin = Boolean(m.isAdmin || m.id === room.adminMemberId);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `chip ${m.id === state.activeMemberId ? 'selected' : ''}`;
-    btn.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(m.avatarColor || '#38bdf8')};margin-right:6px;"></span>${escapeHtml(m.name)}`;
+    btn.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(m.avatarColor || '#38bdf8')};margin-right:6px;"></span>${escapeHtml(m.name)}${isAdmin ? ' 👑' : ''}`;
     btn.addEventListener('click', () => {
       saveActiveMemberId(room.code, m.id);
       audio.playUiTap();
@@ -1712,6 +1887,12 @@ function bindEvents() {
 
   // Delegated clicks on teammate cards
   $('team-list').addEventListener('click', (e) => {
+    const removeBtn = e.target.closest('[data-remove-member]');
+    if (removeBtn) {
+      e.stopPropagation();
+      handleDeleteMember(removeBtn.dataset.removeMember, removeBtn.dataset.memberName);
+      return;
+    }
     const cheerBtn = e.target.closest('[data-cheer-btn]');
     if (cheerBtn) {
       openCheerComposer(cheerBtn.dataset.cheerBtn);
@@ -1721,6 +1902,25 @@ function bindEvents() {
     if (focusTarget) {
       const id = focusTarget.dataset.focusBtn || focusTarget.dataset.focusMember;
       focusOnMember(id);
+    }
+  });
+
+  // Weekly filter tabs for Photo Wall & Workout Log Manager
+  $('photo-week-tabs')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-week-filter]');
+    if (!chip || !state.room) return;
+    state.selectedWeek = chip.dataset.weekFilter || 'all';
+    audio.playUiTap();
+    renderWeekTabs(state.room);
+    renderPhotoWall(state.room);
+    renderWorkoutManageList(state.room);
+  });
+
+  // Delegated delete on Full Workout Log Manager
+  $('workout-manage-list')?.addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-delete-workout]');
+    if (delBtn) {
+      handleDeleteWorkout(delBtn.dataset.deleteWorkout);
     }
   });
 
@@ -1784,6 +1984,12 @@ function bindEvents() {
   function bindPhotoSocialContainer(container) {
     if (!container) return;
     container.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-delete-workout]');
+      if (delBtn) {
+        e.stopPropagation();
+        handleDeleteWorkout(delBtn.dataset.deleteWorkout);
+        return;
+      }
       const shareBtn = e.target.closest('[data-share-photo]');
       if (shareBtn) {
         e.stopPropagation();
