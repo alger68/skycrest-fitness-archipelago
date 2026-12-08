@@ -72,6 +72,12 @@
           <button id="btn-sound" class="hud-btn icon-only" type="button" title="音效開關" aria-label="音效開關">
             <span id="sound-icon">🔊</span>
           </button>
+          <button id="btn-journal" class="hud-btn icon-only" type="button" title="秘境手札" aria-label="秘境手札">
+            <span>📖</span>
+          </button>
+          <button id="btn-scenic" class="hud-btn icon-only" type="button" title="純淨觀景模式" aria-label="純淨觀景模式">
+            <span>📷</span>
+          </button>
           <button id="btn-guide" class="hud-btn icon-only" type="button" title="新手玩法教學" aria-label="新手玩法教學">
             <span>❓</span>
           </button>
@@ -653,6 +659,67 @@
       </div>
     </div>
   </section>
+
+  <!-- Sheet 7: 秘境手札 (Field Journal & Living Tree Vitality) -->
+  <section id="sheet-journal" class="sheet" aria-label="秘境手札" aria-hidden="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title">📖 秘境手札</h2>
+      <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div id="tree-vitality-card" class="card tree-vitality-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span class="section-label" style="margin:0;color:#fde68a;">🌳 生命巨樹復甦階段</span>
+          <span id="tree-stage-badge" class="mystery-status-pill ready">Stage 1</span>
+        </div>
+        <div id="tree-stage-title" style="font-size:17px;font-weight:900;color:#fef3c7;">沉睡微光</div>
+        <div id="tree-stage-desc" style="font-size:12px;color:var(--text-secondary);line-height:1.55;">
+          巨樹正靜靜等待著你們的汗水與節奏，累積團隊能量即可喚醒它！
+        </div>
+        <div class="progress-track" style="height:8px;">
+          <div id="tree-stage-fill" class="progress-fill" style="width:25%;"></div>
+        </div>
+        <div id="tree-stage-next" style="font-size:11px;color:var(--text-muted);text-align:right;">
+          距離下一階段還需 0 能量
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">🗿 古代護肝石碑（共 5 座 · 點擊 3D 石碑收集 +10 能量 &amp; +1 線索）</div>
+        <div id="journal-lore-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- YARETA-Style Ancient Lore Tablet Reading Overlay -->
+  <div id="lore-overlay" class="lore-overlay hidden" role="dialog" aria-modal="true" aria-label="古代石碑銘文">
+    <div class="lore-card">
+      <div class="lore-ornament">✦ 世界健康圖書館 · 古代石碑拓本 ✦</div>
+      <div id="lore-tag" class="lore-tag">石碑 I · 巨樹祭壇</div>
+      <h3 id="lore-title" class="lore-title">銘文標題</h3>
+      <div class="lore-divider"></div>
+      <p id="lore-body" class="lore-body"></p>
+      <div id="lore-reward-pill" class="lore-reward-pill hidden">✨ 首次拓印成功！獲得 +10 團隊能量 &amp; +1 解密線索</div>
+      <button id="btn-close-lore" class="btn btn-primary btn-block" type="button">收錄進秘境手札</button>
+    </div>
+  </div>
+
+  <!-- Scenic Mode Exit Pill -->
+  <button id="btn-exit-scenic" class="hud-btn scenic-exit-btn hidden" type="button" aria-label="顯示介面">
+    👁️ 顯示介面
+  </button>
+
+  <!-- YARETA-Style Opening Title Vignette -->
+  <div id="intro-vignette" class="intro-vignette hidden" role="dialog" aria-label="開場序幕">
+    <div class="intro-inner">
+      <div class="intro-subtitle">世界健康圖書館 · 秘境調查手札</div>
+      <h1 class="intro-title">搶救肝膽大作戰</h1>
+      <div class="intro-divider"></div>
+      <p class="intro-tagline">「每一滴真實的汗水，都在喚醒沉睡的巨樹。」</p>
+      <div class="intro-skip">輕觸任意處進入群島</div>
+    </div>
+  </div>
 
   <!-- Photo Lightbox Overlay -->
   <div id="photo-lightbox" class="photo-lightbox hidden" role="dialog" aria-modal="true" aria-label="運動照片預覽">

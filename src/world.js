@@ -510,6 +510,283 @@ export function createWorld(scene) {
     ancientTreeGroup.add(vine);
   }
 
+  // Drifting falling golden leaf / blossom petal particles around Giant Tree (Stages 3 & 4)
+  const petalCount = 64;
+  const petalPositions = new Float32Array(petalCount * 3);
+  const petalPhases = new Float32Array(petalCount);
+  for (let i = 0; i < petalCount; i += 1) {
+    const a = rand() * Math.PI * 2;
+    const r = 1.6 + rand() * 6.8;
+    petalPositions[i * 3] = Math.cos(a) * r;
+    petalPositions[i * 3 + 1] = 2.0 + rand() * 13.0;
+    petalPositions[i * 3 + 2] = Math.sin(a) * r;
+    petalPhases[i] = rand() * Math.PI * 2;
+  }
+  const treePetalsGeo = new THREE.BufferGeometry();
+  treePetalsGeo.setAttribute('position', new THREE.BufferAttribute(petalPositions, 3));
+  treePetalsGeo.setAttribute('aPhase', new THREE.BufferAttribute(petalPhases, 1));
+
+  const treePetalsMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0.0 },
+      uOpacity: { value: 0.0 },
+      uColorA: { value: new THREE.Color(0xfde047) },
+      uColorB: { value: new THREE.Color(0xf9a8d4) },
+    },
+    vertexShader: `
+      attribute float aPhase;
+      uniform float uTime;
+      varying float vMix;
+      varying float vFade;
+      void main() {
+        vec3 pos = position;
+        float cycle = mod(pos.y - uTime * 0.85 + aPhase * 3.0, 12.5);
+        pos.y = 1.5 + cycle;
+        pos.x += sin(uTime * 1.1 + aPhase * 2.0) * 1.25;
+        pos.z += cos(uTime * 0.95 + aPhase * 1.7) * 1.25;
+        vMix = 0.5 + 0.5 * sin(aPhase * 5.0);
+        vFade = smoothstep(0.0, 1.8, cycle) * (1.0 - smoothstep(10.5, 12.5, cycle));
+        vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+        gl_PointSize = clamp(260.0 / max(-mvPos.z, 1.0), 3.5, 13.0);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      uniform vec3 uColorA;
+      uniform vec3 uColorB;
+      varying float vMix;
+      varying float vFade;
+      void main() {
+        vec2 uv = gl_PointCoord - vec2(0.5);
+        float d = length(uv * vec2(1.0, 1.35));
+        if (d > 0.5) discard;
+        float alpha = smoothstep(0.5, 0.08, d) * uOpacity * vFade;
+        vec3 col = mix(uColorA, uColorB, vMix);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+  const treePetalsPoints = new THREE.Points(treePetalsGeo, treePetalsMat);
+  treePetalsPoints.visible = false;
+  ancientTreeGroup.add(treePetalsPoints);
+
+  const TREE_VITALITY_STAGES = {
+    1: {
+      canopy: [0x2d6e4e, 0x3f8860, 0x5da874],
+      emissive: [0x091f16, 0x0e2a1e, 0x163826],
+      emissiveInt: 0.16,
+      ringColor: 0x38bdf8,
+      ringOpacity: 0.44,
+      glyphColor: 0x38bdf8,
+      glyphInt: 0.65,
+      vineColor: 0xbae6fd,
+      vineOpacity: 0.28,
+      petalsVisible: false,
+      petalOpacity: 0.0,
+    },
+    2: {
+      canopy: [0x3aa35c, 0x62c271, 0xa2de74],
+      emissive: [0x0f3b22, 0x1c4f2b, 0x3b591e],
+      emissiveInt: 0.25,
+      ringColor: 0x2dd4bf,
+      ringOpacity: 0.68,
+      glyphColor: 0x22d3ee,
+      glyphInt: 0.95,
+      vineColor: 0xfde68a,
+      vineOpacity: 0.5,
+      petalsVisible: false,
+      petalOpacity: 0.0,
+    },
+    3: {
+      canopy: [0x45b865, 0x86d96c, 0xf6d565],
+      emissive: [0x1c5228, 0x3c6922, 0x7a5c14],
+      emissiveInt: 0.36,
+      ringColor: 0xfbbf24,
+      ringOpacity: 0.85,
+      glyphColor: 0xfde047,
+      glyphInt: 1.25,
+      vineColor: 0xfde047,
+      vineOpacity: 0.75,
+      petalsVisible: true,
+      petalOpacity: 0.62,
+      petalColA: 0xfde047,
+      petalColB: 0xf9a8d4,
+    },
+    4: {
+      canopy: [0x6fd975, 0xf5cf5b, 0xfff099],
+      emissive: [0x2f6b2e, 0x8f6b14, 0xb88618],
+      emissiveInt: 0.52,
+      ringColor: 0xfef08a,
+      ringOpacity: 1.0,
+      glyphColor: 0xfef08a,
+      glyphInt: 1.65,
+      vineColor: 0xfef9c3,
+      vineOpacity: 0.95,
+      petalsVisible: true,
+      petalOpacity: 0.95,
+      petalColA: 0xfef08a,
+      petalColB: 0x67e8f9,
+    },
+  };
+
+  function applyTreeVitalityStage(stageNum) {
+    const s = TREE_VITALITY_STAGES[stageNum] || TREE_VITALITY_STAGES[1];
+    for (let i = 0; i < 3; i += 1) {
+      canopyPalette[i].color.setHex(s.canopy[i]);
+      canopyPalette[i].emissive.setHex(s.emissive[i]);
+      canopyPalette[i].emissiveIntensity = s.emissiveInt;
+    }
+    altarRuneRingMat.color.setHex(s.ringColor);
+    altarRuneRingMat.opacity = s.ringOpacity;
+    altarGlyphMat.color.setHex(s.glyphColor);
+    altarGlyphMat.emissive.setHex(s.glyphColor);
+    altarGlyphMat.emissiveIntensity = s.glyphInt;
+    vineMat.color.setHex(s.vineColor);
+    vineMat.opacity = s.vineOpacity;
+    treePetalsPoints.visible = s.petalsVisible;
+    treePetalsMat.uniforms.uOpacity.value = s.petalOpacity;
+    if (s.petalColA) treePetalsMat.uniforms.uColorA.value.setHex(s.petalColA);
+    if (s.petalColB) treePetalsMat.uniforms.uColorB.value.setHex(s.petalColB);
+  }
+  applyTreeVitalityStage(1);
+
+  // --- 5 Clickable Ancient Lore Tablets (古代護肝石碑, loreId 1..5) ---
+  const loreGroupRoot = new THREE.Group();
+  loreGroupRoot.name = 'AncientLoreTablets';
+  root.add(loreGroupRoot);
+
+  const LORE_SPOTS = [
+    { loreId: 1, name: '巨樹祭壇石碑', x: 18.5, z: -5.5 },
+    { loreId: 2, name: '鏡面湖畔石碑', x: 32, z: 17 },
+    { loreId: 3, name: '斷崖遠眺石碑', x: -20, z: 20 },
+    { loreId: 4, name: '冒險步道石碑', x: 3.5, z: -11.5 },
+    { loreId: 5, name: '星光稜線石碑', x: -12, z: -23 },
+  ];
+
+  const loreBaseGeo = new THREE.CylinderGeometry(0.95, 1.15, 0.32, 8);
+  const loreSlabGeo = new THREE.BoxGeometry(1.18, 2.45, 0.36);
+  const loreCapGeo = new THREE.ConeGeometry(0.82, 0.55, 4);
+  const loreRuneFaceGeo = new THREE.PlaneGeometry(0.76, 1.5);
+  const loreOrbGeo = new THREE.OctahedronGeometry(0.28, 0);
+  const loreHitGeo = new THREE.CylinderGeometry(1.45, 1.45, 3.4, 8);
+
+  const loreTabletEntries = [];
+  const loreTabletMap = new Map();
+
+  function tagLoreInteractable(obj, loreId, name) {
+    obj.userData = { type: 'lore', loreId, name };
+    obj.traverse((child) => {
+      child.userData = { type: 'lore', loreId, name };
+    });
+  }
+
+  LORE_SPOTS.forEach((spot, idx) => {
+    const sy = Math.max(getTerrainHeight(spot.x, spot.z), WATER_LEVEL + 0.6);
+    const group = new THREE.Group();
+    group.position.set(spot.x, sy, spot.z);
+    group.lookAt(0, sy, 0);
+
+    const slabMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      emissive: 0x0f172a,
+      emissiveIntensity: 0.2,
+      roughness: 0.82,
+      flatShading: true,
+    });
+    const base = new THREE.Mesh(loreBaseGeo, slabMat);
+    base.position.y = 0.16;
+    base.receiveShadow = true;
+    group.add(base);
+
+    const slab = new THREE.Mesh(loreSlabGeo, slabMat);
+    slab.position.y = 1.48;
+    slab.castShadow = true;
+    group.add(slab);
+
+    const cap = new THREE.Mesh(loreCapGeo, slabMat);
+    cap.position.y = 2.95;
+    cap.rotation.y = Math.PI / 4;
+    group.add(cap);
+
+    const runeFaceMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const runeFront = new THREE.Mesh(loreRuneFaceGeo, runeFaceMat);
+    runeFront.position.set(0, 1.52, 0.2);
+    const runeBack = new THREE.Mesh(loreRuneFaceGeo, runeFaceMat);
+    runeBack.position.set(0, 1.52, -0.2);
+    group.add(runeFront, runeBack);
+
+    const orbMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x22d3ee,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+      flatShading: true,
+    });
+    const orb = new THREE.Mesh(loreOrbGeo, orbMat);
+    orb.position.y = 3.65;
+    group.add(orb);
+
+    const hitMesh = new THREE.Mesh(
+      loreHitGeo,
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hitMesh.position.y = 1.8;
+    group.add(hitMesh);
+
+    tagLoreInteractable(group, spot.loreId, spot.name);
+    loreGroupRoot.add(group);
+
+    const entry = {
+      loreId: spot.loreId,
+      group,
+      slabMat,
+      runeFaceMat,
+      orb,
+      orbMat,
+      discovered: false,
+      phase: idx * 1.3,
+    };
+    loreTabletEntries.push(entry);
+    loreTabletMap.set(spot.loreId, entry);
+  });
+
+  function applyLoreDiscoveredState(discoveredRelics) {
+    const discoveredSet = new Set(Array.isArray(discoveredRelics) ? discoveredRelics : []);
+    loreTabletEntries.forEach((entry) => {
+      const isDiscovered = discoveredSet.has(`lore_${entry.loreId}`);
+      entry.discovered = isDiscovered;
+      if (isDiscovered) {
+        entry.slabMat.color.setHex(0xcbd5e1);
+        entry.slabMat.emissive.setHex(0x78350f);
+        entry.slabMat.emissiveIntensity = 0.25;
+        entry.runeFaceMat.color.setHex(0xfde047);
+        entry.orbMat.color.setHex(0xfbbf24);
+        entry.orbMat.emissive.setHex(0xfde047);
+        entry.orbMat.emissiveIntensity = 1.35;
+      } else {
+        entry.slabMat.color.setHex(0x64748b);
+        entry.slabMat.emissive.setHex(0x0f172a);
+        entry.slabMat.emissiveIntensity = 0.2;
+        entry.runeFaceMat.color.setHex(0x38bdf8);
+        entry.orbMat.color.setHex(0x38bdf8);
+        entry.orbMat.emissive.setHex(0x22d3ee);
+        entry.orbMat.emissiveIntensity = 0.95;
+      }
+    });
+  }
+  applyLoreDiscoveredState([]);
+
   // --- Instanced Pine Trees, Rocks, Wildflowers & Ancient Ruin Obelisks (low draw calls) ---
   const treeSpots = [];
   for (let attempt = 0; attempt < 340 && treeSpots.length < 74; attempt += 1) {
@@ -1922,9 +2199,20 @@ export function createWorld(scene) {
   function syncTeamState(room) {
     if (!room) return;
 
-    // 1. Update sky islands unlocked state
-    const unlockedCount = getIslandUnlockCount(room.teamEnergy ?? 0);
+    // 1. Update sky islands unlocked state & Living Giant Ancient Tree vitality stage (1..4)
+    const teamEnergy = Number(room.teamEnergy ?? 0);
+    const unlockedCount = getIslandUnlockCount(teamEnergy);
     applyIslandUnlockState(unlockedCount);
+
+    let treeStage = 1;
+    if (teamEnergy >= 800 || Boolean(room.weeklyBoss?.defeated)) {
+      treeStage = 4;
+    } else if (teamEnergy >= 400) {
+      treeStage = 3;
+    } else if (teamEnergy >= 150) {
+      treeStage = 2;
+    }
+    applyTreeVitalityStage(treeStage);
 
     // 2. Sync friend avatars
     const members = Array.isArray(room.members) ? room.members : [];
@@ -1996,9 +2284,10 @@ export function createWorld(scene) {
       tagInteractable(entry.group, member.id, member.name || '');
     });
 
-    // 3. Sync Mystery Gates solved state & discovered relics/crystals
+    // 3. Sync Mystery Gates solved state, discovered relics/crystals & Ancient Lore Tablets
     if (room.mysteries) {
       applyMysterySolvedState(room.mysteries.solvedChapters);
+      applyLoreDiscoveredState(room.mysteries.discoveredRelics);
 
       const discoveredSet = new Set(
         Array.isArray(room.mysteries.discoveredRelics) ? room.mysteries.discoveredRelics : []
@@ -2145,15 +2434,24 @@ export function createWorld(scene) {
     const safeDt = Math.min(Math.max(dt, 0), 0.1);
     const t = elapsed || 0;
 
-    // 1. GPU Painterly Sky Dome, Mirror-Sheen Ocean, Ambient Motes & Ancient Tree Glyphs
+    // 1. GPU Painterly Sky Dome, Mirror-Sheen Ocean, Ambient Motes, Ancient Tree & Lore Tablets
     skyDomeMat.uniforms.uTime.value = t;
     oceanMat.uniforms.uTime.value = t;
     motesMat.uniforms.uTime.value = t;
+    if (treePetalsPoints.visible) {
+      treePetalsMat.uniforms.uTime.value = t;
+    }
     altarRuneRing.rotation.z += safeDt * 0.25;
     for (let i = 0; i < ancientTreeGlyphs.length; i += 1) {
       const g = ancientTreeGlyphs[i];
       g.mesh.rotation.y += safeDt * 1.35;
       g.mesh.position.y = g.baseY + Math.sin(t * 2.0 + g.phase) * 0.16;
+    }
+    for (let i = 0; i < loreTabletEntries.length; i += 1) {
+      const lt = loreTabletEntries[i];
+      lt.orb.rotation.y += safeDt * (lt.discovered ? 2.2 : 1.3);
+      lt.orb.position.y = 3.65 + Math.sin(t * 2.3 + lt.phase) * 0.18;
+      lt.runeFaceMat.opacity = (lt.discovered ? 0.72 : 0.48) + Math.sin(t * 2.6 + lt.phase) * 0.22;
     }
 
     // 2. Drifting low-poly clouds
@@ -2379,6 +2677,15 @@ export function createWorld(scene) {
     return bossGroup.position.clone();
   }
 
+  function getLoreInteractables() {
+    return loreTabletEntries.map((entry) => entry.group);
+  }
+
+  function getLorePosition(loreId) {
+    const entry = loreTabletMap.get(Number(loreId));
+    return entry ? entry.group.position.clone() : null;
+  }
+
   function triggerBossHit(isCrit = false) {
     bossState.hitFlashRemaining = bossState.hitFlashDuration;
     bossState.hitIsCrit = Boolean(isCrit);
@@ -2491,6 +2798,8 @@ export function createWorld(scene) {
     getMysteryPosition,
     getBossInteractables,
     getBossPosition,
+    getLoreInteractables,
+    getLorePosition,
     triggerBossHit,
     showChatBubble,
     update,

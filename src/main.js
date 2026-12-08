@@ -69,6 +69,80 @@ function getStyleMeta(styleId) {
   return CHARACTER_STYLE_LIST.find((s) => s.id === styleId) || CHARACTER_STYLE_LIST[0];
 }
 
+const TREE_STAGES = [
+  {
+    stage: 1,
+    title: '沉睡微光',
+    minEnergy: 0,
+    nextEnergy: 150,
+    desc: '巨樹尚在薄霧中沉睡。記錄第一場運動或送出鼓勵，讓微光照亮樹根！',
+  },
+  {
+    stage: 2,
+    title: '嫩芽初醒',
+    minEnergy: 150,
+    nextEnergy: 400,
+    desc: '團隊的汗水滲入大地，翠綠枝葉開始甦醒，樹冠傳來陣陣清風。',
+  },
+  {
+    stage: 3,
+    title: '繁花綻放',
+    minEnergy: 400,
+    nextEnergy: 800,
+    desc: '金色花瓣與光塵在巨樹周圍緩緩飄落，你們的節奏已喚醒整座群島！',
+  },
+  {
+    stage: 4,
+    title: '黃金星樹',
+    minEnergy: 800,
+    nextEnergy: null,
+    desc: '傳說中的滿級生命巨樹！燦爛金光直衝星海，護肝小隊已成群島傳奇！',
+  },
+];
+
+const LORE_TABLETS = [
+  {
+    id: 1,
+    tag: '石碑 I · 巨樹祭壇',
+    location: '巨樹祭壇旁',
+    hint: '藏在東方高地「生命巨樹」的石碑祭壇周圍…',
+    title: '《夜半螢幕的封印》',
+    body: '「古卷記載：每當午夜鐘聲響起，若旅人仍凝視著發光的方磚，熬夜爆肝魔便會悄悄吸走明日的靈氣。\n\n放下手機、蓋上被子，讓肝膽在星光下安靜修復——這正是所有勇者最強大的第一道護盾。」',
+  },
+  {
+    id: 2,
+    tag: '石碑 II · 鏡面湖畔',
+    location: '鏡面湖畔',
+    hint: '在倒映天空的碧藍淺灘邊，靜靜佇立著一座微光石碑…',
+    title: '《湖水與深呼吸》',
+    body: '「當雙肩因加班而沉重如山，不妨走向鏡面湖畔，喝下一口清澈的白開水，代替全糖手搖的幻術。\n\n吸氣四秒、吐氣六秒，轉動僵硬的肩頸——你會發現，湖面與心境原來同樣清透。」',
+  },
+  {
+    id: 3,
+    tag: '石碑 III · 懸崖眺望台',
+    location: '懸崖眺望台',
+    hint: '登上俯瞰大海的微風崖邊，能望見刻著古老步數的石碑…',
+    title: '《多走一站的秘密》',
+    body: '「浮空群島從來不是靠一步登天解鎖的。\n\n提早一站下車散步、走兩層樓梯、或睡前伸展五分鐘——古代探險家把這些微小卻真實的步伐，稱為『連勝的火種』。」',
+  },
+  {
+    id: 4,
+    tag: '石碑 IV · 探險步道口',
+    location: '探險步道口',
+    hint: '順著發光石板步道前行，在營地與機關門之間尋找…',
+    title: '《拉起卡關的旅伴》',
+    body: '「獨自前行的人容易在第三個雨天停下腳步；但只要有一位同伴遞來一句『動個五分鐘也算贏』，熄滅的營火就會重新燃起。\n\n在天際群島，拉朋友一把，與自己流汗同樣珍貴。」',
+  },
+  {
+    id: 5,
+    tag: '石碑 V · 星光山脊',
+    location: '星光山脊',
+    hint: '在島嶼高處迎向星海的山脊上，封存著最後一篇手札…',
+    title: '《黃金巨樹的甦醒》',
+    body: '「世界健康圖書館的最後一頁寫著：巨樹並非靠魔法成長，而是靠你們一張張流汗的照片、一次次擊退爆肝怪獸的共鬥。\n\n當金色葉片飄滿天際，請記得——真正被喚醒的，是更健康、更自由的你們自己。」',
+  },
+];
+
 const $ = (id) => document.getElementById(id);
 
 const LAST_ROOM_STORAGE_KEY = 'skycrest_last_room';
@@ -360,6 +434,7 @@ function openSheet(name) {
   if (name === 'room') renderRoomSheet();
   if (name === 'mystery') renderMysterySheet();
   if (name === 'boss') renderBossSheet();
+  if (name === 'journal') renderJournalSheet();
   if (name === 'chat') {
     markChatMessagesSeen();
     renderChatSheet(true);
@@ -414,6 +489,7 @@ function applyRoomData(data) {
   if (state.activeSheet === 'room') renderRoomSheet();
   if (state.activeSheet === 'mystery') renderMysterySheet();
   if (state.activeSheet === 'boss') renderBossSheet();
+  if (state.activeSheet === 'journal') renderJournalSheet();
   if (state.activeSheet === 'chat') {
     markChatMessagesSeen();
     renderChatSheet(false);
@@ -1839,6 +1915,146 @@ async function handleSendChat(textOverride = null) {
 }
 
 // ============================================================================
+// Sheet 7: Field Journal (#sheet-journal), Lore Overlay (#lore-overlay),
+// Scenic Mode & Opening Vignette (YARETA Narrative Presentation)
+// ============================================================================
+function getTreeStageInfo(room) {
+  const energy = room?.teamEnergy || 0;
+  const bossDefeated = Boolean(room?.weeklyBoss?.defeated);
+  let stageIdx = 0;
+  if (energy >= 800 || bossDefeated) stageIdx = 3;
+  else if (energy >= 400) stageIdx = 2;
+  else if (energy >= 150) stageIdx = 1;
+  return { ...TREE_STAGES[stageIdx], energy, bossDefeated };
+}
+
+function renderJournalSheet() {
+  const room = state.room;
+  if (!room) return;
+
+  const info = getTreeStageInfo(room);
+  $('tree-stage-badge').textContent = `Stage ${info.stage} / 4`;
+  $('tree-stage-badge').className = `mystery-status-pill ${info.stage >= 4 ? 'solved' : 'ready'}`;
+  $('tree-stage-title').textContent = `🌳 ${info.title}`;
+  $('tree-stage-desc').textContent = info.desc;
+
+  if (info.stage >= 4) {
+    $('tree-stage-fill').style.width = '100%';
+    $('tree-stage-next').textContent = info.bossDefeated
+      ? '✨ 魔王已擊敗，巨樹綻放最高階段黃金星光！'
+      : '✨ 巨樹已達滿級黃金星樹狀態！';
+  } else {
+    const span = Math.max(1, info.nextEnergy - info.minEnergy);
+    const pct = Math.max(6, Math.min(100, ((info.energy - info.minEnergy) / span) * 100));
+    $('tree-stage-fill').style.width = `${pct.toFixed(1)}%`;
+    $('tree-stage-next').textContent = `距離下一階段還需 ${Math.max(0, info.nextEnergy - info.energy)} 能量`;
+  }
+
+  const discovered = new Set(room.mysteries?.discoveredRelics || []);
+  const listEl = $('journal-lore-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  for (const tablet of LORE_TABLETS) {
+    const isFound = discovered.has(`lore_${tablet.id}`);
+    const card = document.createElement('div');
+    card.className = `card lore-list-card ${isFound ? 'discovered' : ''}`;
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <strong style="font-size:14px;">${escapeHtml(tablet.tag)}</strong>
+        <span class="mystery-status-pill ${isFound ? 'solved' : 'locked'}">${isFound ? '✨ 已拓印' : '🔒 未發現'}</span>
+      </div>
+      <div style="font-size:13px;font-weight:700;color:${isFound ? '#fef3c7' : 'var(--text-secondary)'};">
+        ${isFound ? escapeHtml(tablet.title) : escapeHtml(tablet.hint)}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;">
+        ${
+          isFound
+            ? `<button type="button" class="btn btn-sm btn-primary" data-read-lore="${tablet.id}">📜 閱讀銘文</button>`
+            : ''
+        }
+        <button type="button" class="btn btn-sm" data-fly-lore="${tablet.id}">
+          ${isFound ? '📍 飛往石碑' : '📍 前往探索'}
+        </button>
+      </div>
+    `;
+    listEl.appendChild(card);
+  }
+}
+
+async function openLoreOverlay(loreId, { discover = false } = {}) {
+  const tablet = LORE_TABLETS.find((t) => t.id === Number(loreId));
+  const overlay = $('lore-overlay');
+  if (!tablet || !overlay) return;
+
+  $('lore-tag').textContent = tablet.tag;
+  $('lore-title').textContent = tablet.title;
+  $('lore-body').textContent = tablet.body;
+  $('lore-reward-pill').classList.add('hidden');
+  overlay.classList.remove('hidden');
+  audio.playUiTap();
+
+  if (discover && state.room) {
+    const relicId = `lore_${tablet.id}`;
+    const alreadyFound = (state.room.mysteries?.discoveredRelics || []).includes(relicId);
+    if (!alreadyFound) {
+      const me = getActiveMember();
+      try {
+        const res = await discoverRelic(state.roomCode, { memberId: me?.id, relicId });
+        applyRoomData(res);
+        if (res.newlyDiscovered) {
+          $('lore-reward-pill').classList.remove('hidden');
+          audio.playCrystal();
+          showToast(`🗿 發現古代石碑「${tablet.title}」！+10 能量 & +1 線索`, 'success');
+        }
+      } catch {
+        // ignore network errors silently when reading lore
+      }
+    }
+  }
+}
+
+function closeLoreOverlay() {
+  const overlay = $('lore-overlay');
+  if (!overlay || overlay.classList.contains('hidden')) return;
+  overlay.classList.add('hidden');
+  audio.playUiTap();
+}
+
+function setScenicMode(enabled) {
+  const active = Boolean(enabled);
+  if (active) closeSheets(true);
+  document.body.classList.toggle('scenic-mode', active);
+  $('btn-exit-scenic')?.classList.toggle('hidden', !active);
+  audio.playUiTap();
+  if (active) {
+    showToast('📷 已進入純淨觀景模式，點擊右下角可恢復介面');
+  }
+  return active;
+}
+
+function initIntroVignette() {
+  const el = $('intro-vignette');
+  if (!el) return;
+  try {
+    if (sessionStorage.getItem('skycrest_intro_seen') === '1') return;
+    sessionStorage.setItem('skycrest_intro_seen', '1');
+  } catch {
+    // ignore storage errors
+  }
+  el.classList.remove('hidden');
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    el.classList.add('fade-out');
+    setTimeout(() => el.classList.add('hidden'), 720);
+  };
+  el.addEventListener('click', dismiss, { once: true });
+  setTimeout(dismiss, 2600);
+}
+
+// ============================================================================
 // Mobile Virtual Joystick & Glide Touch Controls
 // ============================================================================
 function initMobileControls() {
@@ -1942,8 +2158,9 @@ canvas.addEventListener('pointerup', (e) => {
   const memberInteractables = world.getMemberInteractables();
   const mysteryInteractables = world.getMysteryInteractables ? world.getMysteryInteractables() : [];
   const bossInteractables = world.getBossInteractables ? world.getBossInteractables() : [];
+  const loreInteractables = world.getLoreInteractables ? world.getLoreInteractables() : [];
   const hits = raycaster.intersectObjects(
-    [...memberInteractables, ...mysteryInteractables, ...bossInteractables],
+    [...memberInteractables, ...mysteryInteractables, ...bossInteractables, ...loreInteractables],
     true
   );
   if (!hits.length) return;
@@ -1952,6 +2169,7 @@ canvas.addEventListener('pointerup', (e) => {
   let memberId = null;
   let chapterId = null;
   let hitBoss = false;
+  let loreId = null;
   while (obj) {
     if (obj.userData?.type === 'member' && obj.userData.memberId) {
       memberId = obj.userData.memberId;
@@ -1963,6 +2181,10 @@ canvas.addEventListener('pointerup', (e) => {
     }
     if (obj.userData?.type === 'boss') {
       hitBoss = true;
+      break;
+    }
+    if (obj.userData?.type === 'lore' && obj.userData.loreId) {
+      loreId = obj.userData.loreId;
       break;
     }
     obj = obj.parent;
@@ -2000,6 +2222,14 @@ canvas.addEventListener('pointerup', (e) => {
       updateCameraButton();
     }
     openSheet('boss');
+  } else if (loreId) {
+    const pos = world.getLorePosition?.(loreId);
+    if (pos) {
+      player.focusOnPosition(pos);
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    openLoreOverlay(loreId, { discover: true });
   }
 });
 
@@ -2053,6 +2283,36 @@ function bindEvents() {
     $('sound-icon').textContent = nextMuted ? '🔇' : '🔊';
     if (!nextMuted) audio.playUiTap();
   });
+  $('btn-journal')?.addEventListener('click', () => openSheet('journal'));
+  $('btn-scenic')?.addEventListener('click', () =>
+    setScenicMode(!document.body.classList.contains('scenic-mode'))
+  );
+  $('btn-exit-scenic')?.addEventListener('click', () => setScenicMode(false));
+  $('btn-close-lore')?.addEventListener('click', closeLoreOverlay);
+  $('lore-overlay')?.addEventListener('click', (e) => {
+    if (e.target === $('lore-overlay')) closeLoreOverlay();
+  });
+
+  $('journal-lore-list')?.addEventListener('click', (e) => {
+    const readBtn = e.target.closest('[data-read-lore]');
+    if (readBtn) {
+      openLoreOverlay(Number(readBtn.dataset.readLore), { discover: false });
+      return;
+    }
+    const flyBtn = e.target.closest('[data-fly-lore]');
+    if (flyBtn) {
+      const id = Number(flyBtn.dataset.flyLore);
+      const pos = world.getLorePosition?.(id);
+      if (pos) {
+        player.focusOnPosition(pos);
+        state.cameraMode = 'orbit';
+        updateCameraButton();
+      }
+      closeSheets();
+      showToast('📍 鏡頭已飛往古代石碑！點擊發光石碑即可拓印收錄');
+    }
+  });
+
   $('btn-guide')?.addEventListener('click', () => openSheet('guide'));
   $('btn-guide-start')?.addEventListener('click', () => openSheet('workout'));
 
@@ -2733,8 +2993,12 @@ function bindEvents() {
       e.preventDefault();
       toggleCamera();
     } else if (e.code === 'Escape') {
-      if (!$('photo-lightbox').classList.contains('hidden')) {
+      if (!$('lore-overlay')?.classList.contains('hidden')) {
+        closeLoreOverlay();
+      } else if (!$('photo-lightbox').classList.contains('hidden')) {
         closePhotoLightbox();
+      } else if (document.body.classList.contains('scenic-mode')) {
+        setScenicMode(false);
       } else if (state.activeSheet) {
         closeSheets();
       }
@@ -2827,6 +3091,12 @@ window.__SKYCREST__ = {
   closeSheets() {
     closeSheets(true);
   },
+  openLore(id) {
+    openLoreOverlay(id, { discover: true });
+  },
+  setScenicMode(enabled) {
+    return setScenicMode(enabled);
+  },
   getState() {
     return {
       roomCode: state.roomCode,
@@ -2860,6 +3130,7 @@ window.__SKYCREST__ = {
 initColorSwatches();
 initMobileControls();
 bindEvents();
+initIntroVignette();
 applySkyPreset('daylight', true);
 updateCameraButton();
 fetchRoomState(true);
