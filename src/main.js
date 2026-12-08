@@ -1800,6 +1800,17 @@ function renderBossSheet() {
   $('boss-sheet-hp-fill').style.width = `${hpPct.toFixed(1)}%`;
   $('boss-victory-banner').classList.toggle('hidden', !defeated);
 
+  const weakEl = $('boss-weakness-card');
+  if (weakEl) {
+    const discovered = Boolean(boss.weaknessDiscovered && boss.weaknessExercise);
+    weakEl.classList.toggle('discovered', discovered);
+    weakEl.textContent = discovered
+      ? `💥 弱點已揭曉：最怕「${boss.weaknessExercise}」（1.5× 破防傷害！${
+          boss.weaknessDiscoveredBy ? `由 ${boss.weaknessDiscoveredBy} 發現` : ''
+        }）`
+      : '💥 隱藏弱點：❓ 未知（試著用不同運動打卡找出魔王弱點，觸發 1.5× 破防傷害！）';
+  }
+
   // Damage leaderboard
   const lbEl = $('boss-leaderboard');
   lbEl.innerHTML = '';
@@ -3179,8 +3190,22 @@ function bindEvents() {
       audio.playWorkoutLogged();
       world.triggerCheerBurst(me.id, '#34d399');
       world.triggerAvatarCelebrate?.(me.id);
-      if (res.bossDamage?.damage > 0) {
-        world.triggerBossHit?.(Boolean(res.bossDamage.isCrit));
+      if (res.syncCombo) {
+        world.triggerComboBeam?.(me.id, res.syncCombo.partnerId);
+        world.triggerBossHit?.(true, true);
+        audio.playIslandUnlock();
+        launchConfetti();
+        showToast(
+          `⚡ 跨空羈絆合擊！與 ${res.syncCombo.partnerName} 30分鐘內接力，轟出 +${res.syncCombo.bonusDamage || 120} 連攜暴擊！`,
+          'cheer'
+        );
+      } else if (res.bossDamage?.damage > 0) {
+        world.triggerBossHit?.(Boolean(res.bossDamage.isCrit || res.bossDamage.isWeaknessHit), false);
+      }
+      if (res.bossDamage?.newlyDiscoveredWeakness) {
+        audio.playIslandUnlock();
+        launchConfetti();
+        showToast(`💥 發現魔王隱藏弱點！「${state.selectedExercise}」造成 1.5× 破防暴擊！`, 'cheer');
       }
       $('input-note').value = '';
       setPendingPhoto(null);
@@ -3261,8 +3286,22 @@ function bindEvents() {
       audio.playWorkoutLogged();
       world.triggerCheerBurst(me.id, '#38bdf8');
       world.triggerAvatarCelebrate?.(me.id);
-      if (res.bossDamage?.damage > 0) {
-        world.triggerBossHit?.(Boolean(res.bossDamage.isCrit));
+      if (res.syncCombo) {
+        world.triggerComboBeam?.(me.id, res.syncCombo.partnerId);
+        world.triggerBossHit?.(true, true);
+        audio.playIslandUnlock();
+        launchConfetti();
+        showToast(
+          `⚡ 跨空羈絆合擊！與 ${res.syncCombo.partnerName} 30分鐘內接力，轟出 +${res.syncCombo.bonusDamage || 120} 連攜暴擊！`,
+          'cheer'
+        );
+      } else if (res.bossDamage?.damage > 0) {
+        world.triggerBossHit?.(Boolean(res.bossDamage.isCrit || res.bossDamage.isWeaknessHit), false);
+      }
+      if (res.bossDamage?.newlyDiscoveredWeakness) {
+        audio.playIslandUnlock();
+        launchConfetti();
+        showToast(`💥 發現魔王隱藏弱點！「${label}」造成 1.5× 破防暴擊！`, 'cheer');
       }
       setPendingPhoto(null);
       closeSheets(true);

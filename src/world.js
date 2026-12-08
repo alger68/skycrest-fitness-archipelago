@@ -1497,42 +1497,72 @@ export function createWorld(scene) {
   }
   applyMysterySolvedState([]);
 
-  // --- Hovering 3D Weekly Boss Monster ---
-  const BOSS_BASE_POS = new THREE.Vector3(0, 26, -12);
+  // --- Epic Multi-Part 3D Raid Boss (Armored Core, Crystal Heart, 6 Energy Wings, Crown, 3 Shield Satellites, Triple Magic Circles, 60 Aura Sparks) ---
+  const BOSS_BASE_POS = new THREE.Vector3(0, 27, -14);
   const bossGroup = new THREE.Group();
   bossGroup.name = 'WeeklyBoss';
   bossGroup.position.copy(BOSS_BASE_POS);
+  bossGroup.scale.setScalar(1.35);
   root.add(bossGroup);
 
   const bossBodyGroup = new THREE.Group();
   bossGroup.add(bossBodyGroup);
 
-  const bossCoreMat = new THREE.MeshStandardMaterial({
-    color: 0x1e1b4b,
+  // Glowing inner crystal heart
+  const bossHeartMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
     emissive: 0xa855f7,
-    emissiveIntensity: 0.75,
-    roughness: 0.25,
-    metalness: 0.45,
+    emissiveIntensity: 1.35,
+    roughness: 0.15,
+    metalness: 0.2,
     flatShading: true,
   });
-  const bossCoreMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(3.15, 0), bossCoreMat);
+  const bossHeartMesh = new THREE.Mesh(new THREE.OctahedronGeometry(2.1, 0), bossHeartMat);
+  bossBodyGroup.add(bossHeartMesh);
+
+  // Dark metallic faceted armored outer core shell
+  const bossCoreMat = new THREE.MeshStandardMaterial({
+    color: 0x17153b,
+    emissive: 0xa855f7,
+    emissiveIntensity: 0.55,
+    roughness: 0.22,
+    metalness: 0.65,
+    transparent: true,
+    opacity: 0.86,
+    flatShading: true,
+  });
+  const bossCoreMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(2.95, 0), bossCoreMat);
   bossBodyGroup.add(bossCoreMesh);
 
-  // Crown spikes for stylized boss silhouette (hidden when purified into trophy crystal)
+  // Floating Royal Crown / Horns
   const bossSpikesGroup = new THREE.Group();
-  const bossSpikeGeo = new THREE.ConeGeometry(0.65, 2.2, 5);
+  const bossCrownMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.6,
+    roughness: 0.28,
+    metalness: 0.72,
+    flatShading: true,
+  });
+  const crownRing = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.16, 6, 16), bossCrownMat);
+  crownRing.rotation.x = Math.PI / 2;
+  crownRing.position.y = 3.55;
+  bossSpikesGroup.add(crownRing);
+
+  const bossSpikeGeo = new THREE.ConeGeometry(0.55, 2.35, 5);
   const bossSpikeMat = new THREE.MeshStandardMaterial({
     color: 0x312e81,
     emissive: 0xa855f7,
-    emissiveIntensity: 0.55,
-    roughness: 0.35,
+    emissiveIntensity: 0.65,
+    roughness: 0.3,
+    metalness: 0.5,
     flatShading: true,
   });
   const spikeOffsets = [
-    [-1.4, 2.7, 0, 0, 0, 0.35],
-    [1.4, 2.7, 0, 0, 0, -0.35],
-    [0, 3.1, -1.1, -0.3, 0, 0],
-    [0, -2.9, 0, Math.PI, 0, 0],
+    [-1.75, 3.35, 0.2, 0, 0, 0.42],
+    [1.75, 3.35, 0.2, 0, 0, -0.42],
+    [0, 4.15, -0.5, -0.22, 0, 0],
+    [0, -3.15, 0, Math.PI, 0, 0],
   ];
   spikeOffsets.forEach(([sx, sy, sz, rx, ry, rz]) => {
     const spike = new THREE.Mesh(bossSpikeGeo, bossSpikeMat);
@@ -1542,30 +1572,81 @@ export function createWorld(scene) {
   });
   bossBodyGroup.add(bossSpikesGroup);
 
+  // 6 Articulated Glowing Energy Wings (3 left, 3 right)
+  const bossWingsGroup = new THREE.Group();
+  const bossWingMat = new THREE.MeshBasicMaterial({
+    color: 0xa855f7,
+    transparent: true,
+    opacity: 0.76,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const bossWings = [];
+  const wingSpecs = [
+    { side: -1, y: 1.55, len: 5.4, wid: 1.25, baseZ: 0.35 },
+    { side: -1, y: 0.25, len: 4.6, wid: 1.05, baseZ: 0.05 },
+    { side: -1, y: -1.05, len: 3.6, wid: 0.85, baseZ: -0.25 },
+    { side: 1, y: 1.55, len: 5.4, wid: 1.25, baseZ: -0.35 },
+    { side: 1, y: 0.25, len: 4.6, wid: 1.05, baseZ: -0.05 },
+    { side: 1, y: -1.05, len: 3.6, wid: 0.85, baseZ: 0.25 },
+  ];
+  wingSpecs.forEach((ws, idx) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(ws.side * 2.55, ws.y, -0.6);
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(ws.wid * 0.55, ws.len, 4), bossWingMat);
+    blade.rotation.z = ws.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    blade.scale.set(1, 1, 0.22);
+    blade.position.x = ws.side * (ws.len * 0.52);
+    pivot.add(blade);
+    bossWingsGroup.add(pivot);
+    bossWings.push({ pivot, side: ws.side, baseZ: ws.baseZ, phase: idx * 0.6 });
+  });
+  bossBodyGroup.add(bossWingsGroup);
+
+  // 3 Orbiting Rune Shield Satellites
+  const bossSatellitesGroup = new THREE.Group();
+  const bossSatMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0xa855f7,
+    emissiveIntensity: 0.85,
+    roughness: 0.25,
+    metalness: 0.5,
+    flatShading: true,
+  });
+  const bossSatellites = [];
+  for (let i = 0; i < 3; i += 1) {
+    const sat = new THREE.Mesh(new THREE.OctahedronGeometry(0.72, 0), bossSatMat);
+    sat.scale.set(0.85, 1.35, 0.35);
+    bossSatellitesGroup.add(sat);
+    bossSatellites.push({ mesh: sat, angleOffset: (i / 3) * Math.PI * 2 });
+  }
+  bossGroup.add(bossSatellitesGroup);
+
   // Two menacing glowing eyes
   const bossEyesGroup = new THREE.Group();
   const bossEyeGeo = new THREE.OctahedronGeometry(0.46, 0);
   const bossEyeMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
   const leftEye = new THREE.Mesh(bossEyeGeo, bossEyeMat);
-  leftEye.position.set(-1.1, 0.45, 2.55);
-  leftEye.scale.set(1.25, 0.65, 0.7);
-  leftEye.rotation.z = -0.25;
+  leftEye.position.set(-1.05, 0.48, 2.55);
+  leftEye.scale.set(1.3, 0.62, 0.7);
+  leftEye.rotation.z = -0.28;
   const rightEye = new THREE.Mesh(bossEyeGeo, bossEyeMat);
-  rightEye.position.set(1.1, 0.45, 2.55);
-  rightEye.scale.set(1.25, 0.65, 0.7);
-  rightEye.rotation.z = 0.25;
+  rightEye.position.set(1.05, 0.48, 2.55);
+  rightEye.scale.set(1.3, 0.62, 0.7);
+  rightEye.rotation.z = 0.28;
   bossEyesGroup.add(leftEye, rightEye);
   bossBodyGroup.add(bossEyesGroup);
 
-  // Two counter-rotating dark-energy rings
+  // Triple Concentric Magic Circle Rings (outer sacred, mid tilted, fast inner)
   const bossRing1Mat = new THREE.MeshBasicMaterial({
     color: 0xa855f7,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.8,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const bossRing1 = new THREE.Mesh(new THREE.TorusGeometry(4.75, 0.22, 8, 28), bossRing1Mat);
+  const bossRing1 = new THREE.Mesh(new THREE.TorusGeometry(5.1, 0.2, 8, 32), bossRing1Mat);
   bossRing1.rotation.set(Math.PI * 0.38, 0.25, 0);
   bossGroup.add(bossRing1);
 
@@ -1576,27 +1657,88 @@ export function createWorld(scene) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const bossRing2 = new THREE.Mesh(new THREE.TorusGeometry(6.0, 0.15, 6, 32), bossRing2Mat);
+  const bossRing2 = new THREE.Mesh(new THREE.TorusGeometry(6.6, 0.14, 6, 36), bossRing2Mat);
   bossRing2.rotation.set(-Math.PI * 0.32, -0.35, 0.4);
   bossGroup.add(bossRing2);
 
-  // Purified golden victory halo & trophy light column (shown when boss defeated)
-  const bossVictoryHaloMat = new THREE.MeshBasicMaterial({
+  const bossRing3Mat = new THREE.MeshBasicMaterial({
     color: 0xfde047,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.58,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const bossVictoryHalo = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.22, 8, 32), bossVictoryHaloMat);
+  const bossRing3 = new THREE.Mesh(new THREE.TorusGeometry(3.85, 0.12, 6, 28), bossRing3Mat);
+  bossRing3.rotation.set(Math.PI * 0.5, 0.4, 0.2);
+  bossGroup.add(bossRing3);
+
+  // 60 Orbiting Boss Aura Spark Particles (THREE.Points)
+  const bossAuraCount = 60;
+  const bossAuraPos = new Float32Array(bossAuraCount * 3);
+  for (let i = 0; i < bossAuraCount; i += 1) {
+    const theta = rand() * Math.PI * 2;
+    const phi = Math.acos(2 * rand() - 1);
+    const r = 4.2 + rand() * 3.2;
+    bossAuraPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    bossAuraPos[i * 3 + 1] = r * Math.cos(phi);
+    bossAuraPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  const bossAuraGeo = new THREE.BufferGeometry();
+  bossAuraGeo.setAttribute('position', new THREE.BufferAttribute(bossAuraPos, 3));
+  const bossAuraMat = new THREE.PointsMaterial({
+    color: 0xe879f9,
+    size: 0.55,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const bossAuraPoints = new THREE.Points(bossAuraGeo, bossAuraMat);
+  bossGroup.add(bossAuraPoints);
+
+  // Purified golden victory halo (shown when boss defeated)
+  const bossVictoryHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const bossVictoryHalo = new THREE.Mesh(new THREE.TorusGeometry(4.8, 0.24, 8, 32), bossVictoryHaloMat);
   bossVictoryHalo.rotation.x = Math.PI / 2;
-  bossVictoryHalo.position.y = 3.2;
+  bossVictoryHalo.position.y = 3.5;
   bossVictoryHalo.visible = false;
   bossGroup.add(bossVictoryHalo);
 
+  // Gorgeous Translucent 3D Cross-Island Victory Rainbow Arc (revealed when Boss is defeated!)
+  const victoryRainbow = new THREE.Group();
+  victoryRainbow.name = 'VictoryRainbow';
+  victoryRainbow.position.set(0, WATER_LEVEL + 1.5, -6);
+  const rainbowHexes = [0xf87171, 0xfb923c, 0xfde047, 0x4ade80, 0x38bdf8, 0xa78bfa];
+  rainbowHexes.forEach((hex, idx) => {
+    const arc = new THREE.Mesh(
+      new THREE.TorusGeometry(56 - idx * 1.15, 0.62, 6, 48, Math.PI),
+      new THREE.MeshBasicMaterial({
+        color: hex,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    victoryRainbow.add(arc);
+  });
+  victoryRainbow.visible = false;
+  root.add(victoryRainbow);
+
+  // Active expanding shockwave rings & 3D sync combo lightning beams
+  const activeShockwaves = [];
+  const activeComboBeams = [];
+  const shockwaveGeo = new THREE.TorusGeometry(1.0, 0.14, 8, 32);
+
   // Forgiving invisible tap hitbox for mobile raycasting
   const bossHitMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(5.6, 10, 10),
+    new THREE.SphereGeometry(6.2, 10, 10),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
   bossGroup.add(bossHitMesh);
@@ -1614,38 +1756,60 @@ export function createWorld(scene) {
     hpRatio: 1,
     defeated: false,
     hitFlashRemaining: 0,
-    hitFlashDuration: 0.45,
+    hitFlashDuration: 0.5,
     hitIsCrit: false,
   };
 
   function applyBossVisuals() {
+    const enraged = !bossState.defeated && bossState.hpRatio < 0.5;
     if (bossState.defeated) {
       bossCoreMat.color.setHex(0xfbbf24);
       bossCoreMat.emissive.setHex(0xfde047);
       bossCoreMat.emissiveIntensity = 1.05;
-      bossCoreMesh.scale.set(0.85, 1.35, 0.85);
+      bossCoreMesh.scale.set(0.82, 1.32, 0.82);
+      bossHeartMat.color.setHex(0xfef9c3);
+      bossHeartMat.emissive.setHex(0xfde047);
+      bossHeartMat.emissiveIntensity = 1.4;
       bossSpikesGroup.visible = false;
       bossEyesGroup.visible = false;
+      bossSatellitesGroup.visible = false;
+      bossWingMat.color.setHex(0xfde047);
+      bossWingMat.opacity = 0.58;
       bossRing1Mat.color.setHex(0xfde047);
       bossRing1Mat.opacity = 0.72;
       bossRing2Mat.color.setHex(0x38bdf8);
       bossRing2Mat.opacity = 0.55;
+      bossRing3Mat.color.setHex(0xfef9c3);
+      bossRing3Mat.opacity = 0.65;
+      bossAuraMat.color.setHex(0xfde047);
       bossVictoryHalo.visible = true;
+      victoryRainbow.visible = true;
     } else {
       const auraScale = 0.35 + bossState.hpRatio * 0.75;
-      bossCoreMat.color.setHex(0x1e1b4b);
+      bossCoreMat.color.setHex(0x17153b);
       bossCoreMat.emissive.copy(bossState.color);
-      bossCoreMat.emissiveIntensity = 0.45 + bossState.hpRatio * 0.65;
+      bossCoreMat.emissiveIntensity = enraged ? 0.95 : 0.45 + bossState.hpRatio * 0.55;
       bossCoreMesh.scale.set(1, 1, 1);
+      bossHeartMat.color.setHex(enraged ? 0xff4d4f : 0xfde047);
+      bossHeartMat.emissive.setHex(enraged ? 0xff2d20 : bossState.color.getHex());
+      bossHeartMat.emissiveIntensity = enraged ? 1.85 : 1.15;
       bossSpikesGroup.visible = true;
       bossSpikeMat.emissive.copy(bossState.color);
-      bossSpikeMat.emissiveIntensity = 0.35 + bossState.hpRatio * 0.45;
+      bossSpikeMat.emissiveIntensity = enraged ? 0.95 : 0.45;
       bossEyesGroup.visible = true;
+      bossSatellitesGroup.visible = true;
+      bossSatMat.emissive.setHex(enraged ? 0xff4d4f : bossState.color.getHex());
+      bossWingMat.color.setHex(enraged ? 0xff5a5f : bossState.color.getHex());
+      bossWingMat.opacity = enraged ? 0.9 : 0.72;
       bossRing1Mat.color.copy(bossState.color);
-      bossRing1Mat.opacity = 0.35 + auraScale * 0.5;
+      bossRing1Mat.opacity = 0.4 + auraScale * 0.48;
       bossRing2Mat.color.copy(bossState.color).offsetHSL(0.08, 0.1, 0.1);
-      bossRing2Mat.opacity = 0.25 + auraScale * 0.45;
+      bossRing2Mat.opacity = 0.3 + auraScale * 0.42;
+      bossRing3Mat.color.setHex(enraged ? 0xff4d4f : 0xfde047);
+      bossRing3Mat.opacity = enraged ? 0.85 : 0.52;
+      bossAuraMat.color.setHex(enraged ? 0xfb7185 : bossState.color.getHex());
       bossVictoryHalo.visible = false;
+      victoryRainbow.visible = false;
     }
   }
   applyBossVisuals();
@@ -3596,23 +3760,25 @@ export function createWorld(scene) {
       l.bulb.position.y = l.baseY + Math.sin(t * 2.1 + l.phase) * 0.08;
     }
 
-    // 5c. Hovering 3D Weekly Boss bobbing, counter-rotating rings & hit recoil/flash
-    const bossBobY = Math.sin(t * 1.35) * (bossState.defeated ? 0.55 : 0.85);
+    // 5c. Epic Multi-Part 3D Raid Boss animation, HP Enrage Mode, Shockwaves & Combo Beams
+    const enraged = !bossState.defeated && bossState.hpRatio < 0.5;
+    const bossBobY = Math.sin(t * (enraged ? 2.1 : 1.35)) * (bossState.defeated ? 0.55 : 0.95);
     let shakeX = 0;
     let shakeY = 0;
     let shakeZ = 0;
     if (bossState.hitFlashRemaining > 0) {
       bossState.hitFlashRemaining = Math.max(0, bossState.hitFlashRemaining - safeDt);
       const ratio = bossState.hitFlashRemaining / bossState.hitFlashDuration;
-      const amp = (bossState.hitIsCrit ? 1.05 : 0.6) * ratio;
-      shakeX = Math.sin(t * 68) * amp;
-      shakeY = Math.cos(t * 54) * amp * 0.6;
-      shakeZ = Math.sin(t * 49) * amp;
+      const amp = (bossState.hitIsCrit ? 1.35 : 0.75) * ratio;
+      shakeX = Math.sin(t * 72) * amp;
+      shakeY = Math.cos(t * 58) * amp * 0.65;
+      shakeZ = Math.sin(t * 52) * amp;
 
       if (bossState.hitFlashRemaining > 0) {
         const flashHex = bossState.hitIsCrit ? 0xffffff : 0xff4d4f;
         bossCoreMat.emissive.setHex(flashHex);
-        bossCoreMat.emissiveIntensity = 1.8 * ratio + 0.5;
+        bossCoreMat.emissiveIntensity = 2.0 * ratio + 0.6;
+        bossHeartMat.emissive.setHex(flashHex);
         bossRing1Mat.color.setHex(flashHex);
       } else {
         applyBossVisuals();
@@ -3624,18 +3790,84 @@ export function createWorld(scene) {
       BOSS_BASE_POS.z + shakeZ
     );
 
+    const heartPulse = 1.0 + Math.sin(t * (enraged ? 7.5 : 3.2)) * (enraged ? 0.16 : 0.08);
+    bossHeartMesh.scale.setScalar(heartPulse);
+    bossHeartMesh.rotation.y -= safeDt * (enraged ? 2.6 : 1.1);
+    bossAuraPoints.rotation.y += safeDt * (enraged ? 0.95 : 0.42);
+    bossAuraPoints.rotation.x = Math.sin(t * 0.4) * 0.25;
+
+    // 6 Articulated Energy Wings flapping (flaring wider when enraged)
+    const wingFlapSpeed = bossState.defeated ? 1.6 : enraged ? 5.2 : 2.8;
+    const wingAmp = bossState.defeated ? 0.16 : enraged ? 0.42 : 0.26;
+    const wingFlare = enraged ? 0.28 : 0;
+    for (let i = 0; i < bossWings.length; i += 1) {
+      const w = bossWings[i];
+      w.pivot.rotation.y = w.side * (0.28 + wingFlare + Math.sin(t * wingFlapSpeed + w.phase) * wingAmp);
+      w.pivot.rotation.z = w.baseZ + w.side * Math.cos(t * wingFlapSpeed + w.phase) * 0.12;
+    }
+
     if (bossState.defeated) {
       bossBodyGroup.rotation.y += safeDt * 0.55;
       bossRing1.rotation.z += safeDt * 0.45;
       bossRing2.rotation.z -= safeDt * 0.35;
-      bossVictoryHalo.rotation.z += safeDt * 0.8;
-      bossVictoryHalo.position.y = 3.2 + Math.sin(t * 2.2) * 0.25;
+      bossRing3.rotation.z += safeDt * 0.65;
+      bossVictoryHalo.rotation.z += safeDt * 0.85;
+      bossVictoryHalo.position.y = 3.5 + Math.sin(t * 2.2) * 0.25;
     } else {
+      const spinMul = enraged ? 1.9 : 1.0;
       bossBodyGroup.rotation.y = Math.sin(t * 0.55) * 0.32;
-      bossRing1.rotation.z += safeDt * (0.75 + bossState.hpRatio * 0.55);
+      bossRing1.rotation.z += safeDt * (0.75 + bossState.hpRatio * 0.55) * spinMul;
       bossRing1.rotation.x = Math.PI * 0.38 + Math.sin(t * 0.9) * 0.12;
-      bossRing2.rotation.z -= safeDt * (0.95 + bossState.hpRatio * 0.65);
-      bossRing2.rotation.y += safeDt * 0.35;
+      bossRing2.rotation.z -= safeDt * (0.95 + bossState.hpRatio * 0.65) * spinMul;
+      bossRing2.rotation.y += safeDt * 0.35 * spinMul;
+      bossRing3.rotation.z += safeDt * 1.65 * spinMul;
+      bossRing3.rotation.y -= safeDt * 0.8 * spinMul;
+
+      // 3 Orbiting Rune Shield Satellites
+      const satSpeed = enraged ? 2.4 : 1.25;
+      for (let i = 0; i < bossSatellites.length; i += 1) {
+        const sat = bossSatellites[i];
+        const a = t * satSpeed + sat.angleOffset;
+        sat.mesh.position.set(Math.cos(a) * 5.6, Math.sin(a * 1.5) * 2.0, Math.sin(a) * 5.6);
+        sat.mesh.lookAt(0, 0, 0);
+      }
+    }
+
+    // Expanding shockwave rings on Boss hit
+    for (let i = activeShockwaves.length - 1; i >= 0; i -= 1) {
+      const sw = activeShockwaves[i];
+      sw.age += safeDt;
+      const p = sw.age / sw.duration;
+      if (p >= 1) {
+        root.remove(sw.mesh);
+        sw.mat.dispose();
+        activeShockwaves.splice(i, 1);
+      } else {
+        const sc = 1.5 + p * sw.maxRadius;
+        sw.mesh.scale.setScalar(sc);
+        sw.mat.opacity = (1 - p) * 0.9;
+      }
+    }
+
+    // 3D Sync Combo Lightning Beams
+    for (let i = activeComboBeams.length - 1; i >= 0; i -= 1) {
+      const cb = activeComboBeams[i];
+      cb.age += safeDt;
+      const p = cb.age / cb.duration;
+      if (p >= 1) {
+        for (const m of cb.meshes) {
+          root.remove(m);
+          m.geometry.dispose();
+          m.material.dispose();
+        }
+        activeComboBeams.splice(i, 1);
+      } else {
+        const flicker = 0.72 + Math.sin(t * 42) * 0.28;
+        const fade = p > 0.7 ? (1 - p) / 0.3 : 1;
+        for (const m of cb.meshes) {
+          m.material.opacity = fade * flicker * 0.92;
+        }
+      }
     }
 
     // 6. Active cheer particle bursts
@@ -3708,14 +3940,35 @@ export function createWorld(scene) {
     return entry ? entry.group.position.clone() : null;
   }
 
-  function triggerBossHit(isCrit = false) {
+  function triggerBossHit(isCrit = false, isCombo = false) {
     bossState.hitFlashRemaining = bossState.hitFlashDuration;
-    bossState.hitIsCrit = Boolean(isCrit);
+    bossState.hitIsCrit = Boolean(isCrit || isCombo);
 
     const origin = bossGroup.position.clone();
-    const count = isCrit ? 28 : 16;
-    const primary = new THREE.Color(isCrit ? 0xfbbf24 : 0xff4d4f);
-    const secondary = new THREE.Color(isCrit ? 0xff3b30 : 0xffffff);
+
+    // Expanding glowing shockwave torus ring around the Boss
+    const swMat = new THREE.MeshBasicMaterial({
+      color: isCombo ? 0xfde047 : isCrit ? 0xfbbf24 : 0xff4d4f,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const swMesh = new THREE.Mesh(shockwaveGeo, swMat);
+    swMesh.position.copy(origin);
+    swMesh.rotation.set(Math.PI * 0.35, Math.random() * Math.PI, 0);
+    root.add(swMesh);
+    activeShockwaves.push({
+      mesh: swMesh,
+      mat: swMat,
+      age: 0,
+      duration: isCombo ? 0.95 : 0.72,
+      maxRadius: isCombo ? 16 : isCrit ? 12.5 : 8.5,
+    });
+
+    const count = isCombo ? 34 : isCrit ? 28 : 18;
+    const primary = new THREE.Color(isCombo ? 0xfde047 : isCrit ? 0xfbbf24 : 0xff4d4f);
+    const secondary = new THREE.Color(isCombo ? 0x38bdf8 : isCrit ? 0xff3b30 : 0xffffff);
     const particles = [];
 
     for (let i = 0; i < count; i += 1) {
@@ -3730,8 +3983,8 @@ export function createWorld(scene) {
       mesh.position.copy(origin);
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
-      const speed = (isCrit ? 5.2 : 3.4) + Math.random() * (isCrit ? 4.8 : 2.8);
-      const scale = isCrit ? 1.65 : 1.15;
+      const speed = (isCrit || isCombo ? 5.6 : 3.6) + Math.random() * (isCrit || isCombo ? 5.2 : 3.0);
+      const scale = isCombo ? 1.9 : isCrit ? 1.65 : 1.15;
       mesh.scale.setScalar(scale);
       root.add(mesh);
 
@@ -3747,9 +4000,55 @@ export function createWorld(scene) {
 
     activeBursts.push({
       age: 0,
-      duration: isCrit ? 1.5 : 1.1,
+      duration: isCombo ? 1.75 : isCrit ? 1.5 : 1.1,
       particles,
     });
+  }
+
+  function triggerComboBeam(memberIdA, memberIdB) {
+    const posA =
+      getMemberPosition(memberIdA)?.add(new THREE.Vector3(0, 2.2, 0)) ||
+      new THREE.Vector3(-8, getTerrainHeight(-8, 6) + 2.2, 6);
+    const posB =
+      getMemberPosition(memberIdB)?.add(new THREE.Vector3(0, 2.2, 0)) ||
+      new THREE.Vector3(8, getTerrainHeight(8, 6) + 2.2, 6);
+    const mid = posA.clone().lerp(posB, 0.5);
+    mid.y += 4.5;
+    const bossPos = bossGroup.position.clone();
+
+    const linkCurve = new THREE.QuadraticBezierCurve3(posA, mid, posB);
+    const strikeMid = mid.clone().lerp(bossPos, 0.5);
+    strikeMid.x += (Math.random() - 0.5) * 4;
+    const strikeCurve = new THREE.QuadraticBezierCurve3(mid, strikeMid, bossPos);
+
+    const makeBeamMesh = (curve, radius, colorHex) => {
+      const geo = new THREE.TubeGeometry(curve, 22, radius, 6, false);
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      root.add(mesh);
+      return mesh;
+    };
+
+    const meshes = [
+      makeBeamMesh(linkCurve, 0.34, 0xfde047),
+      makeBeamMesh(linkCurve, 0.16, 0xffffff),
+      makeBeamMesh(strikeCurve, 0.55, 0xfbbf24),
+      makeBeamMesh(strikeCurve, 0.24, 0x38bdf8),
+    ];
+
+    activeComboBeams.push({
+      age: 0,
+      duration: 2.2,
+      meshes,
+    });
+
+    triggerBossHit(true, true);
   }
 
   function triggerMysteryBurst(chapterId) {
@@ -3893,6 +4192,7 @@ export function createWorld(scene) {
     getPetInteractables,
     getPetPosition,
     triggerBossHit,
+    triggerComboBeam,
     showChatBubble,
     update,
   };

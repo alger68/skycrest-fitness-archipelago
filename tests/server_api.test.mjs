@@ -426,12 +426,12 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
 
     const samplePhoto = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#f59e0b"/></svg>').toString('base64')}`;
 
-    // First photo workout: 20 mins + 25 photo bonus = 225 crit damage
+    // First photo workout: 20 mins + 25 photo bonus = 225 crit damage (use non-weakness exercise)
     const hit1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${bossRoomCode}/workouts`, {
       method: 'POST',
       body: JSON.stringify({
         memberId: heroId,
-        exercise: '跑步',
+        exercise: '開合跳',
         minutes: 20,
         reps: 0,
         mode: 'quick',
@@ -836,5 +836,87 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(springRes.body.alreadyRested, false);
     assert.equal(springRes.body.room.teamEnergy, energyBeforeSpring + 10);
     assert.equal(springRes.body.room.members.find((m) => m.id === founderId).hasStreakShield, true);
+  });
+
+  // 21. v12: Hidden Boss Weakness (1.5x Armor Break) + 30-Min Dual Sync Combo
+  await t.test('v12 secret boss weakness is hidden until discovered (+50% dmg) and 30-min dual sync combo triggers +120 dmg + chat', async () => {
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomName: '羈絆破防測試團',
+        memberName: '阿強',
+        avatarColor: '#38bdf8',
+        weeklyGoalMins: 150,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const v12Code = createRes.body.room.code;
+    const memberAId = createRes.body.member.id;
+
+    // Secret weakness must NOT leak before discovery
+    assert.equal(createRes.body.room.weeklyBoss.weaknessDiscovered, false);
+    assert.equal(createRes.body.room.weeklyBoss.weaknessExercise, null);
+
+    const bossDef = WEEKLY_BOSSES.find((b) => b.id === createRes.body.room.weeklyBoss.id);
+    assert.ok(bossDef && bossDef.weaknessExercise, 'WEEKLY_BOSSES entry should define weaknessExercise');
+
+    // Join Member B
+    const joinRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${v12Code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberName: '小琳',
+        avatarColor: '#f472b6',
+        weeklyGoalMins: 120,
+      }),
+    });
+    assert.equal(joinRes.status, 200);
+    const memberBId = joinRes.body.member.id;
+
+    // Member A hits boss with its secret weakness exercise (10 mins = 100 base -> +50 weaknessBonus)
+    const hitA = await jsonRequest(ctx.baseUrl, `/api/rooms/${v12Code}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: memberAId,
+        exercise: bossDef.weaknessExercise,
+        minutes: 10,
+        reps: 0,
+        mode: 'quick',
+      }),
+    });
+    assert.equal(hitA.status, 201);
+    assert.equal(hitA.body.bossDamage.isWeaknessHit, true);
+    assert.equal(hitA.body.bossDamage.newlyDiscoveredWeakness, true);
+    assert.ok(hitA.body.bossDamage.weaknessBonus > 0, 'Weakness hit should award > 0 weaknessBonus');
+    assert.equal(hitA.body.room.weeklyBoss.weaknessDiscovered, true);
+    assert.equal(hitA.body.room.weeklyBoss.weaknessExercise, bossDef.weaknessExercise);
+    assert.equal(hitA.body.room.weeklyBoss.weaknessDiscoveredBy, '阿強');
+
+    // Subsequent GET reveals the discovered weaknessExercise
+    const getAfter = await jsonRequest(ctx.baseUrl, `/api/rooms/${v12Code}`);
+    assert.equal(getAfter.status, 200);
+    assert.equal(getAfter.body.weeklyBoss.weaknessDiscovered, true);
+    assert.equal(getAfter.body.weeklyBoss.weaknessExercise, bossDef.weaknessExercise);
+
+    // Member B logs a workout right after (within 30 mins) -> triggers Dual Sync Combo (+120 boss dmg, +50 energy, chat msg)
+    const hitB = await jsonRequest(ctx.baseUrl, `/api/rooms/${v12Code}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: memberBId,
+        exercise: '健走',
+        minutes: 10,
+        reps: 0,
+        mode: 'quick',
+      }),
+    });
+    assert.equal(hitB.status, 201);
+    assert.ok(hitB.body.syncCombo, 'Second teammate workout within 30 mins should trigger syncCombo');
+    assert.equal(hitB.body.syncCombo.partnerId, memberAId);
+    assert.equal(hitB.body.syncCombo.partnerName, '阿強');
+    assert.equal(hitB.body.syncCombo.bonusDamage, 120);
+    assert.equal(hitB.body.syncCombo.bonusEnergy, 50);
+    assert.ok(
+      hitB.body.room.messages.some((m) => typeof m.text === 'string' && m.text.includes('跨空羈絆合擊')),
+      'Dual Sync Combo should append a celebratory combo announcement to room.messages'
+    );
   });
 });

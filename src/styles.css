@@ -162,8 +162,10 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  height: 36px;
   min-height: 36px;
-  padding: 6px 10px;
+  min-width: 36px;
+  padding: 0 10px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--glass-border);
   background: var(--glass-bg);
@@ -176,6 +178,7 @@ textarea {
   cursor: pointer;
   transition: transform 0.14s ease, background 0.18s ease, border-color 0.18s ease;
   white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .hud-btn:hover {
@@ -188,8 +191,10 @@ textarea {
 }
 
 .hud-btn.icon-only {
+  width: 36px;
   min-width: 36px;
-  padding: 6px;
+  height: 36px;
+  padding: 0;
 }
 
 .room-badge {
@@ -447,8 +452,9 @@ textarea {
 .bottom-bar {
   width: min(100%, 540px);
   display: grid;
-  grid-template-columns: 0.9fr 0.9fr 1.25fr 0.85fr 0.85fr;
-  gap: 5px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
   padding: 6px;
   border-radius: 24px;
 }
@@ -460,8 +466,9 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-height: 50px;
-  padding: 7px 6px;
+  width: 100%;
+  height: 48px;
+  padding: 0 6px;
   border-radius: 16px;
   border: 1px solid transparent;
   background: var(--glass-surface);
@@ -471,6 +478,7 @@ textarea {
   cursor: pointer;
   transition: transform 0.14s ease, background 0.18s ease, border-color 0.18s ease;
   white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .action-btn:hover {
@@ -631,10 +639,12 @@ textarea {
 
 /* Cards & Forms inside sheets */
 .card {
+  width: 100%;
+  box-sizing: border-box;
   background: var(--glass-surface);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-md);
-  padding: 12px 14px;
+  border-radius: 14px;
+  padding: 14px;
 }
 
 .card.stuck-card {
@@ -1169,18 +1179,21 @@ textarea {
 /* Teammate Photo Wall */
 .photo-wall-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   gap: 10px;
 }
 
 .photo-wall-card {
-  border-radius: var(--radius-md);
+  border-radius: 14px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.14);
   transition: border-color 0.16s ease;
   display: flex;
   flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
 }
 
 .photo-wall-card:hover {
@@ -1189,7 +1202,7 @@ textarea {
 
 .photo-wall-img {
   width: 100%;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 4 / 3;
   object-fit: cover;
   display: block;
   background: #0f172a;
@@ -1197,10 +1210,11 @@ textarea {
 }
 
 .photo-wall-meta {
-  padding: 9px 11px;
+  flex: 1;
+  padding: 8px 9px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .photo-wall-title {
@@ -1657,8 +1671,9 @@ textarea {
 
 .style-picker-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 8px;
 }
 
 .style-card-btn {
@@ -1667,6 +1682,9 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 3px;
+  width: 100%;
+  min-height: 68px;
+  height: 100%;
   padding: 8px 6px;
   border-radius: var(--radius-sm);
   border: 1.5px solid rgba(255, 255, 255, 0.16);
@@ -1675,6 +1693,7 @@ textarea {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  box-sizing: border-box;
   transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -2098,14 +2117,18 @@ body.scenic-mode #hud-root .interactive {
    ========================================================================== */
 .theme-picker-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px;
 }
 
 .theme-card-btn {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  min-height: 76px;
+  height: 100%;
   padding: 9px 11px;
   border-radius: var(--radius-sm);
   border: 1.5px solid rgba(255, 255, 255, 0.16);
@@ -2115,6 +2138,7 @@ body.scenic-mode #hud-root .interactive {
   font-weight: 700;
   text-align: left;
   cursor: pointer;
+  box-sizing: border-box;
   transition: transform 0.12s ease, border-color 0.16s ease, background 0.16s ease;
 }
 
@@ -2184,6 +2208,24 @@ body.scenic-mode #hud-root .interactive {
   background: rgba(16, 185, 129, 0.12);
   border-color: rgba(52, 211, 153, 0.4);
   opacity: 0.85;
+}
+
+/* v12: Boss Weakness Card */
+.boss-weakness-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(139, 92, 246, 0.16);
+  border: 1px solid rgba(167, 139, 250, 0.42);
+  font-size: 12px;
+  color: #e9d5ff;
+  line-height: 1.5;
+}
+
+.boss-weakness-card.discovered {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.2), rgba(244, 63, 94, 0.16));
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #fef08a;
+  font-weight: 700;
 }
 
 /* Photo Lightbox */

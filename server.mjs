@@ -230,6 +230,7 @@ export const WEEKLY_BOSSES = [
     name: '熬夜爆肝魔',
     title: '凌晨兩點的螢幕幽影',
     color: '#a855f7',
+    weaknessExercise: '瑜珈',
     taunt: '「再滑五分鐘手機就睡？嘿嘿，明天還是別運動了吧！」',
   },
   {
@@ -237,6 +238,7 @@ export const WEEKLY_BOSSES = [
     name: '久坐沙發巨獸',
     title: '重力加倍的黏人沙發靈',
     color: '#f97316',
+    weaknessExercise: '伸展',
     taunt: '「沙發這麼舒服，起身流汗太累了啦，乖乖坐著！」',
   },
   {
@@ -244,6 +246,7 @@ export const WEEKLY_BOSSES = [
     name: '手搖全糖怪',
     title: '珍奶全糖去冰的甜蜜陷阱',
     color: '#ec4899',
+    weaknessExercise: '健走',
     taunt: '「今天這麼辛苦，來杯全糖珍奶犒賞自己，運動改天再說！」',
   },
   {
@@ -251,6 +254,7 @@ export const WEEKLY_BOSSES = [
     name: '加班壓力龍',
     title: '無止盡會議的吐息巨龍',
     color: '#ef4444',
+    weaknessExercise: '重訓',
     taunt: '「事情還沒做完還敢去跑步？留下來跟我一起爆肝吧！」',
   },
   {
@@ -258,6 +262,7 @@ export const WEEKLY_BOSSES = [
     name: '宵夜鹹酥雞王',
     title: '半夜十一點的九層塔誘惑',
     color: '#f59e0b',
+    weaknessExercise: '跑步',
     taunt: '「聞到炸雞配甜不辣的香味了嗎？今晚熱量就先不計了！」',
   },
   {
@@ -265,6 +270,7 @@ export const WEEKLY_BOSSES = [
     name: '斷鏈拖延幽靈',
     title: '專偷連勝紀錄的迷霧靈',
     color: '#06b6d4',
+    weaknessExercise: '深蹲',
     taunt: '「才休一天沒關係啦…休三天也沒關係啦…明天一定開始！」',
   },
 ];
@@ -421,6 +427,8 @@ function createFreshWeeklyBoss(weekKey, memberCount) {
     totalDamage: 0,
     defeated: false,
     defeatedAt: null,
+    weaknessDiscovered: false,
+    weaknessDiscoveredBy: null,
     damageMap: {},
     recentHits: [],
   };
@@ -594,6 +602,9 @@ function serializeWeeklyBoss(room, nowMs = Date.now()) {
     .filter((e) => e.damage > 0)
     .sort((a, b) => b.damage - a.damage || b.hits - a.hits);
 
+  const bossDef = WEEKLY_BOSSES.find((b) => b.id === boss.id) || WEEKLY_BOSSES[0];
+  const weaknessDiscovered = Boolean(boss.weaknessDiscovered);
+
   return {
     weekKey: boss.weekKey,
     id: boss.id,
@@ -606,6 +617,9 @@ function serializeWeeklyBoss(room, nowMs = Date.now()) {
     totalDamage,
     defeated,
     defeatedAt: boss.defeatedAt || null,
+    weaknessDiscovered,
+    weaknessDiscoveredBy: weaknessDiscovered ? boss.weaknessDiscoveredBy || null : null,
+    weaknessExercise: weaknessDiscovered && bossDef ? bossDef.weaknessExercise : null,
     daysRemaining: getDaysRemainingInWeek(nowMs),
     damageByMember,
     recentHits: Array.isArray(boss.recentHits) ? boss.recentHits.slice(0, 12) : [],
@@ -1647,8 +1661,6 @@ class RoomStore {
 
     const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
     room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
-    const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
-    const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
 
     const pet = ensureRoomPet(room, nowMs);
     pet.xp = (Number(pet.xp) || 0) + energyGained;
@@ -1657,21 +1669,110 @@ class RoomStore {
     const mysteries = ensureRoomMysteries(room);
     mysteries.cluesFound += cluesGained;
 
+    // 1. Check Hidden Boss Weakness (1.5x Armor Break)
+    ensureWeeklyBoss(room, nowMs);
+    const bossDef = WEEKLY_BOSSES.find((b) => b.id === room.weeklyBoss.id) || WEEKLY_BOSSES[0];
+    const isWeaknessHit = Boolean(bossDef && safeExercise === bossDef.weaknessExercise);
+    const weaknessBonus = isWeaknessHit ? Math.round(energyGained * 0.5) : 0;
+    let newlyDiscoveredWeakness = false;
+    if (isWeaknessHit && !room.weeklyBoss.weaknessDiscovered) {
+      room.weeklyBoss.weaknessDiscovered = true;
+      room.weeklyBoss.weaknessDiscoveredBy = member.name;
+      newlyDiscoveredWeakness = true;
+    }
+
     const hitLabelParts = [safeExercise];
     if (safeMinutes > 0) hitLabelParts.push(`${safeMinutes} 分鐘`);
     if (safeReps > 0) hitLabelParts.push(`${safeReps} 下`);
-    const bossDamage = applyBossDamage(
+    if (isWeaknessHit) hitLabelParts.push('💥弱點破防');
+
+    const baseHit = applyBossDamage(
       room,
       {
         memberId: member.id,
         memberName: member.name,
-        amount: energyGained,
+        amount: energyGained + weaknessBonus,
         source: hasPhoto ? 'photo_workout' : 'workout',
-        isCrit: hasPhoto,
+        isCrit: hasPhoto || isWeaknessHit,
         label: hitLabelParts.join(' '),
       },
       nowMs
     );
+
+    // 2. Check 30-Minute Dual Sync Combo (⚡ 跨空羈絆合擊)
+    const SYNC_COMBO_WINDOW_MS = 30 * 60 * 1000;
+    if (!room.recentCombos || typeof room.recentCombos !== 'object') {
+      room.recentCombos = {};
+    }
+    let syncCombo = null;
+    let comboHit = null;
+    const partnerWorkout = (room.workouts || []).find((w) => {
+      if (!w || !w.memberId || w.memberId === member.id) return false;
+      const ts = Date.parse(w.createdAt);
+      if (!Number.isFinite(ts) || nowMs - ts > SYNC_COMBO_WINDOW_MS || nowMs - ts < 0) return false;
+      const pairKey = [member.id, w.memberId].sort().join(':');
+      const lastComboMs = Number(room.recentCombos[pairKey]) || 0;
+      return nowMs - lastComboMs > SYNC_COMBO_WINDOW_MS;
+    });
+
+    if (partnerWorkout) {
+      const partnerId = partnerWorkout.memberId;
+      const partnerMember = (room.members || []).find((m) => m.id === partnerId) || null;
+      const partnerName = partnerMember ? partnerMember.name : partnerWorkout.memberName || '隊友';
+      const pairKey = [member.id, partnerId].sort().join(':');
+      room.recentCombos[pairKey] = nowMs;
+
+      const bonusDamage = 120;
+      const bonusEnergy = 50;
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + bonusEnergy;
+      comboHit = applyBossDamage(
+        room,
+        {
+          memberId: member.id,
+          memberName: member.name,
+          amount: bonusDamage,
+          source: 'sync_combo',
+          isCrit: true,
+          label: `⚡ 與 ${partnerName} 跨空羈絆合擊`,
+        },
+        nowMs
+      );
+
+      if (!Array.isArray(room.messages)) room.messages = [];
+      room.messages.push({
+        id: randomId('msg'),
+        memberId: member.id,
+        memberName: member.name,
+        avatarColor: member.avatarColor || '#38bdf8',
+        avatarStyle: sanitizeAvatarStyle(member.avatarStyle),
+        text: `⚡ 跨空羈絆合擊！${member.name} 與 ${partnerName} 在 30 分鐘內接力運動，對「${room.weeklyBoss.name}」轟出 +120 連攜暴擊！`,
+        replyToMemberId: partnerId,
+        replyToName: partnerName,
+        createdAt: nowIso,
+      });
+      if (room.messages.length > 60) room.messages = room.messages.slice(-60);
+
+      syncCombo = {
+        partnerId,
+        partnerName,
+        bonusDamage,
+        bonusEnergy,
+      };
+    }
+
+    const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
+    const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+    const bossDamage = {
+      damage: baseHit.damage + (comboHit ? comboHit.damage : 0),
+      isCrit: Boolean(baseHit.isCrit || (comboHit && comboHit.isCrit)),
+      bossDefeatedNow: Boolean(baseHit.bossDefeatedNow || (comboHit && comboHit.bossDefeatedNow)),
+      remainingHp: comboHit ? comboHit.remainingHp : baseHit.remainingHp,
+      bossName: baseHit.bossName,
+      weaknessBonus,
+      isWeaknessHit,
+      newlyDiscoveredWeakness,
+    };
 
     member.streakDays = updateStreak(member.streakDays, member.lastWorkoutAt, nowMs);
     member.lastWorkoutAt = nowIso;
@@ -1714,6 +1815,7 @@ class RoomStore {
       cluesGained,
       newlyUnlockedIsland,
       bossDamage,
+      syncCombo,
     };
   }
 
