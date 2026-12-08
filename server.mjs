@@ -565,12 +565,15 @@ class SupabaseAdapter {
   }
 
   headers(extra = {}) {
-    return {
+    const h = {
       apikey: this.key,
-      Authorization: `Bearer ${this.key}`,
       'Content-Type': 'application/json',
       ...extra,
     };
+    if (!this.key.startsWith('sb_secret_') && !this.key.startsWith('sb_publishable_')) {
+      h.Authorization = `Bearer ${this.key}`;
+    }
+    return h;
   }
 
   async loadAllRooms() {
