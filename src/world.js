@@ -2583,10 +2583,397 @@ export function createWorld(scene) {
     facilityMap.set('ferris', g);
   }
 
+  // Tag all 5 Co-Built Facilities for mobile-friendly 3D raycasting
+  const facilityHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  const facilityHitConfigs = {
+    campfire: [3.2, 2.8],
+    calisthenics: [3.4, 3.6],
+    sakura: [4.2, 4.4],
+    hotspring: [3.4, 2.8],
+    ferris: [4.8, 12.0],
+  };
+  for (const [fId, fGroup] of facilityMap.entries()) {
+    const [hr, hh] = facilityHitConfigs[fId] || [3.2, 3.2];
+    const hitMesh = new THREE.Mesh(new THREE.CylinderGeometry(hr, hr, hh, 8), facilityHitMat);
+    hitMesh.position.y = hh * 0.5;
+    fGroup.add(hitMesh);
+    fGroup.userData = { type: 'facility', facilityId: fId };
+    fGroup.traverse((child) => {
+      child.userData = { type: 'facility', facilityId: fId };
+    });
+  }
+
   function syncFacilities(builtIds) {
     const builtSet = new Set(Array.isArray(builtIds) ? builtIds : []);
     for (const [id, group] of facilityMap.entries()) {
       group.visible = builtSet.has(id);
+    }
+  }
+
+  // --- 4-Stage Evolving 3D Guardian Spirit Pet (guardianPetGroup) ---
+  const PET_CENTER = { x: 6.5, z: 7.5 };
+  const petBaseY = Math.max(getTerrainHeight(PET_CENTER.x, PET_CENTER.z), WATER_LEVEL + 0.8);
+  const guardianPetGroup = new THREE.Group();
+  guardianPetGroup.name = 'GuardianSpiritPet';
+  guardianPetGroup.position.set(PET_CENTER.x, petBaseY, PET_CENTER.z);
+  root.add(guardianPetGroup);
+
+  const petModelRoot = new THREE.Group();
+  guardianPetGroup.add(petModelRoot);
+
+  const petAnim = {
+    egg: null,
+    foxTail: null,
+    spiritRing: null,
+    spiritTails: [],
+    guardianWings: [],
+    guardianOrbs: null,
+  };
+
+  // Stage 1: Glowing speckled emerald-gold 3D Egg in a mossy nest
+  const petStage1 = new THREE.Group();
+  {
+    const nestMat = new THREE.MeshStandardMaterial({ color: 0x4d7c4f, roughness: 0.92, flatShading: true });
+    const nest = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.28, 7, 14), nestMat);
+    nest.rotation.x = Math.PI / 2;
+    nest.position.y = 0.22;
+    petStage1.add(nest);
+
+    const eggGroup = new THREE.Group();
+    eggGroup.position.y = 0.85;
+    const eggMat = new THREE.MeshStandardMaterial({
+      color: 0xa7f3d0,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.48,
+      roughness: 0.28,
+      flatShading: true,
+    });
+    const egg = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 10), eggMat);
+    egg.scale.set(0.84, 1.18, 0.84);
+    egg.castShadow = true;
+    eggGroup.add(egg);
+
+    const spotMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    const spotRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 16), spotMat);
+    spotRing.rotation.set(Math.PI / 2 + 0.25, 0.2, 0);
+    eggGroup.add(spotRing);
+
+    petStage1.add(eggGroup);
+    petAnim.egg = eggGroup;
+  }
+
+  // Helper to build a stylized low-poly Fox body (reused for Stage 2 & Stage 3)
+  function buildFoxModel({ bodyHex, emissiveHex, bellyHex, earTipHex, scale, isSpirit }) {
+    const fg = new THREE.Group();
+    fg.scale.setScalar(scale);
+
+    const coatMat = new THREE.MeshStandardMaterial({
+      color: bodyHex,
+      emissive: emissiveHex,
+      emissiveIntensity: isSpirit ? 0.42 : 0.14,
+      roughness: 0.55,
+      flatShading: true,
+    });
+    const creamMat = new THREE.MeshStandardMaterial({ color: bellyHex, roughness: 0.65, flatShading: true });
+    const tipMat = new THREE.MeshStandardMaterial({ color: earTipHex, roughness: 0.5, flatShading: true });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: isSpirit ? 0x22d3ee : 0x0f172a });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.68, 1.25), coatMat);
+    torso.position.y = 0.68;
+    torso.castShadow = true;
+    fg.add(torso);
+
+    const belly = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.95), creamMat);
+    belly.position.set(0, 0.52, 0.14);
+    fg.add(belly);
+
+    // 4 paws
+    const pawGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.42, 6);
+    [[-0.28, 0.21, 0.42], [0.28, 0.21, 0.42], [-0.28, 0.21, -0.42], [0.28, 0.21, -0.42]].forEach(([px, py, pz]) => {
+      const paw = new THREE.Mesh(pawGeo, tipMat);
+      paw.position.set(px, py, pz);
+      fg.add(paw);
+    });
+
+    // Head + snout + bright eyes + 2 pointed ears
+    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), coatMat);
+    head.position.set(0, 1.18, 0.62);
+    head.castShadow = true;
+    fg.add(head);
+
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 5), creamMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, 1.08, 1.02);
+    fg.add(snout);
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+    nose.position.set(0, 1.09, 1.22);
+    fg.add(nose);
+
+    const eyeGeo = new THREE.SphereGeometry(0.075, 6, 6);
+    const eL = new THREE.Mesh(eyeGeo, eyeMat);
+    eL.position.set(-0.2, 1.24, 0.96);
+    const eR = new THREE.Mesh(eyeGeo, eyeMat);
+    eR.position.set(0.2, 1.24, 0.96);
+    fg.add(eL, eR);
+
+    const earGeo = new THREE.ConeGeometry(0.17, 0.46, 4);
+    const earL = new THREE.Mesh(earGeo, coatMat);
+    earL.position.set(-0.26, 1.62, 0.56);
+    earL.rotation.z = 0.22;
+    const earR = new THREE.Mesh(earGeo, coatMat);
+    earR.position.set(0.26, 1.62, 0.56);
+    earR.rotation.z = -0.22;
+    fg.add(earL, earR);
+
+    // Fluffy tail(s)
+    const makeTail = (yawOffset) => {
+      const tp = new THREE.Group();
+      tp.position.set(0, 0.78, -0.62);
+      tp.rotation.y = yawOffset;
+      const tailBody = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.05, 6), coatMat);
+      tailBody.rotation.x = -Math.PI * 0.34;
+      tailBody.position.set(0, 0.28, -0.38);
+      const tailTip = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 6), creamMat);
+      tailTip.rotation.x = -Math.PI * 0.34;
+      tailTip.position.set(0, 0.52, -0.74);
+      tp.add(tailBody, tailTip);
+      fg.add(tp);
+      return tp;
+    };
+
+    if (!isSpirit) {
+      petAnim.foxTail = makeTail(0);
+    } else {
+      petAnim.spiritTails.push(makeTail(-0.32), makeTail(0.32));
+      // Glowing cyan/gold mane + orbiting star ring
+      const mane = new THREE.Mesh(
+        new THREE.TorusGeometry(0.46, 0.14, 6, 14),
+        new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0x22d3ee, emissiveIntensity: 0.65, flatShading: true })
+      );
+      mane.rotation.x = Math.PI / 2;
+      mane.position.set(0, 1.02, 0.42);
+      fg.add(mane);
+
+      const starRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.15, 0.05, 6, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })
+      );
+      starRing.rotation.x = Math.PI / 2 - 0.25;
+      starRing.position.y = 1.25;
+      fg.add(starRing);
+      petAnim.spiritRing = starRing;
+    }
+
+    return fg;
+  }
+
+  // Stage 2: Adorable Fox Cub
+  const petStage2 = buildFoxModel({
+    bodyHex: 0xf97316,
+    emissiveHex: 0x9a3412,
+    bellyHex: 0xfff7ed,
+    earTipHex: 0x431407,
+    scale: 1.05,
+    isSpirit: false,
+  });
+
+  // Stage 3: Awakened Emerald Spirit Fox
+  const petStage3 = buildFoxModel({
+    bodyHex: 0x10b981,
+    emissiveHex: 0x059669,
+    bellyHex: 0xecfdf5,
+    earTipHex: 0x22d3ee,
+    scale: 1.28,
+    isSpirit: true,
+  });
+
+  // Stage 4: Legendary Starlight Spirit Guardian (wings + golden crown antlers + orbiting star motes)
+  const petStage4 = new THREE.Group();
+  {
+    const gMat = new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.55,
+      roughness: 0.25,
+      metalness: 0.35,
+      flatShading: true,
+    });
+    const wingMat = new THREE.MeshBasicMaterial({
+      color: 0x67e8f9,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const gBody = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 1), gMat);
+    gBody.scale.set(0.95, 0.85, 1.35);
+    gBody.position.y = 1.45;
+    petStage4.add(gBody);
+
+    const gHead = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), gMat);
+    gHead.position.set(0, 2.05, 0.85);
+    petStage4.add(gHead);
+
+    // Golden crown antlers
+    const antlerMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.85 });
+    const antlerGeo = new THREE.ConeGeometry(0.1, 0.85, 5);
+    const aL = new THREE.Mesh(antlerGeo, antlerMat);
+    aL.position.set(-0.32, 2.65, 0.78);
+    aL.rotation.z = 0.42;
+    const aR = new THREE.Mesh(antlerGeo, antlerMat);
+    aR.position.set(0.32, 2.65, 0.78);
+    aR.rotation.z = -0.42;
+    petStage4.add(aL, aR);
+
+    // Glowing wings
+    const wingGeo = new THREE.PlaneGeometry(1.9, 1.05);
+    const leftWingPivot = new THREE.Group();
+    leftWingPivot.position.set(-0.65, 1.65, 0);
+    const leftWing = new THREE.Mesh(wingGeo, wingMat);
+    leftWing.position.x = -0.95;
+    leftWingPivot.add(leftWing);
+
+    const rightWingPivot = new THREE.Group();
+    rightWingPivot.position.set(0.65, 1.65, 0);
+    const rightWing = new THREE.Mesh(wingGeo, wingMat);
+    rightWing.position.x = 0.95;
+    rightWingPivot.add(rightWing);
+
+    petStage4.add(leftWingPivot, rightWingPivot);
+    petAnim.guardianWings.push(leftWingPivot, rightWingPivot);
+
+    // Orbiting star motes
+    const orbGroup = new THREE.Group();
+    orbGroup.position.y = 1.75;
+    const starOrbGeo = new THREE.OctahedronGeometry(0.18, 0);
+    const starOrbColors = [0xfde047, 0x38bdf8, 0xf472b6, 0x34d399];
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * Math.PI * 2;
+      const orb = new THREE.Mesh(starOrbGeo, new THREE.MeshBasicMaterial({ color: starOrbColors[i] }));
+      orb.position.set(Math.cos(a) * 1.85, Math.sin(a * 2) * 0.35, Math.sin(a) * 1.85);
+      orbGroup.add(orb);
+    }
+    petStage4.add(orbGroup);
+    petAnim.guardianOrbs = orbGroup;
+  }
+
+  const petStages = { 1: petStage1, 2: petStage2, 3: petStage3, 4: petStage4 };
+  Object.values(petStages).forEach((st) => {
+    st.visible = false;
+    petModelRoot.add(st);
+  });
+  petStage2.visible = true;
+
+  // Floating 3D mini-nameplate above the Guardian Pet
+  function createPetBadgeTexture(pet) {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 420;
+    canvas.height = 112;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const r = 24;
+    const x = 6;
+    const y = 6;
+    const w = canvas.width - 12;
+    const h = canvas.height - 12;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = pet.mood === 'sleepy' ? '#94a3b8' : '#34d399';
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 26px sans-serif';
+    const titleStr = `${pet.stageTitle || '🦊 元氣小狐'} · ${pet.name || '小肝守護狐'}`;
+    ctx.fillText(titleStr.slice(0, 18), canvas.width / 2, 38);
+
+    ctx.font = 'bold 21px sans-serif';
+    if (pet.mood === 'sleepy') {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText('💤 餓到打瞌睡（點我撫摸）', canvas.width / 2, 76);
+    } else if (pet.mood === 'hungry') {
+      ctx.fillStyle = '#fdba74';
+      ctx.fillText('🍽️ 肚子咕嚕叫 · 運動餵我！', canvas.width / 2, 76);
+    } else {
+      ctx.fillStyle = '#6ee7b7';
+      ctx.fillText(`✨ XP ${pet.xp ?? 0} · 點我互動`, canvas.width / 2, 76);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const petLabelMat = new THREE.SpriteMaterial({
+    map: createPetBadgeTexture({ name: '小肝守護狐', stageTitle: '🦊 元氣小狐', xp: 180, mood: 'happy' }),
+    transparent: true,
+    depthTest: true,
+  });
+  const petLabelSprite = new THREE.Sprite(petLabelMat);
+  petLabelSprite.position.set(0, 3.15, 0);
+  petLabelSprite.scale.set(3.25, 0.88, 1);
+  petLabelSprite.renderOrder = 11;
+  guardianPetGroup.add(petLabelSprite);
+
+  // Forgiving invisible tap hitbox for mobile raycasting
+  const petHitMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(2.15, 8, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  petHitMesh.position.y = 1.4;
+  guardianPetGroup.add(petHitMesh);
+
+  guardianPetGroup.userData = { type: 'pet' };
+  guardianPetGroup.traverse((child) => {
+    child.userData = { type: 'pet' };
+  });
+
+  const petState = {
+    stage: 2,
+    mood: 'happy',
+    labelKey: '',
+    happyTimer: 0,
+  };
+
+  function syncGuardianPet(pet) {
+    if (!pet) return;
+    const nextStage = Math.max(1, Math.min(4, Number(pet.stage) || 1));
+    petState.stage = nextStage;
+    petState.mood = pet.mood || 'happy';
+
+    Object.entries(petStages).forEach(([k, grp]) => {
+      grp.visible = Number(k) === nextStage;
+    });
+    petLabelSprite.position.y = nextStage === 4 ? 3.85 : nextStage === 3 ? 3.45 : 3.05;
+
+    const key = `${pet.name}|${pet.stageTitle}|${pet.xp}|${pet.mood}`;
+    if (petState.labelKey !== key) {
+      const nextTex = createPetBadgeTexture(pet);
+      if (nextTex) {
+        if (petLabelMat.map) petLabelMat.map.dispose();
+        petLabelMat.map = nextTex;
+        petLabelMat.needsUpdate = true;
+        petState.labelKey = key;
+      }
     }
   }
 
@@ -2760,6 +3147,11 @@ export function createWorld(scene) {
     // 4c. Sync 4-Biome Island Theme if changed
     if (room.islandTheme && room.islandTheme !== activeIslandTheme) {
       setIslandTheme(room.islandTheme);
+    }
+
+    // 4d. Sync 4-Stage Evolving Guardian Spirit Pet
+    if (room.guardianPet) {
+      syncGuardianPet(room.guardianPet);
     }
 
     // 5. Auto-pop 3D speech bubbles for brand-new chat messages within the last 2 minutes
@@ -3137,6 +3529,51 @@ export function createWorld(scene) {
       });
     }
 
+    // 5a-2. Animate 4-Stage Guardian Spirit Pet roaming, wagging, flapping & joyful heart-jump
+    if (petState.happyTimer > 0) {
+      petState.happyTimer = Math.max(0, petState.happyTimer - safeDt);
+      const hp = 1 - petState.happyTimer / 1.6;
+      petModelRoot.position.y = Math.abs(Math.sin(hp * Math.PI * 3)) * 1.15;
+      petModelRoot.rotation.y = hp * Math.PI * 2;
+    } else if (petState.stage === 1) {
+      petModelRoot.position.y = 0;
+      petModelRoot.rotation.y = 0;
+      if (petAnim.egg) {
+        petAnim.egg.rotation.z = Math.sin(t * 2.6) * 0.14;
+      }
+    } else {
+      // Gentle playful figure-8 roaming around central plaza
+      const roamSpeed = petState.mood === 'sleepy' ? 0.18 : 0.42;
+      const rt = t * roamSpeed;
+      const px = PET_CENTER.x + Math.sin(rt) * 2.4;
+      const pz = PET_CENTER.z + Math.sin(rt * 2) * 1.45;
+      const py = Math.max(getTerrainHeight(px, pz), WATER_LEVEL + 0.6);
+      const vx = Math.cos(rt) * 2.4 * roamSpeed;
+      const vz = Math.cos(rt * 2) * 2.9 * roamSpeed;
+      guardianPetGroup.position.set(px, py, pz);
+      petModelRoot.rotation.y = Math.atan2(vx, vz);
+      petModelRoot.position.y =
+        petState.stage === 4
+          ? 0.45 + Math.sin(t * 2.8) * 0.25
+          : Math.abs(Math.sin(t * (petState.mood === 'sleepy' ? 2.0 : 5.4))) * 0.24;
+    }
+
+    if (petState.stage === 2 && petAnim.foxTail) {
+      petAnim.foxTail.rotation.y = Math.sin(t * 6.0) * 0.42;
+    }
+    if (petState.stage === 3) {
+      petAnim.spiritTails.forEach((st, i) => {
+        st.rotation.y = (i === 0 ? -0.32 : 0.32) + Math.sin(t * 5.2 + i) * 0.32;
+      });
+      if (petAnim.spiritRing) petAnim.spiritRing.rotation.z += safeDt * 1.25;
+    }
+    if (petState.stage === 4) {
+      const flap = Math.sin(t * 4.2) * 0.45;
+      if (petAnim.guardianWings[0]) petAnim.guardianWings[0].rotation.z = flap;
+      if (petAnim.guardianWings[1]) petAnim.guardianWings[1].rotation.z = -flap;
+      if (petAnim.guardianOrbs) petAnim.guardianOrbs.rotation.y += safeDt * 1.6;
+    }
+
     // 5b. Mystery Gate runes & solved light beams + trail lanterns
     for (let i = 0; i < mysteryGateEntries.length; i += 1) {
       const gate = mysteryGateEntries[i];
@@ -3377,6 +3814,56 @@ export function createWorld(scene) {
     return group ? group.position.clone() : null;
   }
 
+  function getFacilityInteractables() {
+    return Array.from(facilityMap.values()).filter((g) => g.visible);
+  }
+
+  function getPetInteractables() {
+    return [guardianPetGroup];
+  }
+
+  function getPetPosition() {
+    return guardianPetGroup.position.clone();
+  }
+
+  function triggerPetHeartBurst() {
+    petState.happyTimer = 1.6;
+    const origin = guardianPetGroup.position.clone().add(new THREE.Vector3(0, 1.8, 0));
+    const pinkColor = new THREE.Color(0xf472b6);
+    const goldColor = new THREE.Color(0xfde047);
+    const particles = [];
+
+    for (let i = 0; i < 18; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 3 === 0 ? goldColor : pinkColor,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(particleGeo, mat);
+      mesh.position.copy(origin);
+      const angle = (i / 18) * Math.PI * 2 + Math.random() * 0.3;
+      const speed = 1.5 + Math.random() * 2.2;
+      root.add(mesh);
+
+      particles.push({
+        mesh,
+        mat,
+        vx: Math.cos(angle) * speed,
+        vy: 3.4 + Math.random() * 2.6,
+        vz: Math.sin(angle) * speed,
+        spin: (Math.random() - 0.5) * 7,
+      });
+    }
+
+    activeBursts.push({
+      age: 0,
+      duration: 1.7,
+      particles,
+    });
+  }
+
   function getActiveSkyPreset() {
     return activeSkyPreset;
   }
@@ -3391,6 +3878,7 @@ export function createWorld(scene) {
     triggerCheerBurst,
     triggerMysteryBurst,
     triggerAvatarCelebrate,
+    triggerPetHeartBurst,
     getCrystalMeshes,
     getMemberInteractables,
     getMemberPosition,
@@ -3401,6 +3889,9 @@ export function createWorld(scene) {
     getLoreInteractables,
     getLorePosition,
     getFacilityPosition,
+    getFacilityInteractables,
+    getPetInteractables,
+    getPetPosition,
     triggerBossHit,
     showChatBubble,
     update,

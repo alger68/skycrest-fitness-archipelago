@@ -61,6 +61,158 @@ export const MYSTERY_SOLVE_ENERGY = 80;
 export const DEFAULT_DEMO_CODE = 'DEMO01';
 export const AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
 export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
+export const LUCKY_EXERCISES = ['伸展', '健走', '深蹲', '跑步', '瑜珈', '重訓', '開合跳'];
+
+export function getTaipeiDateKey(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const t = new Date(d.getTime() + 8 * 60 * 60 * 1000);
+  const y = t.getUTCFullYear();
+  const m = String(t.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(t.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function ensureRoomPet(room, nowMs = Date.now()) {
+  if (!room.pet || typeof room.pet !== 'object') {
+    room.pet = {
+      name: '小肝守護狐',
+      xp: 0,
+      lastFedAt: room.createdAt || new Date(nowMs).toISOString(),
+      pettedByDate: {},
+    };
+  }
+  if (!Number.isFinite(Number(room.pet.xp))) room.pet.xp = 0;
+  if (!room.pet.name) room.pet.name = '小肝守護狐';
+  if (!room.pet.pettedByDate || typeof room.pet.pettedByDate !== 'object') {
+    room.pet.pettedByDate = {};
+  }
+  return room.pet;
+}
+
+function serializeGuardianPet(room, nowMs = Date.now()) {
+  const pet = ensureRoomPet(room, nowMs);
+  const xp = Math.max(0, Math.round(Number(pet.xp) || 0));
+  let stage = 1;
+  let stageTitle = '🥚 守護靈蛋';
+  let nextStageXp = 150;
+  if (xp >= 900) {
+    stage = 4;
+    stageTitle = '🐉 天際星光神獸';
+    nextStageXp = null;
+  } else if (xp >= 450) {
+    stage = 3;
+    stageTitle = '✨ 翠光靈狐';
+    nextStageXp = 900;
+  } else if (xp >= 150) {
+    stage = 2;
+    stageTitle = '🦊 元氣小狐';
+    nextStageXp = 450;
+  }
+
+  const lastFedMs = pet.lastFedAt ? Date.parse(pet.lastFedAt) : NaN;
+  const hoursSinceFed = Number.isFinite(lastFedMs) ? (nowMs - lastFedMs) / (60 * 60 * 1000) : 48;
+  let mood = 'happy';
+  let quote = '「今天大家都超棒的！感受到滿滿的元氣光波～」';
+  if (hoursSinceFed > 72) {
+    mood = 'sleepy';
+    quote = '「呼嚕嚕…好久沒看到大家打卡了，快來叫醒我一起動！」';
+  } else if (hoursSinceFed > 24) {
+    mood = 'hungry';
+    quote = '「肚子有點咕嚕咕嚕叫…快用 5 分鐘伸展餵我吃能量吧！」';
+  }
+
+  const todayKey = getTaipeiDateKey(new Date(nowMs));
+  const pettedTodayIds = Array.isArray(pet.pettedByDate[todayKey])
+    ? [...new Set(pet.pettedByDate[todayKey].map(String))]
+    : [];
+
+  return {
+    name: pet.name,
+    stage,
+    stageTitle,
+    xp,
+    nextStageXp,
+    mood,
+    quote,
+    pettedTodayIds,
+  };
+}
+
+function serializeDailyQuests(room, workouts, cheers, nowMs = Date.now()) {
+  const dateKey = getTaipeiDateKey(new Date(nowMs));
+  const claimedMap = room.claimedDailyQuests && typeof room.claimedDailyQuests === 'object'
+    ? room.claimedDailyQuests
+    : {};
+  const claimedToday = Array.isArray(claimedMap[dateKey]) ? claimedMap[dateKey] : [];
+
+  const todayWorkouts = workouts.filter((w) => {
+    const ts = Date.parse(w.createdAt);
+    return Number.isFinite(ts) && getTaipeiDateKey(new Date(ts)) === dateKey;
+  });
+  const distinctMembers = new Set(todayWorkouts.map((w) => w.memberId).filter(Boolean));
+  const todayPhotoCount = todayWorkouts.filter((w) => Boolean(w.photoDataUrl)).length;
+
+  let todayCheerOrCommentCount = cheers.filter((c) => {
+    const ts = Date.parse(c.createdAt);
+    return Number.isFinite(ts) && getTaipeiDateKey(new Date(ts)) === dateKey;
+  }).length;
+  for (const w of workouts) {
+    for (const cmt of w.comments || []) {
+      const ts = Date.parse(cmt.createdAt);
+      if (Number.isFinite(ts) && getTaipeiDateKey(new Date(ts)) === dateKey) {
+        todayCheerOrCommentCount += 1;
+      }
+    }
+  }
+
+  const items = [
+    {
+      id: 'relay_2',
+      title: '雙人接力打卡',
+      icon: '🤝',
+      desc: '今日 2 位不同成員完成運動打卡',
+      progress: distinctMembers.size,
+      target: 2,
+      completed: distinctMembers.size >= 2,
+      claimed: claimedToday.includes('relay_2'),
+      rewardText: '+60 能量 ＆ 魔王 -60 HP',
+    },
+    {
+      id: 'photo_1',
+      title: '今日實拍認證',
+      icon: '📸',
+      desc: '今日團隊上傳 1 張真實運動照片',
+      progress: todayPhotoCount,
+      target: 1,
+      completed: todayPhotoCount >= 1,
+      claimed: claimedToday.includes('photo_1'),
+      rewardText: '+40 能量 ＆ +1 解密線索',
+    },
+    {
+      id: 'cheer_1',
+      title: '暖心救援打氣',
+      icon: '❤️',
+      desc: '今日送出 1 次鼓勵或照片留言',
+      progress: todayCheerOrCommentCount,
+      target: 1,
+      completed: todayCheerOrCommentCount >= 1,
+      claimed: claimedToday.includes('cheer_1'),
+      rewardText: '+30 能量 ＆ 守護獸 +25 XP',
+    },
+  ];
+
+  const allCompleted = items.every((q) => q.completed);
+  const chestClaimed = claimedToday.includes('golden_chest');
+  const canClaimChest = allCompleted && !chestClaimed;
+
+  return {
+    dateKey,
+    items,
+    allCompleted,
+    chestClaimed,
+    canClaimChest,
+  };
+}
 
 function sanitizeAvatarStyle(style) {
   const s = String(style || '').trim().toLowerCase();
@@ -1002,6 +1154,15 @@ function createDemoRoom(nowMs = Date.now()) {
     },
     customMysteries: [],
     builtFacilities: ['campfire'],
+    claimedDailyQuests: {},
+    hotspringRestByDate: {},
+    dailyFortune: null,
+    pet: {
+      name: '小肝守護狐',
+      xp: 180,
+      lastFedAt: hoursAgo(6),
+      pettedByDate: {},
+    },
     weeklyBoss: createSeededDemoBoss(nowMs),
     bossHistory: [],
     members,
@@ -1101,6 +1262,7 @@ function serializeRoom(room, nowMs = Date.now()) {
       isOnline,
       livePos,
       badges,
+      hasStreakShield: Boolean(m.hasStreakShield),
       avatarColor: m.avatarColor || '#38bdf8',
       avatarStyle: sanitizeAvatarStyle(m.avatarStyle),
       weeklyGoalMins: Number(m.weeklyGoalMins) || 120,
@@ -1126,6 +1288,10 @@ function serializeRoom(room, nowMs = Date.now()) {
       }))
     : [];
 
+  const todayKey = getTaipeiDateKey(new Date(nowMs));
+  const dailyFortune =
+    room.dailyFortune && room.dailyFortune.dateKey === todayKey ? room.dailyFortune : null;
+
   return {
     code: room.code,
     name: room.name,
@@ -1140,6 +1306,9 @@ function serializeRoom(room, nowMs = Date.now()) {
     stuckCount,
     availableWeeks,
     facilities,
+    dailyQuests: serializeDailyQuests(room, workouts, cheers, nowMs),
+    guardianPet: serializeGuardianPet(room, nowMs),
+    dailyFortune,
     weeklyBoss,
     mysteries: serializeMysteries(room),
     members,
@@ -1281,6 +1450,18 @@ class RoomStore {
         demo.builtFacilities = ['campfire'];
         migrated = true;
       }
+      if (!demo.pet) {
+        demo.pet = seeded.pet;
+        migrated = true;
+      }
+      if (!demo.claimedDailyQuests) {
+        demo.claimedDailyQuests = {};
+        migrated = true;
+      }
+      if (!demo.hotspringRestByDate) {
+        demo.hotspringRestByDate = {};
+        migrated = true;
+      }
       for (const seededMem of seeded.members) {
         const existingMem = (demo.members || []).find((m) => m.id === seededMem.id);
         if (existingMem && !existingMem.avatarStyle) {
@@ -1358,6 +1539,15 @@ class RoomStore {
       mysteries: { cluesFound: 0, discoveredRelics: [], solvedChapters: [] },
       customMysteries: [],
       builtFacilities: [],
+      claimedDailyQuests: {},
+      hotspringRestByDate: {},
+      dailyFortune: null,
+      pet: {
+        name: '小肝守護狐',
+        xp: 0,
+        lastFedAt: nowIso,
+        pettedByDate: {},
+      },
       weeklyBoss: createFreshWeeklyBoss(getIsoWeekKey(new Date(nowMs)), 1),
       bossHistory: [],
       members: [member],
@@ -1445,12 +1635,24 @@ class RoomStore {
     const hasPhoto = Boolean(photoCheck.value);
     const photoBonus = hasPhoto ? PHOTO_ENERGY_BONUS : 0;
     const cluesGained = hasPhoto ? 2 : 1;
-    const energyGained = computeWorkoutEnergy(safeMinutes, safeReps) + photoBonus;
+    const baseEnergy = computeWorkoutEnergy(safeMinutes, safeReps);
+    const todayKey = getTaipeiDateKey(new Date(nowMs));
+    const isLucky2x = Boolean(
+      room.dailyFortune &&
+        room.dailyFortune.dateKey === todayKey &&
+        safeExercise === room.dailyFortune.exercise
+    );
+    const luckyBonus = isLucky2x ? baseEnergy : 0;
+    const energyGained = baseEnergy + luckyBonus + photoBonus;
 
     const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
     room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
     const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
     const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+    const pet = ensureRoomPet(room, nowMs);
+    pet.xp = (Number(pet.xp) || 0) + energyGained;
+    pet.lastFedAt = nowIso;
 
     const mysteries = ensureRoomMysteries(room);
     mysteries.cluesFound += cluesGained;
@@ -1491,6 +1693,8 @@ class RoomStore {
       reactions: {},
       comments: [],
       energyGained,
+      luckyBonus,
+      isLucky2x,
       cluesGained,
       createdAt: nowIso,
     };
@@ -1505,6 +1709,8 @@ class RoomStore {
       workout,
       energyGained,
       photoBonus,
+      luckyBonus,
+      isLucky2x,
       cluesGained,
       newlyUnlockedIsland,
       bossDamage,
@@ -1633,6 +1839,10 @@ class RoomStore {
     room.teamEnergy = (Number(room.teamEnergy) || 0) + CHEER_ENERGY_BOOST;
     const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
     const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+    const pet = ensureRoomPet(room, nowMs);
+    pet.xp = (Number(pet.xp) || 0) + 10;
+    pet.lastFedAt = nowIso;
 
     const bossDamage = applyBossDamage(
       room,
@@ -2025,6 +2235,237 @@ class RoomStore {
       room: serializeRoom(room),
     };
   }
+
+  claimDailyQuest(code, questId, { memberId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const validIds = ['relay_2', 'photo_1', 'cheer_1', 'golden_chest'];
+    const cleanId = String(questId || '').trim();
+    if (!validIds.includes(cleanId)) {
+      return { error: 'Quest not found', status: 404 };
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const workouts = Array.isArray(room.workouts) ? room.workouts.map(normalizeWorkout) : [];
+    const cheers = Array.isArray(room.cheers) ? room.cheers : [];
+    const status = serializeDailyQuests(room, workouts, cheers, nowMs);
+
+    if (!room.claimedDailyQuests || typeof room.claimedDailyQuests !== 'object') {
+      room.claimedDailyQuests = {};
+    }
+    const dateKey = status.dateKey;
+    if (!Array.isArray(room.claimedDailyQuests[dateKey])) {
+      room.claimedDailyQuests[dateKey] = [];
+    }
+
+    const member = (room.members || []).find((m) => m.id === memberId) || room.members[0] || null;
+    const actorId = member ? member.id : String(memberId || 'guest');
+    const actorName = member ? member.name : '同伴';
+
+    if (cleanId === 'golden_chest') {
+      const rewardText = '+100 能量 ＆ 魔王暴擊 -100 HP';
+      if (status.chestClaimed) {
+        return { ok: true, alreadyClaimed: true, rewardText, energyGained: 0, room: serializeRoom(room, nowMs) };
+      }
+      if (!status.allCompleted) {
+        return { error: '需先完成今日全部 3 項接力任務才能開啟黃金寶箱！', status: 400 };
+      }
+      room.claimedDailyQuests[dateKey].push('golden_chest');
+      const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + 100;
+      const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
+      const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+      const bossDamage = applyBossDamage(
+        room,
+        { memberId: actorId, memberName: actorName, amount: 100, source: 'golden_chest', isCrit: true, label: '開啟每日黃金寶箱' },
+        nowMs
+      );
+      room.updatedAt = nowIso;
+      this.persistRoom(room);
+      return {
+        ok: true,
+        alreadyClaimed: false,
+        rewardText,
+        energyGained: 100,
+        newlyUnlockedIsland,
+        bossDamage,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+
+    const quest = status.items.find((q) => q.id === cleanId);
+    if (quest.claimed) {
+      return { ok: true, alreadyClaimed: true, rewardText: quest.rewardText, energyGained: 0, room: serializeRoom(room, nowMs) };
+    }
+    if (!quest.completed) {
+      return { error: '任務尚未達成條件，再加油一下！', status: 400 };
+    }
+
+    room.claimedDailyQuests[dateKey].push(cleanId);
+    let energyGained = 0;
+    let bossDamage = null;
+
+    if (cleanId === 'relay_2') {
+      energyGained = 60;
+      bossDamage = applyBossDamage(
+        room,
+        { memberId: actorId, memberName: actorName, amount: 60, source: 'quest', isCrit: false, label: '完成雙人接力打卡' },
+        nowMs
+      );
+    } else if (cleanId === 'photo_1') {
+      energyGained = 40;
+      const mysteries = ensureRoomMysteries(room);
+      mysteries.cluesFound += 1;
+    } else if (cleanId === 'cheer_1') {
+      energyGained = 30;
+      const pet = ensureRoomPet(room, nowMs);
+      pet.xp = (Number(pet.xp) || 0) + 25;
+      pet.lastFedAt = nowIso;
+    }
+
+    const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
+    room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
+    const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
+    const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+    room.updatedAt = nowIso;
+    this.persistRoom(room);
+    return {
+      ok: true,
+      alreadyClaimed: false,
+      rewardText: quest.rewardText,
+      energyGained,
+      newlyUnlockedIsland,
+      bossDamage,
+      room: serializeRoom(room, nowMs),
+    };
+  }
+
+  interactPet(code, { memberId, action, name } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const pet = ensureRoomPet(room, nowMs);
+
+    if (action === 'rename') {
+      const cleanName = String(name || '').trim().slice(0, 16);
+      if (!cleanName) return { error: 'name is required', status: 400 };
+      pet.name = cleanName;
+      room.updatedAt = nowIso;
+      this.persistRoom(room);
+      return { ok: true, room: serializeRoom(room, nowMs) };
+    }
+
+    if (action === 'pet') {
+      const todayKey = getTaipeiDateKey(new Date(nowMs));
+      if (!Array.isArray(pet.pettedByDate[todayKey])) {
+        pet.pettedByDate[todayKey] = [];
+      }
+      const actorId = String(memberId || 'guest').trim() || 'guest';
+      if (pet.pettedByDate[todayKey].includes(actorId)) {
+        return {
+          ok: true,
+          alreadyPetted: true,
+          message: '今天已經摸過守護獸囉，明天再來！',
+          room: serializeRoom(room, nowMs),
+        };
+      }
+      pet.pettedByDate[todayKey].push(actorId);
+      pet.xp = (Number(pet.xp) || 0) + 15;
+      pet.lastFedAt = nowIso;
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + 5;
+      room.updatedAt = nowIso;
+      this.persistRoom(room);
+      return {
+        ok: true,
+        alreadyPetted: false,
+        message: '💕 守護獸開心地搖尾巴！+15 經驗 ＆ +5 團隊能量',
+        room: serializeRoom(room, nowMs),
+      };
+    }
+
+    return { error: 'Unsupported pet action', status: 400 };
+  }
+
+  drawCampfireFortune(code, { memberId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const nowMs = Date.now();
+    const todayKey = getTaipeiDateKey(new Date(nowMs));
+    if (room.dailyFortune && room.dailyFortune.dateKey === todayKey) {
+      return {
+        ok: true,
+        alreadyDrawn: true,
+        fortune: room.dailyFortune,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+
+    const member = (room.members || []).find((m) => m.id === memberId) || null;
+    const drawnBy = member ? member.name : '旅人';
+    const exercise = LUCKY_EXERCISES[Math.floor(Math.random() * LUCKY_EXERCISES.length)];
+    const fortune = {
+      dateKey: todayKey,
+      exercise,
+      luckyTip: `今日營火幸運運動「${exercise}」：打卡可獲得 2× 雙倍基礎能量！`,
+      drawnBy,
+    };
+
+    room.dailyFortune = fortune;
+    room.updatedAt = new Date(nowMs).toISOString();
+    this.persistRoom(room);
+    return {
+      ok: true,
+      alreadyDrawn: false,
+      fortune,
+      room: serializeRoom(room, nowMs),
+    };
+  }
+
+  useHotSpring(code, { memberId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const nowMs = Date.now();
+    const todayKey = getTaipeiDateKey(new Date(nowMs));
+    if (!room.hotspringRestByDate || typeof room.hotspringRestByDate !== 'object') {
+      room.hotspringRestByDate = {};
+    }
+    if (!Array.isArray(room.hotspringRestByDate[todayKey])) {
+      room.hotspringRestByDate[todayKey] = [];
+    }
+
+    const actorId = String(memberId || 'guest').trim() || 'guest';
+    if (room.hotspringRestByDate[todayKey].includes(actorId)) {
+      return {
+        ok: true,
+        alreadyRested: true,
+        message: '♨️ 今天已經泡過星空溫泉囉，連勝護盾生效中！',
+        room: serializeRoom(room, nowMs),
+      };
+    }
+
+    room.hotspringRestByDate[todayKey].push(actorId);
+    room.teamEnergy = (Number(room.teamEnergy) || 0) + 10;
+    const member = (room.members || []).find((m) => m.id === actorId);
+    if (member) {
+      member.hasStreakShield = true;
+    }
+    room.updatedAt = new Date(nowMs).toISOString();
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      alreadyRested: false,
+      message: '♨️ 泡完星空溫泉元氣滿滿！+10 能量 ＆ 獲得連勝護盾！',
+      room: serializeRoom(room, nowMs),
+    };
+  }
 }
 
 function setCorsHeaders(res) {
@@ -2265,6 +2706,59 @@ export function createAppServer({
           const facilityId = decodeURIComponent(facilityBuildMatch[2]);
           await readJsonBody(req);
           const result = store.buildFacility(code, facilityId);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const campfireFortuneMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/facilities\/campfire\/fortune$/);
+        if (method === 'POST' && campfireFortuneMatch) {
+          const code = decodeURIComponent(campfireFortuneMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.drawCampfireFortune(code, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const hotspringRestMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/facilities\/hotspring\/rest$/);
+        if (method === 'POST' && hotspringRestMatch) {
+          const code = decodeURIComponent(hotspringRestMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.useHotSpring(code, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const questClaimMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/quests\/([^/]+)\/claim$/);
+        if (method === 'POST' && questClaimMatch) {
+          const code = decodeURIComponent(questClaimMatch[1]);
+          const questId = decodeURIComponent(questClaimMatch[2]);
+          const body = await readJsonBody(req);
+          const result = store.claimDailyQuest(code, questId, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const petInteractMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/pet\/interact$/);
+        if (method === 'POST' && petInteractMatch) {
+          const code = decodeURIComponent(petInteractMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.interactPet(code, body);
           if (result.error) {
             sendJson(res, result.status || 400, { error: result.error });
             return;

@@ -97,6 +97,11 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     // v10: Island theme default on DEMO01
     assert.deepEqual(ISLAND_THEMES, ['emerald', 'sakura', 'glacier', 'oasis']);
     assert.equal(body.islandTheme, 'emerald', 'DEMO01 should default islandTheme to emerald');
+
+    // v11: Daily Quests & Guardian Spirit Pet on DEMO01
+    assert.ok(body.dailyQuests && Array.isArray(body.dailyQuests.items) && body.dailyQuests.items.length === 3);
+    assert.ok(body.guardianPet && body.guardianPet.stage === 2, 'DEMO01 guardianPet should start at Stage 2');
+    assert.equal(body.guardianPet.stageTitle, '🦊 元氣小狐');
   });
 
   // 2. POST /api/rooms (create a new room)
@@ -739,5 +744,97 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     const persisted = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
     assert.equal(persisted.status, 200);
     assert.equal(persisted.body.islandTheme, 'oasis', 'Last selected islandTheme should persist in GET');
+  });
+
+  // 20. v11: Daily Quests claim (idempotent), Guardian Pet interact (pet + rename), Campfire 2x Fortune, Hot Spring Shield
+  await t.test('v11 daily quests claim, guardian pet interact, campfire 2x fortune, and hotspring shield work end-to-end', async () => {
+    const before = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    assert.equal(before.status, 200);
+    assert.ok(before.body.dailyQuests && before.body.dailyQuests.items.length === 3);
+    assert.ok(before.body.guardianPet && typeof before.body.guardianPet.xp === 'number');
+
+    // 1) Daily Quest claim: photo_1 was completed earlier in this room -> claim idempotently (+40 energy)
+    const energyBeforeClaim = before.body.teamEnergy;
+    const claim1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/quests/photo_1/claim`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId }),
+    });
+    assert.equal(claim1.status, 200);
+    assert.equal(claim1.body.ok, true);
+    assert.equal(claim1.body.alreadyClaimed, false);
+    assert.equal(claim1.body.energyGained, 40);
+    assert.equal(claim1.body.room.teamEnergy, energyBeforeClaim + 40);
+
+    const claim2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/quests/photo_1/claim`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId }),
+    });
+    assert.equal(claim2.status, 200);
+    assert.equal(claim2.body.alreadyClaimed, true);
+    assert.equal(claim2.body.energyGained, 0);
+
+    // 2) Guardian Pet interact: pet (+15 XP, +5 energy once/day) + rename
+    const xpBeforePet = claim2.body.room.guardianPet.xp;
+    const energyBeforePet = claim2.body.room.teamEnergy;
+    const pet1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/pet/interact`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId, action: 'pet' }),
+    });
+    assert.equal(pet1.status, 200);
+    assert.equal(pet1.body.ok, true);
+    assert.equal(pet1.body.alreadyPetted, false);
+    assert.equal(pet1.body.room.guardianPet.xp, xpBeforePet + 15);
+    assert.equal(pet1.body.room.teamEnergy, energyBeforePet + 5);
+
+    const pet2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/pet/interact`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId, action: 'pet' }),
+    });
+    assert.equal(pet2.status, 200);
+    assert.equal(pet2.body.alreadyPetted, true);
+
+    const renameRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/pet/interact`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId, action: 'rename', name: '橘子護肝狐' }),
+    });
+    assert.equal(renameRes.status, 200);
+    assert.equal(renameRes.body.room.guardianPet.name, '橘子護肝狐');
+
+    // 3) Campfire Fortune -> draw lucky exercise + verify 2x base energy bonus on matching workout
+    const fortuneRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/facilities/campfire/fortune`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId }),
+    });
+    assert.equal(fortuneRes.status, 200);
+    assert.equal(fortuneRes.body.ok, true);
+    assert.ok(fortuneRes.body.fortune && fortuneRes.body.fortune.exercise);
+    const luckyEx = fortuneRes.body.fortune.exercise;
+
+    const luckyWk = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: founderId,
+        exercise: luckyEx,
+        minutes: 10,
+        reps: 0,
+        mode: 'quick',
+      }),
+    });
+    assert.equal(luckyWk.status, 201);
+    assert.equal(luckyWk.body.isLucky2x, true);
+    assert.equal(luckyWk.body.luckyBonus, 100, '10 mins base energy (100) should be doubled (+100 luckyBonus)');
+    assert.equal(luckyWk.body.energyGained, 200);
+
+    // 4) Hot Spring Streak Shield (+10 energy once/day + hasStreakShield)
+    const energyBeforeSpring = luckyWk.body.room.teamEnergy;
+    const springRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/facilities/hotspring/rest`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: founderId }),
+    });
+    assert.equal(springRes.status, 200);
+    assert.equal(springRes.body.ok, true);
+    assert.equal(springRes.body.alreadyRested, false);
+    assert.equal(springRes.body.room.teamEnergy, energyBeforeSpring + 10);
+    assert.equal(springRes.body.room.members.find((m) => m.id === founderId).hasStreakShield, true);
   });
 });

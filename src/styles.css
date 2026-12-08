@@ -1356,14 +1356,17 @@ textarea {
   padding: 0 calc(12px + var(--safe-right)) 4px calc(12px + var(--safe-left));
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 6px;
 }
 
 .boss-hud-pill {
-  width: min(100%, 480px);
+  flex: 1 1 auto;
+  max-width: 440px;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 12px;
+  gap: 8px;
+  padding: 6px 11px;
   border-radius: var(--radius-pill);
   border: 1px solid rgba(244, 63, 94, 0.45);
   background: linear-gradient(135deg, rgba(30, 15, 42, 0.72), rgba(15, 23, 42, 0.72));
@@ -1375,6 +1378,15 @@ textarea {
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.quests-hud-pill {
+  position: relative;
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+  border-color: rgba(251, 191, 36, 0.45);
+  flex-shrink: 0;
 }
 
 .boss-hud-pill:hover {
@@ -2123,6 +2135,55 @@ body.scenic-mode #hud-root .interactive {
 .theme-card-ico {
   font-size: 20px;
   line-height: 1;
+}
+
+/* ==========================================================================
+   v11: Guardian Pet Card, Daily Relay Quests & Lucky Fortune Banner
+   ========================================================================== */
+.lucky-banner {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(249, 115, 22, 0.16));
+  border: 1px solid rgba(251, 191, 36, 0.58);
+  color: #fef08a;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.pet-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(16, 185, 129, 0.15));
+  border-color: rgba(251, 191, 36, 0.48);
+}
+
+.pet-quote {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.5);
+  border-left: 3px solid #fbbf24;
+  font-size: 12px;
+  color: #fef3c7;
+  line-height: 1.45;
+}
+
+.quest-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quest-card.completed {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.14), rgba(56, 189, 248, 0.12));
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.quest-card.claimed {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(52, 211, 153, 0.4);
+  opacity: 0.85;
 }
 
 /* Photo Lightbox */

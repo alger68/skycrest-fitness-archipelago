@@ -23,6 +23,10 @@ import {
   sendChatMessage,
   buildFacility,
   updateIslandTheme,
+  claimDailyQuest,
+  interactPet,
+  drawCampfireFortune,
+  useHotSpring,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -220,6 +224,7 @@ const state = {
   chatReplyTo: null, // { memberId, memberName } | null
   seenMessageIds: new Set(),
   lastPlayerPose: null,
+  bossTab: 'raid', // 'raid' | 'quests'
 };
 
 const virtualInput = { moveX: 0, moveY: 0, jump: false, boost: false };
@@ -431,21 +436,26 @@ function toggleCamera() {
 // ============================================================================
 function openSheet(name) {
   closeSheets(true);
-  state.activeSheet = name;
-  const sheetEl = $(`sheet-${name}`);
+  const resolvedName = name === 'quests' ? 'boss' : name;
+  state.activeSheet = resolvedName;
+  const sheetEl = $(`sheet-${resolvedName}`);
   if (!sheetEl) return;
   $('sheet-backdrop').classList.add('open');
   sheetEl.classList.add('open');
   sheetEl.setAttribute('aria-hidden', 'false');
   audio.playUiTap();
 
-  if (name === 'team') renderTeamSheet();
-  if (name === 'workout') renderWorkoutSheet();
-  if (name === 'room') renderRoomSheet();
-  if (name === 'mystery') renderMysterySheet();
-  if (name === 'boss') renderBossSheet();
-  if (name === 'journal') renderJournalSheet();
-  if (name === 'chat') {
+  if (resolvedName === 'team') renderTeamSheet();
+  if (resolvedName === 'workout') renderWorkoutSheet();
+  if (resolvedName === 'room') renderRoomSheet();
+  if (resolvedName === 'mystery') renderMysterySheet();
+  if (resolvedName === 'boss') {
+    switchBossTab(name === 'quests' ? 'quests' : state.bossTab || 'raid', true);
+    renderBossSheet();
+    renderQuestsAndPet();
+  }
+  if (resolvedName === 'journal') renderJournalSheet();
+  if (resolvedName === 'chat') {
     markChatMessagesSeen();
     renderChatSheet(true);
   }
@@ -498,7 +508,10 @@ function applyRoomData(data) {
   if (state.activeSheet === 'workout') renderWorkoutSheet();
   if (state.activeSheet === 'room') renderRoomSheet();
   if (state.activeSheet === 'mystery') renderMysterySheet();
-  if (state.activeSheet === 'boss') renderBossSheet();
+  if (state.activeSheet === 'boss') {
+    renderBossSheet();
+    renderQuestsAndPet();
+  }
   if (state.activeSheet === 'journal') renderJournalSheet();
   if (state.activeSheet === 'chat') {
     markChatMessagesSeen();
@@ -592,6 +605,16 @@ function renderTopHud() {
   if (jDot) {
     const anyBuildable = (room.facilities?.items || []).some((f) => f.canBuild);
     jDot.classList.toggle('hidden', !anyBuildable);
+  }
+
+  // Daily Quests claimable dot next to Boss HP strip
+  const qDot = $('quests-dot');
+  const dq = room.dailyQuests;
+  if (qDot && dq) {
+    const anyClaimable =
+      Boolean(dq.canClaimChest) ||
+      (dq.items || []).some((q) => q.completed && !q.claimed);
+    qDot.classList.toggle('hidden', !anyClaimable);
   }
 
   // Top Weekly Boss HP Strip
@@ -1293,15 +1316,31 @@ function updateEnergyPreview() {
   const mins = Math.max(0, Number($('input-minutes').value) || 0);
   const reps = Math.max(0, Number($('input-reps').value) || 0);
   const base = Math.max(15, Math.round(mins * 10 + reps * 0.5));
+  const luckyEx = state.room?.dailyFortune?.exercise;
+  const isLucky = Boolean(luckyEx && state.selectedExercise === luckyEx);
+  const luckyBonus = isLucky ? base : 0;
   const photoBonus = state.pendingPhotoDataUrl ? 25 : 0;
   const clues = state.pendingPhotoDataUrl ? 2 : 1;
-  $('energy-preview').textContent = `預計獲得 +${base + photoBonus} 團隊能量 & +${clues} 解密線索碎片`;
+  const luckyTag = isLucky ? '（🎋 2× 幸運加倍！）' : '';
+  $('energy-preview').textContent = `預計獲得 +${base + luckyBonus + photoBonus} 團隊能量${luckyTag} & +${clues} 解密線索碎片`;
 }
 
 function renderWorkoutSheet() {
   const me = getActiveMember();
   const isStuck = Boolean(me && (me.isStuck || me.isManualStuck || me.autoStuck));
   $('clear-stuck-wrap').classList.toggle('hidden', !isStuck);
+
+  const luckyEx = state.room?.dailyFortune?.exercise;
+  const luckyBanner = $('lucky-workout-banner');
+  if (luckyBanner) {
+    if (luckyEx) {
+      $('lucky-workout-name').textContent = luckyEx;
+      luckyBanner.classList.remove('hidden');
+    } else {
+      luckyBanner.classList.add('hidden');
+    }
+  }
+
   updateEnergyPreview();
   renderTimerDisplay();
 }
@@ -1831,6 +1870,163 @@ function renderBossSheet() {
   }
 }
 
+const FACILITY_PLAY_LABELS = {
+  campfire: '🎋 抽今日幸運運動籤 (2× 能量)',
+  hotspring: '♨️ 泡溫泉領連勝護盾 (+10 能量)',
+  ferris: '🎡 搭摩天輪高空賞景',
+};
+
+function switchBossTab(tab, silent = false) {
+  state.bossTab = tab === 'quests' ? 'quests' : 'raid';
+  const isRaid = state.bossTab === 'raid';
+  $('tab-boss-raid')?.classList.toggle('active', isRaid);
+  $('tab-boss-raid')?.setAttribute('aria-selected', String(isRaid));
+  $('tab-boss-quests')?.classList.toggle('active', !isRaid);
+  $('tab-boss-quests')?.setAttribute('aria-selected', String(!isRaid));
+  $('panel-boss-raid')?.classList.toggle('hidden', !isRaid);
+  $('panel-boss-quests')?.classList.toggle('hidden', isRaid);
+  if (!silent) audio.playUiTap();
+}
+
+function renderQuestsAndPet() {
+  const room = state.room;
+  if (!room) return;
+  const me = getActiveMember();
+
+  // Guardian Spirit Pet
+  const pet = room.guardianPet;
+  if (pet) {
+    const moodMap = {
+      happy: '✨ 活力滿滿',
+      hungry: '🍽️ 肚子咕嚕叫',
+      sleepy: '💤 餓到打瞌睡',
+    };
+    $('pet-stage-pill').textContent = `${pet.stageTitle || '🦊 元氣小狐'} · Stage ${pet.stage || 1}`;
+    $('pet-mood-pill').textContent = moodMap[pet.mood] || moodMap.happy;
+    $('pet-name').textContent = pet.name || '小肝守護狐';
+    const rawQuote = pet.quote ? String(pet.quote).trim() : '';
+    $('pet-quote').textContent = rawQuote
+      ? rawQuote.startsWith('「')
+        ? rawQuote
+        : `「${rawQuote}」`
+      : '';
+
+    const xp = pet.xp || 0;
+    const nextXp = pet.nextStageXp;
+    if (!nextXp) {
+      $('pet-xp-text').textContent = `${xp} XP（已滿級神獸！）`;
+      $('pet-xp-fill').style.width = '100%';
+    } else {
+      $('pet-xp-text').textContent = `${xp} / ${nextXp} XP`;
+      const pct = Math.max(5, Math.min(100, (xp / Math.max(1, nextXp)) * 100));
+      $('pet-xp-fill').style.width = `${pct.toFixed(1)}%`;
+    }
+
+    const alreadyPetted = Boolean(me && (pet.pettedTodayIds || []).includes(me.id));
+    const petBtn = $('btn-pet-stroke');
+    if (petBtn) {
+      petBtn.textContent = alreadyPetted ? '💕 今日已摸摸（再互動）' : '💕 摸摸守護獸 (+15 XP)';
+    }
+  }
+
+  // Daily Team Relay Quests
+  const dq = room.dailyQuests;
+  const listEl = $('daily-quests-list');
+  if (dq && listEl) {
+    listEl.innerHTML = '';
+    for (const q of dq.items || []) {
+      const pct = Math.min(100, Math.round(((q.progress || 0) / Math.max(1, q.target || 1)) * 100));
+      const card = document.createElement('div');
+      card.className = `card quest-card ${q.claimed ? 'claimed' : q.completed ? 'completed' : ''}`;
+      let rightEl = `<span class="mystery-status-pill locked">${q.progress || 0}/${q.target || 1}</span>`;
+      if (q.claimed) {
+        rightEl = '<span class="mystery-status-pill solved">✅ 已領取</span>';
+      } else if (q.completed) {
+        rightEl = `<button type="button" class="btn btn-sm btn-cheer" data-claim-quest="${escapeHtml(q.id)}">🎁 領取獎勵</button>`;
+      }
+
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <strong style="font-size:13px;">${escapeHtml(q.icon || '🎯')} ${escapeHtml(q.title)}</strong>
+          ${rightEl}
+        </div>
+        <div style="font-size:12px;color:var(--text-secondary);">${escapeHtml(q.desc || '')} · <span style="color:var(--amber);">${escapeHtml(q.rewardText || '')}</span></div>
+        <div class="progress-track" style="height:6px;">
+          <div class="progress-fill" style="width:${pct}%;"></div>
+        </div>
+      `;
+      listEl.appendChild(card);
+    }
+
+    const chestBtn = $('btn-claim-golden-chest');
+    if (chestBtn) {
+      if (dq.chestClaimed) {
+        chestBtn.disabled = true;
+        chestBtn.textContent = '🏆 今日黃金寶箱已領取！';
+      } else if (dq.canClaimChest) {
+        chestBtn.disabled = false;
+        chestBtn.textContent = '🏆 開啟每日黃金寶箱（+100 能量 & 暴擊）';
+      } else {
+        chestBtn.disabled = true;
+        chestBtn.textContent = '🔒 完成全部 3 項每日任務即可開啟黃金寶箱';
+      }
+    }
+  }
+}
+
+async function handleFacilityAction(facilityId) {
+  const me = getActiveMember();
+  if (facilityId === 'campfire') {
+    try {
+      const res = await drawCampfireFortune(state.roomCode, me?.id);
+      applyRoomData(res);
+      audio.playCrystal();
+      const f = res.fortune;
+      showToast(
+        `🎋 今日營火幸運運動：${f?.exercise || '伸展'}（打卡雙倍基礎能量！）${f?.luckyTip ? ` — ${f.luckyTip}` : ''}`,
+        'cheer'
+      );
+    } catch (err) {
+      showToast(`抽籤失敗：${err.message}`, 'warn');
+    }
+    return;
+  }
+
+  if (facilityId === 'hotspring') {
+    try {
+      const res = await useHotSpring(state.roomCode, me?.id);
+      applyRoomData(res);
+      audio.playCrystal();
+      showToast(res.message || '♨️ 泡完星空溫泉！獲得連勝護盾 & +10 團隊能量！', 'success');
+    } catch (err) {
+      showToast(`泡溫泉失敗：${err.message}`, 'warn');
+    }
+    return;
+  }
+
+  if (facilityId === 'ferris') {
+    const pos = world.getFacilityPosition?.('ferris');
+    closeSheets(true);
+    if (pos) {
+      player.focusOnPosition(pos.clone().add(new THREE.Vector3(0, 12, 0)));
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    audio.playUiTap();
+    showToast('🎡 正在摩天輪最高點俯瞰整座群島！', 'success');
+    return;
+  }
+
+  const pos = world.getFacilityPosition?.(facilityId);
+  if (pos) {
+    player.focusOnPosition(pos);
+    state.cameraMode = 'orbit';
+    updateCameraButton();
+  }
+  closeSheets();
+  showToast('📍 鏡頭已飛往島嶼地標！');
+}
+
 // ============================================================================
 // Sheet 6: Island Chat Room (3D Speech Bubbles)
 // ============================================================================
@@ -2008,8 +2204,12 @@ function renderJournalSheet() {
         : f.canBuild
           ? '<span class="mystery-status-pill ready">✨ 可建造！</span>'
           : `<span class="mystery-status-pill locked">🔒 需 ${f.unlockEnergy} 能量</span>`;
+      const playLabel = FACILITY_PLAY_LABELS[f.id];
       const actionHtml = f.built
-        ? `<button type="button" class="btn btn-sm" data-visit-facility="${escapeHtml(f.id)}">📍 飛去參觀</button>`
+        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${playLabel ? `<button type="button" class="btn btn-sm btn-primary" data-play-facility="${escapeHtml(f.id)}">${playLabel}</button>` : ''}
+            <button type="button" class="btn btn-sm" data-visit-facility="${escapeHtml(f.id)}">📍 飛去參觀</button>
+          </div>`
         : f.canBuild
           ? `<button type="button" class="btn btn-sm btn-cheer" data-build-facility="${escapeHtml(f.id)}">🏗️ 立即建造！</button>`
           : '';
@@ -2235,8 +2435,17 @@ canvas.addEventListener('pointerup', (e) => {
   const mysteryInteractables = world.getMysteryInteractables ? world.getMysteryInteractables() : [];
   const bossInteractables = world.getBossInteractables ? world.getBossInteractables() : [];
   const loreInteractables = world.getLoreInteractables ? world.getLoreInteractables() : [];
+  const petInteractables = world.getPetInteractables ? world.getPetInteractables() : [];
+  const facilityInteractables = world.getFacilityInteractables ? world.getFacilityInteractables() : [];
   const hits = raycaster.intersectObjects(
-    [...memberInteractables, ...mysteryInteractables, ...bossInteractables, ...loreInteractables],
+    [
+      ...memberInteractables,
+      ...mysteryInteractables,
+      ...bossInteractables,
+      ...loreInteractables,
+      ...petInteractables,
+      ...facilityInteractables,
+    ],
     true
   );
   if (!hits.length) return;
@@ -2246,6 +2455,8 @@ canvas.addEventListener('pointerup', (e) => {
   let chapterId = null;
   let hitBoss = false;
   let loreId = null;
+  let hitPet = false;
+  let facilityId = null;
   while (obj) {
     if (obj.userData?.type === 'member' && obj.userData.memberId) {
       memberId = obj.userData.memberId;
@@ -2261,6 +2472,14 @@ canvas.addEventListener('pointerup', (e) => {
     }
     if (obj.userData?.type === 'lore' && obj.userData.loreId) {
       loreId = obj.userData.loreId;
+      break;
+    }
+    if (obj.userData?.type === 'pet') {
+      hitPet = true;
+      break;
+    }
+    if (obj.userData?.type === 'facility' && obj.userData.facilityId) {
+      facilityId = obj.userData.facilityId;
       break;
     }
     obj = obj.parent;
@@ -2306,6 +2525,18 @@ canvas.addEventListener('pointerup', (e) => {
       updateCameraButton();
     }
     openLoreOverlay(loreId, { discover: true });
+  } else if (hitPet) {
+    const pos = world.getPetPosition?.();
+    if (pos) {
+      player.focusOnPosition(pos);
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    world.triggerPetHeartBurst?.();
+    audio.playCheer();
+    openSheet('quests');
+  } else if (facilityId) {
+    handleFacilityAction(facilityId);
   }
 });
 
@@ -2317,8 +2548,69 @@ function bindEvents() {
   $('btn-room').addEventListener('click', () => openSheet('room'));
   $('btn-copy-invite').addEventListener('click', copyInviteLink);
   $('btn-energy-info').addEventListener('click', () => openSheet('team'));
-  $('btn-boss-hud')?.addEventListener('click', () => openSheet('boss'));
+  $('btn-boss-hud')?.addEventListener('click', () => {
+    state.bossTab = 'raid';
+    openSheet('boss');
+  });
+  $('btn-quests-hud')?.addEventListener('click', () => openSheet('quests'));
+  $('tab-boss-raid')?.addEventListener('click', () => switchBossTab('raid'));
+  $('tab-boss-quests')?.addEventListener('click', () => switchBossTab('quests'));
   $('btn-boss-attack')?.addEventListener('click', () => openSheet('workout'));
+
+  // Guardian Pet & Daily Quests Interactions
+  $('btn-pet-stroke')?.addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) return;
+    world.triggerPetHeartBurst?.();
+    audio.playCheer();
+    try {
+      const res = await interactPet(state.roomCode, { memberId: me.id, action: 'pet' });
+      applyRoomData(res);
+      showToast(res.message || '💕 守護獸開心地搖尾巴！+15 XP & +5 能量', 'cheer');
+    } catch (err) {
+      showToast(`互動失敗：${err.message}`, 'warn');
+    }
+  });
+
+  $('btn-pet-find')?.addEventListener('click', () => {
+    const pos = world.getPetPosition?.();
+    if (pos) {
+      player.focusOnPosition(pos);
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    world.triggerPetHeartBurst?.();
+    closeSheets();
+    showToast('🦊 鏡頭已找到護肝守護獸！點擊牠可以隨時互動');
+  });
+
+  async function handleClaimQuest(questId) {
+    const me = getActiveMember();
+    if (!me || !questId) return;
+    try {
+      const res = await claimDailyQuest(state.roomCode, questId, me.id);
+      applyRoomData(res);
+      if (questId === 'golden_chest') {
+        audio.playIslandUnlock();
+        launchConfetti();
+        world.triggerBossHit?.(true);
+        showToast(res.rewardText || '🏆 開啟每日黃金寶箱！+100 團隊能量 & 暴擊魔王！', 'success');
+      } else {
+        audio.playWorkoutLogged();
+        if (res.bossDamage?.damage > 0) world.triggerBossHit?.(false);
+        showToast(`🎁 任務獎勵已領取！${res.rewardText || ''}`, 'success');
+      }
+    } catch (err) {
+      showToast(`領取失敗：${err.message}`, 'warn');
+    }
+  }
+
+  $('daily-quests-list')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-claim-quest]');
+    if (btn) handleClaimQuest(btn.dataset.claimQuest);
+  });
+
+  $('btn-claim-golden-chest')?.addEventListener('click', () => handleClaimQuest('golden_chest'));
   $('btn-sky').addEventListener('click', cycleSkyPreset);
   $('btn-camera').addEventListener('click', toggleCamera);
   const updateBgmBtn = () => {
@@ -2387,6 +2679,12 @@ function bindEvents() {
   });
 
   $('facility-list')?.addEventListener('click', async (e) => {
+    const playBtn = e.target.closest('[data-play-facility]');
+    if (playBtn) {
+      handleFacilityAction(playBtn.dataset.playFacility);
+      return;
+    }
+
     const visitBtn = e.target.closest('[data-visit-facility]');
     if (visitBtn) {
       const id = visitBtn.dataset.visitFacility;
@@ -2846,6 +3144,7 @@ function bindEvents() {
     $('exercise-chips').querySelectorAll('.chip').forEach((c) => c.classList.remove('selected'));
     chip.classList.add('selected');
     state.selectedExercise = chip.dataset.ex;
+    updateEnergyPreview();
     audio.playUiTap();
   });
 
@@ -3245,6 +3544,9 @@ window.__SKYCREST__ = {
   setIslandTheme(theme) {
     return world.setIslandTheme ? world.setIslandTheme(theme) : theme;
   },
+  openQuests() {
+    openSheet('quests');
+  },
   getState() {
     return {
       roomCode: state.roomCode,
@@ -3268,6 +3570,8 @@ window.__SKYCREST__ = {
       activeAvatarStyle: getActiveMember()?.avatarStyle ?? 'explorer',
       builtFacilities: state.room?.facilities?.builtIds ?? [],
       islandTheme: state.room?.islandTheme ?? world.getActiveIslandTheme?.() ?? 'emerald',
+      petStage: state.room?.guardianPet?.stage ?? 1,
+      luckyExercise: state.room?.dailyFortune?.exercise ?? null,
       offline: state.offline,
       activeSheet: state.activeSheet,
     };

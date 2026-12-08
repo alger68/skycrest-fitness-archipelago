@@ -93,6 +93,11 @@
           </div>
           <span id="boss-hud-hp" class="boss-hud-hp">--/-- HP</span>
         </button>
+        <button id="btn-quests-hud" class="hud-btn quests-hud-pill" type="button" title="每日接力任務與護肝守護獸">
+          <span>🎯</span>
+          <span>任務</span>
+          <span id="quests-dot" class="journal-dot hidden"></span>
+        </button>
       </div>
     </div>
 
@@ -242,6 +247,9 @@
       <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
     </div>
     <div class="sheet-body">
+      <div id="lucky-workout-banner" class="lucky-banner hidden">
+        🎋 今日營火幸運運動：<strong id="lucky-workout-name">伸展</strong>（打卡雙倍基礎能量！）
+      </div>
       <div class="tabs" role="tablist">
         <button id="tab-quick" class="tab-btn active" type="button" role="tab" aria-selected="true">⚡ 快速打卡 &amp; 計時器</button>
         <button id="tab-camera" class="tab-btn" type="button" role="tab" aria-selected="false">📷 鏡頭自動計數 (選用)</button>
@@ -575,55 +583,99 @@
     </div>
   </section>
 
-  <!-- Sheet 5: 每週爆肝怪獸團隊共鬥 -->
-  <section id="sheet-boss" class="sheet" aria-label="每週魔王討伐戰" aria-hidden="true">
+  <!-- Sheet 5: 每週爆肝怪獸團隊共鬥 & 每日任務 / 守護獸 -->
+  <section id="sheet-boss" class="sheet" aria-label="每週魔王討伐與每日任務" aria-hidden="true">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
-      <h2 class="sheet-title">👾 每週魔王討伐戰</h2>
+      <h2 class="sheet-title">⚔️ 魔王討伐 &amp; 每日守護</h2>
       <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
     </div>
     <div class="sheet-body">
-      <div id="boss-hero-card" class="card boss-hero-card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <span id="boss-week-pill" class="chip" style="padding:3px 9px;font-size:11px;">本週討伐中</span>
-          <span id="boss-status-pill" class="mystery-status-pill ready">⚔️ 團隊共鬥</span>
+      <div class="tabs" role="tablist">
+        <button id="tab-boss-raid" class="tab-btn active" type="button" role="tab" aria-selected="true">👾 本週魔王</button>
+        <button id="tab-boss-quests" class="tab-btn" type="button" role="tab" aria-selected="false">🎯 每日任務 ＆ 🦊 守護獸</button>
+      </div>
+
+      <!-- Tab 1: Weekly Boss Raid -->
+      <div id="panel-boss-raid" style="display:flex;flex-direction:column;gap:14px;">
+        <div id="boss-hero-card" class="card boss-hero-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span id="boss-week-pill" class="chip" style="padding:3px 9px;font-size:11px;">本週討伐中</span>
+            <span id="boss-status-pill" class="mystery-status-pill ready">⚔️ 團隊共鬥</span>
+          </div>
+          <div>
+            <div id="boss-name" style="font-size:20px;font-weight:900;">熬夜爆肝魔</div>
+            <div id="boss-title" style="font-size:12px;color:var(--text-secondary);margin-top:2px;"></div>
+          </div>
+          <div id="boss-taunt" class="boss-taunt">「今天先偷懶一天，明天再開始運動吧！」</div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+              <span>魔王剩餘血量</span>
+              <span id="boss-sheet-hp-text" style="font-variant-numeric:tabular-nums;">0 / 0 HP</span>
+            </div>
+            <div class="boss-hp-track" style="height:12px;">
+              <div id="boss-sheet-hp-fill" class="boss-hp-fill" style="width:100%;"></div>
+            </div>
+          </div>
+          <div id="boss-victory-banner" class="boss-victory-banner hidden">
+            🏆 本週魔王已成功擊敗！全員健康力大爆發，下週一將出現新魔王！
+          </div>
         </div>
+
+        <button id="btn-boss-attack" class="btn btn-cheer btn-block" type="button">
+          ⚔️ 去運動打卡攻擊魔王！
+        </button>
+
         <div>
-          <div id="boss-name" style="font-size:20px;font-weight:900;">熬夜爆肝魔</div>
-          <div id="boss-title" style="font-size:12px;color:var(--text-secondary);margin-top:2px;"></div>
+          <div class="section-label">👑 本週輸出排行榜</div>
+          <div id="boss-leaderboard" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
-        <div id="boss-taunt" class="boss-taunt">「今天先偷懶一天，明天再開始運動吧！」</div>
-        <div style="display:flex;flex-direction:column;gap:5px;">
-          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
-            <span>魔王剩餘血量</span>
-            <span id="boss-sheet-hp-text" style="font-variant-numeric:tabular-nums;">0 / 0 HP</span>
+
+        <div>
+          <div class="section-label">⚔️ 最近攻擊戰報</div>
+          <div id="boss-hits" class="feed-list"></div>
+        </div>
+
+        <div>
+          <div class="section-label">🏛️ 歷史討伐名人堂</div>
+          <div id="boss-history" class="feed-list"></div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Daily Relay Quests & Guardian Spirit Pet -->
+      <div id="panel-boss-quests" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+        <!-- Co-op Evolving Guardian Spirit Pet -->
+        <div id="pet-card" class="card pet-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span id="pet-stage-pill" class="mystery-status-pill ready">🦊 元氣小狐 · Stage 2</span>
+            <span id="pet-mood-pill" class="chip" style="padding:3px 9px;font-size:11px;">✨ 活力滿滿</span>
           </div>
-          <div class="boss-hp-track" style="height:12px;">
-            <div id="boss-sheet-hp-fill" class="boss-hp-fill" style="width:100%;"></div>
+          <div id="pet-name" style="font-size:18px;font-weight:900;color:#fef3c7;">小肝守護狐</div>
+          <div id="pet-quote" class="pet-quote">「今天也一起流汗守護肝膽吧！」</div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+              <span>守護獸成長經驗</span>
+              <span id="pet-xp-text" style="color:var(--amber);font-variant-numeric:tabular-nums;">0 / 450 XP</span>
+            </div>
+            <div class="progress-track" style="height:8px;">
+              <div id="pet-xp-fill" class="progress-fill" style="width:40%;"></div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:2px;">
+            <button id="btn-pet-stroke" class="btn btn-cheer btn-sm" style="flex:1.2;" type="button">💕 摸摸守護獸 (+15 XP)</button>
+            <button id="btn-pet-find" class="btn btn-sm" style="flex:0.8;" type="button">📍 去找守護獸</button>
           </div>
         </div>
-        <div id="boss-victory-banner" class="boss-victory-banner hidden">
-          🏆 本週魔王已成功擊敗！全員健康力大爆發，下週一將出現新魔王！
+
+        <!-- Daily Team Relay Quests -->
+        <div>
+          <div class="section-label">🎯 今日團隊接力任務（完成 3 項開啟黃金寶箱）</div>
+          <div id="daily-quests-list" style="display:flex;flex-direction:column;gap:9px;"></div>
         </div>
-      </div>
 
-      <button id="btn-boss-attack" class="btn btn-cheer btn-block" type="button">
-        ⚔️ 去運動打卡攻擊魔王！
-      </button>
-
-      <div>
-        <div class="section-label">👑 本週輸出排行榜</div>
-        <div id="boss-leaderboard" style="display:flex;flex-direction:column;gap:8px;"></div>
-      </div>
-
-      <div>
-        <div class="section-label">⚔️ 最近攻擊戰報</div>
-        <div id="boss-hits" class="feed-list"></div>
-      </div>
-
-      <div>
-        <div class="section-label">🏛️ 歷史討伐名人堂</div>
-        <div id="boss-history" class="feed-list"></div>
+        <button id="btn-claim-golden-chest" class="btn btn-cheer btn-block" type="button" disabled>
+          🏆 開啟每日黃金寶箱（+100 能量 &amp; 暴擊）
+        </button>
       </div>
     </div>
   </section>
