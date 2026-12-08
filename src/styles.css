@@ -2081,6 +2081,50 @@ body.scenic-mode #hud-root .interactive {
   white-space: nowrap;
 }
 
+/* ==========================================================================
+   v10: 4-Biome Island Theme Switcher
+   ========================================================================== */
+.theme-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.theme-card-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.theme-card-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.theme-card-btn:active {
+  transform: scale(0.97);
+}
+
+.theme-card-btn.selected {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+
+.theme-card-ico {
+  font-size: 20px;
+  line-height: 1;
+}
+
 /* Photo Lightbox */
 .photo-lightbox {
   position: fixed;

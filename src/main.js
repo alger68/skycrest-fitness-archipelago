@@ -22,6 +22,7 @@ import {
   updateMemberStyle,
   sendChatMessage,
   buildFacility,
+  updateIslandTheme,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -69,6 +70,13 @@ const CHARACTER_STYLE_LIST = [
 function getStyleMeta(styleId) {
   return CHARACTER_STYLE_LIST.find((s) => s.id === styleId) || CHARACTER_STYLE_LIST[0];
 }
+
+const ISLAND_THEME_LIST = [
+  { id: 'emerald', icon: '🏝️', label: '翡翠群島', sub: '青翠草地・碧藍海' },
+  { id: 'sakura', icon: '🌸', label: '櫻花溫泉鄉', sub: '粉紅花海・落櫻紛飛' },
+  { id: 'glacier', icon: '❄️', label: '極光雪境', sub: '銀白冰原・雪花飄落' },
+  { id: 'oasis', icon: '🏜️', label: '黃金沙漠綠洲', sub: '金色沙丘・翠綠湖泊' },
+];
 
 const TREE_STAGES = [
   {
@@ -1952,6 +1960,23 @@ function renderJournalSheet() {
   const room = state.room;
   if (!room) return;
 
+  // 4-Biome Island Theme Switcher
+  const themePicker = $('island-theme-picker');
+  if (themePicker) {
+    const activeTheme = room.islandTheme || world.getActiveIslandTheme?.() || 'emerald';
+    themePicker.innerHTML = ISLAND_THEME_LIST.map(
+      (t) => `
+        <button type="button" class="theme-card-btn ${t.id === activeTheme ? 'selected' : ''}" data-island-theme="${t.id}">
+          <span class="theme-card-ico">${t.icon}</span>
+          <span style="display:flex;flex-direction:column;gap:1px;">
+            <span>${t.label}</span>
+            <span style="font-size:10px;font-weight:500;color:var(--text-muted);">${t.sub}</span>
+          </span>
+        </button>
+      `
+    ).join('');
+  }
+
   const info = getTreeStageInfo(room);
   $('tree-stage-badge').textContent = `Stage ${info.stage} / 4`;
   $('tree-stage-badge').className = `mystery-status-pill ${info.stage >= 4 ? 'solved' : 'ready'}`;
@@ -2342,6 +2367,23 @@ function bindEvents() {
   $('btn-close-lore')?.addEventListener('click', closeLoreOverlay);
   $('lore-overlay')?.addEventListener('click', (e) => {
     if (e.target === $('lore-overlay')) closeLoreOverlay();
+  });
+
+  $('island-theme-picker')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-island-theme]');
+    if (!btn) return;
+    const themeId = btn.dataset.islandTheme;
+    const meta = ISLAND_THEME_LIST.find((t) => t.id === themeId) || ISLAND_THEME_LIST[0];
+    world.setIslandTheme?.(themeId);
+    audio.playCrystal();
+    try {
+      const res = await updateIslandTheme(state.roomCode, themeId, state.activeMemberId || '');
+      applyRoomData(res);
+      closeSheets(true);
+      showToast(`${meta.icon} 已切換島嶼主題：${meta.label}！`, 'success');
+    } catch (err) {
+      showToast(`切換主題失敗：${err.message}`, 'warn');
+    }
   });
 
   $('facility-list')?.addEventListener('click', async (e) => {
@@ -3200,6 +3242,9 @@ window.__SKYCREST__ = {
   setScenicMode(enabled) {
     return setScenicMode(enabled);
   },
+  setIslandTheme(theme) {
+    return world.setIslandTheme ? world.setIslandTheme(theme) : theme;
+  },
   getState() {
     return {
       roomCode: state.roomCode,
@@ -3222,6 +3267,7 @@ window.__SKYCREST__ = {
       chatCount: state.room?.messages?.length ?? 0,
       activeAvatarStyle: getActiveMember()?.avatarStyle ?? 'explorer',
       builtFacilities: state.room?.facilities?.builtIds ?? [],
+      islandTheme: state.room?.islandTheme ?? world.getActiveIslandTheme?.() ?? 'emerald',
       offline: state.offline,
       activeSheet: state.activeSheet,
     };

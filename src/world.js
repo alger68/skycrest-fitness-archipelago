@@ -11,6 +11,57 @@ import {
 } from './terrain_math.js';
 
 export const SKY_PRESETS = ['daylight', 'sunset', 'starlight'];
+export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
+
+const THEME_CONFIGS = {
+  emerald: {
+    terrain: [0x1b4d69, 0xd9caa6, 0xf0e2c0, 0x63b366, 0x4b995b, 0x7ca673, 0x8b8ca3, 0xf3f7fc],
+    skyIslandDeck: 0x52b768,
+    skyIslandEmissive: 0x113622,
+    pineFoliage: 0x358852,
+    treeCanopy: null, // uses full emerald->gold vitality progression
+    oceanShallow: 0x3ad5d0,
+    oceanDeep: 0x16689e,
+    motesA: 0xfde68a,
+    motesB: 0x67e8f9,
+  },
+  sakura: {
+    terrain: [0x1d4e5f, 0xe5d5c8, 0xf5e6df, 0x78ba7e, 0x9ec488, 0xf4b5cd, 0x9c8ca8, 0xfdebf3],
+    skyIslandDeck: 0xf4a8c5,
+    skyIslandEmissive: 0x4a1932,
+    pineFoliage: 0xf472b6,
+    treeCanopy: [0xec4899, 0xf9a8d4, 0xfde68a],
+    treeEmissive: [0x500724, 0x831843, 0x9d174d],
+    oceanShallow: 0x5eead4,
+    oceanDeep: 0x1d5e72,
+    motesA: 0xf9a8d4,
+    motesB: 0xfbcfe8,
+  },
+  glacier: {
+    terrain: [0x0f2a47, 0x9cbcd9, 0xd6ecfa, 0xe6f4fd, 0xcfe7f8, 0xb4d4f0, 0x7a9cc6, 0xffffff],
+    skyIslandDeck: 0xdbeafe,
+    skyIslandEmissive: 0x1e3a5f,
+    pineFoliage: 0x7dd3fc,
+    treeCanopy: [0x38bdf8, 0xbae6fd, 0xf0f9ff],
+    treeEmissive: [0x0c4a6e, 0x0369a1, 0x38bdf8],
+    oceanShallow: 0x38bdf8,
+    oceanDeep: 0x0c2d5e,
+    motesA: 0xffffff,
+    motesB: 0xbae6fd,
+  },
+  oasis: {
+    terrain: [0x145364, 0xd9b578, 0xf5d598, 0xebb868, 0xdba052, 0xc98448, 0xa85d3d, 0xf3d9a8],
+    skyIslandDeck: 0xeab366,
+    skyIslandEmissive: 0x4d2b10,
+    pineFoliage: 0x6b9e4b,
+    treeCanopy: [0x65a30d, 0xeab308, 0xfde047],
+    treeEmissive: [0x365314, 0x713f12, 0xa16207],
+    oceanShallow: 0x2dd4bf,
+    oceanDeep: 0x0f766e,
+    motesA: 0xfcd34d,
+    motesB: 0xfdba74,
+  },
+};
 
 const SKY_CONFIGS = {
   daylight: {
@@ -111,24 +162,25 @@ function mulberry32(seed) {
   };
 }
 
-// Cohesive painterly YARETA terrain palette (ivory sand, sage/emerald meadow, lavender-slate cliffs, sunlit snow)
-function colorForElevation(y, outColor) {
+// Cohesive painterly YARETA terrain palette (theme-aware across emerald / sakura / glacier / oasis)
+function colorForElevation(y, outColor, themeName = 'emerald') {
+  const pal = (THEME_CONFIGS[themeName] || THEME_CONFIGS.emerald).terrain;
   if (y < -2.2) {
-    outColor.setHex(0x1b4d69);
+    outColor.setHex(pal[0]);
   } else if (y < 0.25) {
-    outColor.setHex(0xd9caa6);
+    outColor.setHex(pal[1]);
   } else if (y < 1.95) {
-    outColor.setHex(0xf0e2c0);
+    outColor.setHex(pal[2]);
   } else if (y < 5.6) {
-    outColor.setHex(0x63b366);
+    outColor.setHex(pal[3]);
   } else if (y < 9.2) {
-    outColor.setHex(0x4b995b);
+    outColor.setHex(pal[4]);
   } else if (y < 11.8) {
-    outColor.setHex(0x7ca673);
+    outColor.setHex(pal[5]);
   } else if (y < 14.0) {
-    outColor.setHex(0x8b8ca3);
+    outColor.setHex(pal[6]);
   } else {
-    outColor.setHex(0xf3f7fc);
+    outColor.setHex(pal[7]);
   }
 }
 
@@ -633,11 +685,19 @@ export function createWorld(scene) {
     },
   };
 
+  let activeIslandTheme = 'emerald';
+  let currentTreeStage = 1;
+  let currentUnlockedCount = 1;
+
   function applyTreeVitalityStage(stageNum) {
+    currentTreeStage = stageNum;
     const s = TREE_VITALITY_STAGES[stageNum] || TREE_VITALITY_STAGES[1];
+    const themeCfg = THEME_CONFIGS[activeIslandTheme] || THEME_CONFIGS.emerald;
+    const canopyHexes = themeCfg.treeCanopy || s.canopy;
+    const emissiveHexes = themeCfg.treeEmissive || s.emissive;
     for (let i = 0; i < 3; i += 1) {
-      canopyPalette[i].color.setHex(s.canopy[i]);
-      canopyPalette[i].emissive.setHex(s.emissive[i]);
+      canopyPalette[i].color.setHex(canopyHexes[i]);
+      canopyPalette[i].emissive.setHex(emissiveHexes[i]);
       canopyPalette[i].emissiveIntensity = s.emissiveInt;
     }
     altarRuneRingMat.color.setHex(s.ringColor);
@@ -1139,12 +1199,14 @@ export function createWorld(scene) {
   });
 
   function applyIslandUnlockState(unlockedCount) {
+    currentUnlockedCount = unlockedCount;
+    const themeCfg = THEME_CONFIGS[activeIslandTheme] || THEME_CONFIGS.emerald;
     skyIslandEntries.forEach((entry, idx) => {
       const isUnlocked = idx < unlockedCount;
       entry.unlocked = isUnlocked;
       if (isUnlocked) {
-        entry.deckMat.color.setHex(0x52b768);
-        entry.deckMat.emissive.setHex(0x113622);
+        entry.deckMat.color.setHex(themeCfg.skyIslandDeck);
+        entry.deckMat.emissive.setHex(themeCfg.skyIslandEmissive);
         entry.deckMat.opacity = 1.0;
         entry.underMat.color.setHex(0x6e7b8b);
         entry.underMat.opacity = 1.0;
@@ -2695,6 +2757,11 @@ export function createWorld(scene) {
       syncFacilities(room.builtFacilities);
     }
 
+    // 4c. Sync 4-Biome Island Theme if changed
+    if (room.islandTheme && room.islandTheme !== activeIslandTheme) {
+      setIslandTheme(room.islandTheme);
+    }
+
     // 5. Auto-pop 3D speech bubbles for brand-new chat messages within the last 2 minutes
     if (Array.isArray(room.messages)) {
       const nowMs = Date.now();
@@ -2757,6 +2824,64 @@ export function createWorld(scene) {
   // --- Sky Preset Switcher ---
   let activeSkyPreset = 'daylight';
 
+  function applyOceanThemeColors() {
+    const skyCfg = SKY_CONFIGS[activeSkyPreset] || SKY_CONFIGS.daylight;
+    const themeCfg = THEME_CONFIGS[activeIslandTheme] || THEME_CONFIGS.emerald;
+    const shallow = new THREE.Color(themeCfg.oceanShallow);
+    const deep = new THREE.Color(themeCfg.oceanDeep);
+    if (activeSkyPreset === 'sunset') {
+      shallow.lerp(new THREE.Color(skyCfg.oceanShallow), 0.35);
+      deep.lerp(new THREE.Color(skyCfg.oceanDeep), 0.35);
+    } else if (activeSkyPreset === 'starlight') {
+      shallow.lerp(new THREE.Color(skyCfg.oceanShallow), 0.45);
+      deep.lerp(new THREE.Color(skyCfg.oceanDeep), 0.45);
+    }
+    oceanMat.uniforms.uShallowColor.value.copy(shallow);
+    oceanMat.uniforms.uDeepColor.value.copy(deep);
+  }
+
+  function setIslandTheme(themeName) {
+    const validTheme = ISLAND_THEMES.includes(themeName) ? themeName : 'emerald';
+    activeIslandTheme = validTheme;
+    const cfg = THEME_CONFIGS[validTheme];
+
+    // 1. Dynamically recolor main island terrain vertices
+    const tPos = terrainGeo.attributes.position;
+    const tCol = terrainGeo.attributes.color;
+    const cTmp = new THREE.Color();
+    for (let i = 0; i < tPos.count; i += 1) {
+      colorForElevation(tPos.getY(i), cTmp, validTheme);
+      tCol.setXYZ(i, cTmp.r, cTmp.g, cTmp.b);
+    }
+    tCol.needsUpdate = true;
+
+    // 2. Recolor pine tree foliage
+    foliageMat.color.setHex(cfg.pineFoliage);
+
+    // 3. Recolor unlocked sky island tops & Giant Ancient Tree canopy
+    applyIslandUnlockState(currentUnlockedCount);
+    applyTreeVitalityStage(currentTreeStage);
+
+    // 4. Blend ocean shallow/deep colors harmoniously with active sky preset
+    applyOceanThemeColors();
+
+    // 5. Recolor drifting ambient light motes
+    const mAttr = motesGeo.attributes.aColor;
+    const mA = new THREE.Color(cfg.motesA);
+    const mB = new THREE.Color(cfg.motesB);
+    for (let i = 0; i < mAttr.count; i += 1) {
+      const mc = i % 3 === 0 ? mB : mA;
+      mAttr.setXYZ(i, mc.r, mc.g, mc.b);
+    }
+    mAttr.needsUpdate = true;
+
+    return activeIslandTheme;
+  }
+
+  function getActiveIslandTheme() {
+    return activeIslandTheme;
+  }
+
   function setSkyPreset(presetName) {
     const validPreset = SKY_PRESETS.includes(presetName) ? presetName : 'daylight';
     activeSkyPreset = validPreset;
@@ -2788,8 +2913,7 @@ export function createWorld(scene) {
     celestialMat.color.setHex(cfg.celestialColor);
     celestialMesh.position.set(cfg.sunPos[0] * 1.8, cfg.sunPos[1] * 1.35, cfg.sunPos[2] * 1.8);
 
-    oceanMat.uniforms.uShallowColor.value.setHex(cfg.oceanShallow);
-    oceanMat.uniforms.uDeepColor.value.setHex(cfg.oceanDeep);
+    applyOceanThemeColors();
     oceanMat.uniforms.uSkyReflectColor.value.setHex(cfg.oceanReflect);
     oceanMat.uniforms.uSunDir.value.copy(sunDirNorm);
     oceanMat.uniforms.uSunColor.value.setHex(cfg.sunColor);
@@ -3260,6 +3384,8 @@ export function createWorld(scene) {
   return {
     setSkyPreset,
     getActiveSkyPreset,
+    setIslandTheme,
+    getActiveIslandTheme,
     syncTeamState,
     setActiveMemberPose,
     triggerCheerBurst,

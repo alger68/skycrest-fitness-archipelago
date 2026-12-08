@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createAppServer, WEEKLY_BOSSES, getIsoWeekKey, AVATAR_STYLES, ISLAND_FACILITIES } from '../server.mjs';
+import { createAppServer, WEEKLY_BOSSES, getIsoWeekKey, AVATAR_STYLES, ISLAND_FACILITIES, ISLAND_THEMES } from '../server.mjs';
 
 async function startIsolatedServer() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skycrest-api-test-'));
@@ -93,6 +93,10 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(Array.isArray(ming.badges), 'Member should expose badges array');
     assert.ok(ming.badges.some((b) => b.id === 'captain'), 'DEMO01 admin 阿明 should have captain badge');
     assert.ok(ming.badges.some((b) => b.id === 'mvp'), 'DEMO01 top damage dealer 阿明 should have mvp badge');
+
+    // v10: Island theme default on DEMO01
+    assert.deepEqual(ISLAND_THEMES, ['emerald', 'sakura', 'glacier', 'oasis']);
+    assert.equal(body.islandTheme, 'emerald', 'DEMO01 should default islandTheme to emerald');
   });
 
   // 2. POST /api/rooms (create a new room)
@@ -713,5 +717,27 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(build2.status, 200);
     assert.equal(build2.body.ok, true);
     assert.equal(build2.body.newlyBuilt, false);
+  });
+
+  // 19. v10: 4 Selectable Island Themes (default emerald + POST /api/rooms/:code/theme persistence)
+  await t.test('POST /api/rooms/:code/theme switches islandTheme across sakura, glacier, oasis and persists in GET', async () => {
+    const initial = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    assert.equal(initial.status, 200);
+    assert.equal(initial.body.islandTheme, 'emerald', 'New room should default islandTheme to emerald');
+
+    for (const nextTheme of ['sakura', 'glacier', 'oasis']) {
+      const res = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/theme`, {
+        method: 'POST',
+        body: JSON.stringify({ islandTheme: nextTheme, memberId: founderId }),
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.ok, true);
+      assert.equal(res.body.islandTheme, nextTheme);
+      assert.equal(res.body.room.islandTheme, nextTheme);
+    }
+
+    const persisted = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
+    assert.equal(persisted.status, 200);
+    assert.equal(persisted.body.islandTheme, 'oasis', 'Last selected islandTheme should persist in GET');
   });
 });

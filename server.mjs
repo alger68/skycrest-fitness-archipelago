@@ -60,10 +60,16 @@ export const RELIC_ENERGY_BOOST = 10;
 export const MYSTERY_SOLVE_ENERGY = 80;
 export const DEFAULT_DEMO_CODE = 'DEMO01';
 export const AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
+export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
 
 function sanitizeAvatarStyle(style) {
   const s = String(style || '').trim().toLowerCase();
   return AVATAR_STYLES.includes(s) ? s : 'explorer';
+}
+
+function sanitizeIslandTheme(theme) {
+  const t = String(theme || '').trim().toLowerCase();
+  return ISLAND_THEMES.includes(t) ? t : 'emerald';
 }
 
 export const WEEKLY_BOSSES = [
@@ -985,6 +991,7 @@ function createDemoRoom(nowMs = Date.now()) {
     code: DEFAULT_DEMO_CODE,
     name: '天際健身小隊',
     adminMemberId: 'mem_ming',
+    islandTheme: 'emerald',
     createdAt: hoursAgo(168),
     updatedAt: hoursAgo(1),
     teamEnergy: 220,
@@ -1123,6 +1130,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     code: room.code,
     name: room.name,
     adminMemberId: room.adminMemberId || null,
+    islandTheme: sanitizeIslandTheme(room.islandTheme),
     createdAt: room.createdAt,
     updatedAt: room.updatedAt || room.createdAt,
     teamEnergy,
@@ -1320,7 +1328,7 @@ class RoomStore {
     return room;
   }
 
-  createRoom({ roomName, memberName, avatarColor, avatarStyle, weeklyGoalMins }) {
+  createRoom({ roomName, memberName, avatarColor, avatarStyle, islandTheme, weeklyGoalMins }) {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const existing = new Set(Object.keys(this.data.rooms));
@@ -1343,6 +1351,7 @@ class RoomStore {
       code,
       name: String(roomName || '天際健身小隊').trim().slice(0, 40) || '天際健身小隊',
       adminMemberId: member.id,
+      islandTheme: sanitizeIslandTheme(islandTheme),
       createdAt: nowIso,
       updatedAt: nowIso,
       teamEnergy: 0,
@@ -2000,6 +2009,22 @@ class RoomStore {
       room: serializeRoom(room),
     };
   }
+
+  updateIslandTheme(code, { islandTheme } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const safeTheme = sanitizeIslandTheme(islandTheme);
+    room.islandTheme = safeTheme;
+    room.updatedAt = new Date().toISOString();
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      islandTheme: safeTheme,
+      room: serializeRoom(room),
+    };
+  }
 }
 
 function setCorsHeaders(res) {
@@ -2333,7 +2358,7 @@ export function createAppServer({
           return;
         }
 
-        const actionMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/(join|workouts|stuck|cheers|relics|chat)$/);
+        const actionMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/(join|workouts|stuck|cheers|relics|chat|theme)$/);
         if (method === 'POST' && actionMatch) {
           const code = decodeURIComponent(actionMatch[1]);
           const action = actionMatch[2];
@@ -2396,6 +2421,16 @@ export function createAppServer({
               return;
             }
             sendJson(res, 201, result);
+            return;
+          }
+
+          if (action === 'theme') {
+            const result = store.updateIslandTheme(code, body);
+            if (result.error) {
+              sendJson(res, result.status || 400, { error: result.error });
+              return;
+            }
+            sendJson(res, 200, result);
             return;
           }
         }

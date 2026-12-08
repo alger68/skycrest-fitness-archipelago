@@ -8,12 +8,18 @@ export const ISLAND_FACILITIES = [
 ];
 export const DEFAULT_ROOM_CODE = 'DEMO01';
 export const AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
+export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
 
-const STORAGE_KEY = 'skycrest_offline_rooms_v9';
+const STORAGE_KEY = 'skycrest_offline_rooms_v10';
 
 function sanitizeAvatarStyle(style) {
   const s = String(style || '').trim().toLowerCase();
   return AVATAR_STYLES.includes(s) ? s : 'explorer';
+}
+
+function sanitizeIslandTheme(theme) {
+  const t = String(theme || '').trim().toLowerCase();
+  return ISLAND_THEMES.includes(t) ? t : 'emerald';
 }
 const AUTO_STUCK_MS = 72 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -595,6 +601,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
     code: DEFAULT_ROOM_CODE,
     name: '天際健身小隊',
     adminMemberId: 'mem_ming',
+    islandTheme: 'emerald',
     createdAt: hoursAgo(168),
     updatedAt: hoursAgo(3),
     teamEnergy: 220,
@@ -913,6 +920,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     code: room.code,
     name: room.name,
     adminMemberId: room.adminMemberId || null,
+    islandTheme: sanitizeIslandTheme(room.islandTheme),
     createdAt: room.createdAt,
     updatedAt: room.updatedAt || room.createdAt,
     teamEnergy,
@@ -1024,12 +1032,12 @@ export function getExportUrl(code = DEFAULT_ROOM_CODE) {
   return `/api/rooms/${encodeURIComponent(normalized)}/export`;
 }
 
-export async function createRoom({ roomName, memberName, avatarColor, avatarStyle, weeklyGoalMins } = {}) {
+export async function createRoom({ roomName, memberName, avatarColor, avatarStyle, islandTheme, weeklyGoalMins } = {}) {
   return requestJson(
     '/api/rooms',
     {
       method: 'POST',
-      body: JSON.stringify({ roomName, memberName, avatarColor, avatarStyle, weeklyGoalMins }),
+      body: JSON.stringify({ roomName, memberName, avatarColor, avatarStyle, islandTheme, weeklyGoalMins }),
     },
     () => {
       const store = loadOfflineStore();
@@ -1052,6 +1060,7 @@ export async function createRoom({ roomName, memberName, avatarColor, avatarStyl
         code,
         name: String(roomName || '天際健身小隊').trim().slice(0, 40) || '天際健身小隊',
         adminMemberId: member.id,
+        islandTheme: sanitizeIslandTheme(islandTheme),
         createdAt: nowIso,
         updatedAt: nowIso,
         teamEnergy: 0,
@@ -1963,6 +1972,35 @@ export async function buildFacility(code, facilityId, memberId = '') {
         ok: true,
         newlyBuilt: true,
         facility,
+        room: serializeRoom(room),
+      };
+    }
+  );
+}
+
+export async function updateIslandTheme(code, islandTheme, memberId = '') {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/theme`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ islandTheme, memberId }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const safeTheme = sanitizeIslandTheme(islandTheme);
+      room.islandTheme = safeTheme;
+      room.updatedAt = new Date().toISOString();
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        islandTheme: safeTheme,
         room: serializeRoom(room),
       };
     }
