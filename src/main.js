@@ -2175,7 +2175,8 @@ function bindEvents() {
         updateCameraButton();
       }
       audio.playUiTap();
-      renderMysterySheet();
+      closeSheets();
+      showToast(`📍 鏡頭已飛往第 ${chId} 關 3D 機關門！點擊發光機關門可開啟解謎`);
     }
   });
 
