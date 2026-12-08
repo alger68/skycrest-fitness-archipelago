@@ -8,6 +8,143 @@ export function createAudioManager() {
   let muted = false;
   let unlockBound = false;
 
+  // Procedural ambient/upbeat BGM state
+  let bgmEnabled = false;
+  let bgmMood = 'daylight';
+  let bgmTimer = null;
+  let bgmStep = 0;
+  let bgmGain = null;
+  let bgmFilter = null;
+
+  const BGM_THEMES = {
+    daylight: {
+      stepMs: 280,
+      chords: [
+        [261.63, 329.63, 392.0], // C
+        [220.0, 261.63, 329.63], // Am
+        [174.61, 220.0, 261.63], // F
+        [196.0, 246.94, 293.66], // G
+      ],
+      melody: [523.25, 0, 659.25, 783.99, 659.25, 0, 587.33, 523.25, 440.0, 0, 523.25, 659.25, 587.33, 0, 392.0, 0],
+      wave: 'triangle',
+      cutoff: 1650,
+    },
+    sunset: {
+      stepMs: 340,
+      chords: [
+        [174.61, 220.0, 261.63, 329.63], // Fmaj7
+        [164.81, 196.0, 246.94, 293.66], // Em7
+        [146.83, 174.61, 220.0, 261.63], // Dm7
+        [130.81, 164.81, 196.0, 246.94], // Cmaj7
+      ],
+      melody: [659.25, 0, 587.33, 523.25, 0, 440.0, 523.25, 0, 587.33, 0, 523.25, 493.88, 0, 392.0, 440.0, 0],
+      wave: 'sine',
+      cutoff: 1250,
+    },
+    starlight: {
+      stepMs: 400,
+      chords: [
+        [220.0, 261.63, 329.63], // Am
+        [174.61, 220.0, 261.63], // F
+        [130.81, 196.0, 261.63], // C
+        [196.0, 246.94, 293.66], // G
+      ],
+      melody: [880.0, 0, 783.99, 0, 659.25, 0, 523.25, 659.25, 783.99, 0, 659.25, 0, 587.33, 0, 523.25, 0],
+      wave: 'sine',
+      cutoff: 1100,
+    },
+  };
+
+  function ensureBgmBus(audioCtx) {
+    if (bgmGain && bgmFilter) return;
+    bgmFilter = audioCtx.createBiquadFilter();
+    bgmFilter.type = 'lowpass';
+    bgmFilter.frequency.value = (BGM_THEMES[bgmMood] || BGM_THEMES.daylight).cutoff;
+
+    bgmGain = audioCtx.createGain();
+    bgmGain.gain.value = 0.0001;
+
+    bgmFilter.connect(bgmGain);
+    bgmGain.connect(audioCtx.destination);
+  }
+
+  function playBgmNote(audioCtx, freq, duration, volume, type = 'sine') {
+    if (!bgmFilter || !freq) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(Math.max(0.0005, volume), now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(g);
+    g.connect(bgmFilter);
+    osc.start(now);
+    osc.stop(now + duration + 0.03);
+  }
+
+  function tickBgm() {
+    if (!bgmEnabled || muted) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const audioCtx = getAudioContext();
+    if (!audioCtx || audioCtx.state !== 'running') return;
+
+    ensureBgmBus(audioCtx);
+    const theme = BGM_THEMES[bgmMood] || BGM_THEMES.daylight;
+    const stepInBar = bgmStep % 16;
+    const chordIdx = Math.floor(stepInBar / 4) % theme.chords.length;
+
+    // Warm pad chord every 4 steps
+    if (stepInBar % 4 === 0) {
+      const chord = theme.chords[chordIdx];
+      chord.forEach((f) => {
+        playBgmNote(audioCtx, f, (theme.stepMs * 4.2) / 1000, 0.022, 'sine');
+      });
+    }
+
+    // Gentle melodic pluck
+    const melFreq = theme.melody[stepInBar];
+    if (melFreq) {
+      playBgmNote(audioCtx, melFreq, (theme.stepMs * 1.9) / 1000, 0.034, theme.wave);
+    }
+
+    bgmStep = (bgmStep + 1) % 64;
+  }
+
+  function startBgmLoop() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+    if (!bgmEnabled) return;
+    const audioCtx = getAudioContext();
+    if (!audioCtx) return;
+    ensureBgmBus(audioCtx);
+    const theme = BGM_THEMES[bgmMood] || BGM_THEMES.daylight;
+    bgmFilter.frequency.setTargetAtTime(theme.cutoff, audioCtx.currentTime, 0.25);
+    bgmGain.gain.setTargetAtTime(muted ? 0.0001 : 0.85, audioCtx.currentTime, 0.25);
+
+    tickBgm();
+    bgmTimer = setInterval(tickBgm, theme.stepMs);
+  }
+
+  function stopBgmLoop() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+    if (ctx && bgmGain) {
+      try {
+        bgmGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.18);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   function getAudioContext() {
     if (ctx) return ctx;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -24,7 +161,11 @@ export function createAudioManager() {
     const audioCtx = getAudioContext();
     if (!audioCtx) return;
     if (audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(() => {});
+      audioCtx.resume().then(() => {
+        if (bgmEnabled && !bgmTimer) startBgmLoop();
+      }).catch(() => {});
+    } else if (bgmEnabled && !bgmTimer) {
+      startBgmLoop();
     }
   }
 
@@ -87,11 +228,38 @@ export function createAudioManager() {
 
   function setMuted(value) {
     muted = Boolean(value);
+    if (ctx && bgmGain) {
+      bgmGain.gain.setTargetAtTime(muted || !bgmEnabled ? 0.0001 : 0.85, ctx.currentTime, 0.15);
+    }
     return muted;
   }
 
   function isMuted() {
     return muted;
+  }
+
+  function setBgmEnabled(value) {
+    bgmEnabled = Boolean(value);
+    if (bgmEnabled) {
+      unlock();
+      startBgmLoop();
+    } else {
+      stopBgmLoop();
+    }
+    return bgmEnabled;
+  }
+
+  function isBgmEnabled() {
+    return bgmEnabled;
+  }
+
+  function setBgmMood(preset) {
+    if (!BGM_THEMES[preset]) return bgmMood;
+    bgmMood = preset;
+    if (bgmEnabled) {
+      startBgmLoop();
+    }
+    return bgmMood;
   }
 
   /**
@@ -227,6 +395,9 @@ export function createAudioManager() {
   return {
     setMuted,
     isMuted,
+    setBgmEnabled,
+    isBgmEnabled,
+    setBgmMood,
     playWorkoutLogged,
     playCheer,
     playCrystal,

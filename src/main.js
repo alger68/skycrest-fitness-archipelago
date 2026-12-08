@@ -252,6 +252,7 @@ function applySkyPreset(presetName, silent = false) {
   const meta = SKY_META[applied] || SKY_META.daylight;
   $('sky-icon').textContent = meta.icon;
   $('sky-label').textContent = meta.label;
+  audio.setBgmMood(applied);
   if (!silent) {
     audio.playUiTap();
     showToast(`${meta.icon} 已切換天色：${meta.label}`);
@@ -1546,6 +1547,38 @@ function bindEvents() {
   $('btn-boss-attack')?.addEventListener('click', () => openSheet('workout'));
   $('btn-sky').addEventListener('click', cycleSkyPreset);
   $('btn-camera').addEventListener('click', toggleCamera);
+  const updateBgmBtn = () => {
+    const on = audio.isBgmEnabled();
+    const btn = $('btn-bgm');
+    if (btn) btn.classList.toggle('active', on);
+    if ($('bgm-icon')) $('bgm-icon').textContent = on ? '🎶' : '🎵';
+    if ($('bgm-label')) $('bgm-label').textContent = on ? '音樂開' : '音樂關';
+  };
+  try {
+    if (localStorage.getItem('skycrest_bgm') === '1') {
+      audio.setBgmEnabled(true);
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+  updateBgmBtn();
+
+  $('btn-bgm')?.addEventListener('click', () => {
+    const nextOn = !audio.isBgmEnabled();
+    if (nextOn && audio.isMuted()) {
+      audio.setMuted(false);
+      $('sound-icon').textContent = '🔊';
+    }
+    audio.setBgmEnabled(nextOn);
+    try {
+      localStorage.setItem('skycrest_bgm', nextOn ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    updateBgmBtn();
+    showToast(nextOn ? '🎶 背景音樂已開啟（隨天色變換曲風）' : '🎵 背景音樂已關閉');
+  });
+
   $('btn-sound').addEventListener('click', () => {
     const nextMuted = !audio.isMuted();
     audio.setMuted(nextMuted);
