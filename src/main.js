@@ -27,6 +27,11 @@ import {
   interactPet,
   drawCampfireFortune,
   useHotSpring,
+  LEGENDARY_GEAR_RULES,
+  logWaterCup,
+  claimSleepStamp,
+  tossBottle,
+  openBottle,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -77,6 +82,7 @@ const GEAR_BACK_LIST = [
   { id: 'royal_cape', label: '🧣 皇家披風' },
   { id: 'cyber_wings', label: '⚡ 霓虹星翼' },
   { id: 'sakura_aura', label: '🌸 櫻花光環' },
+  { id: 'phoenix_wings', label: '🔥 鳳凰烈焰翼', legendary: true },
 ];
 
 const GEAR_HAND_LIST = [
@@ -85,6 +91,7 @@ const GEAR_HAND_LIST = [
   { id: 'sun_blade', label: '⚔️ 烈陽聖劍' },
   { id: 'gold_dumbbells', label: '🏋️ 黃金雙啞鈴' },
   { id: 'lantern', label: '🏮 秘境提燈' },
+  { id: 'golden_drumstick', label: '🍗 黃金雞腿法杖', legendary: true },
 ];
 
 const GEAR_HEAD_LIST = [
@@ -93,6 +100,7 @@ const GEAR_HEAD_LIST = [
   { id: 'star_halo', label: '😇 聖光頭環' },
   { id: 'flower_wreath', label: '💐 精靈花冠' },
   { id: 'cyber_visor', label: '🕶️ 未來光鏡' },
+  { id: 'star_tiara', label: '🌟 星海傳說皇冠', legendary: true },
 ];
 
 function getStyleMeta(styleId) {
@@ -1131,6 +1139,247 @@ async function handleWorkoutReact(workoutId, { emoji, comment }) {
   }
 }
 
+function drawRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+async function generateAndSharePosterCard() {
+  const room = state.room;
+  if (!room) return;
+  audio.playUiTap();
+
+  const W = 720;
+  const H = 1280;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  const fontBase = '-apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif';
+
+  // Aurora night gradient background
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#071024');
+  bg.addColorStop(0.45, '#132448');
+  bg.addColorStop(0.8, '#1d1b44');
+  bg.addColorStop(1, '#081326');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle aurora glow orbs
+  const orb1 = ctx.createRadialGradient(140, 220, 10, 140, 220, 260);
+  orb1.addColorStop(0, 'rgba(56, 189, 248, 0.25)');
+  orb1.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = orb1;
+  ctx.fillRect(0, 0, W, H);
+
+  const orb2 = ctx.createRadialGradient(600, 960, 10, 600, 960, 300);
+  orb2.addColorStop(0, 'rgba(52, 211, 153, 0.22)');
+  orb2.addColorStop(1, 'rgba(52, 211, 153, 0)');
+  ctx.fillStyle = orb2;
+  ctx.fillRect(0, 0, W, H);
+
+  // Starlight dots
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  for (let i = 0; i < 42; i += 1) {
+    const sx = (i * 173 + 47) % W;
+    const sy = (i * 251 + 29) % 420;
+    const sr = (i % 3) + 1;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Outer frame
+  drawRoundRect(ctx, 28, 28, W - 56, H - 56, 34);
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Header
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  ctx.fillStyle = '#fde68a';
+  ctx.font = `700 22px ${fontBase}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('🏝️ 搶救肝膽大作戰 · 天際健身群島', W / 2, 96);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `900 42px ${fontBase}`;
+  ctx.fillText(room.name || room.code, W / 2, 154, W - 110);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `600 20px ${fontBase}`;
+  ctx.fillText(`${dateStr}  ·  房間代碼 ${room.code}`, W / 2, 194);
+
+  // Weekly Boss Card
+  const boss = room.weeklyBoss;
+  drawRoundRect(ctx, 52, 228, W - 104, 210, 24);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fill();
+  ctx.strokeStyle = boss?.defeated ? 'rgba(251, 191, 36, 0.65)' : 'rgba(244, 63, 94, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = boss?.defeated ? '#fde68a' : '#fda4af';
+  ctx.font = `800 22px ${fontBase}`;
+  ctx.fillText(boss?.defeated ? '🏆 本週魔王已討伐！' : '👾 本週爆肝魔王討伐戰', 80, 272);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `900 34px ${fontBase}`;
+  ctx.fillText(boss?.name || '每週魔王', 80, 318);
+
+  const maxHp = Math.max(1, boss?.maxHp || 1);
+  const curHp = Math.max(0, boss?.currentHp ?? 0);
+  const hpRatio = boss?.defeated ? 1 : Math.max(0, Math.min(1, curHp / maxHp));
+  drawRoundRect(ctx, 80, 342, W - 160, 22, 11);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fill();
+  drawRoundRect(ctx, 80, 342, Math.max(22, (W - 160) * hpRatio), 22, 11);
+  const hpGrad = ctx.createLinearGradient(80, 0, W - 80, 0);
+  hpGrad.addColorStop(0, boss?.defeated ? '#34d399' : '#f43f5e');
+  hpGrad.addColorStop(1, boss?.defeated ? '#fbbf24' : '#a855f7');
+  ctx.fillStyle = hpGrad;
+  ctx.fill();
+
+  const mvp = [...(boss?.damageByMember || [])].sort((a, b) => (b.damage || 0) - (a.damage || 0))[0];
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = `700 20px ${fontBase}`;
+  ctx.fillText(
+    boss?.defeated ? `討伐完成！總輸出 ${boss.totalDamage || maxHp}` : `剩餘血量 ${curHp} / ${maxHp} HP`,
+    80,
+    396
+  );
+  if (mvp && mvp.damage > 0) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(`👑 MVP：${mvp.memberName} (${mvp.damage})`, W - 80, 396);
+  }
+
+  // 4 Stat Tiles (2x2)
+  const habits = room.todayHabits || {};
+  const pet = room.guardianPet || {};
+  const stats = [
+    { label: '⚡ 團隊總能量', val: `${room.teamEnergy || 0}` },
+    { label: '🏝️ 解鎖浮空島', val: `${room.unlockedIslands || 1} / 4 座` },
+    { label: '🦊 護肝守護獸', val: pet.stageTitle || '元氣小狐' },
+    { label: '💧 今日護肝儀式', val: `${habits.teamWaterTotal || 0}杯水 · ${habits.teamSleepCount || 0}早睡` },
+  ];
+  stats.forEach((st, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const tx = 52 + col * ((W - 120) / 2 + 16);
+    const ty = 464 + row * 116;
+    const tw = (W - 120) / 2;
+    drawRoundRect(ctx, tx, ty, tw, 100, 20);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `700 18px ${fontBase}`;
+    ctx.fillText(st.label, tx + 20, ty + 36);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `900 26px ${fontBase}`;
+    ctx.fillText(st.val, tx + 20, ty + 76, tw - 36);
+  });
+
+  // Top 3 Teammates
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = `800 22px ${fontBase}`;
+  ctx.fillText('👥 本週護肝小隊進度榜', 56, 738);
+
+  const topMembers = [...(room.members || [])]
+    .sort((a, b) => (b.weeklyMinutes || 0) - (a.weeklyMinutes || 0))
+    .slice(0, 3);
+  topMembers.forEach((m, idx) => {
+    const my = 762 + idx * 124;
+    drawRoundRect(ctx, 52, my, W - 104, 106, 20);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const styleMeta = getStyleMeta(m.avatarStyle);
+    const badgeStr = (m.badges || [])
+      .slice(0, 3)
+      .map((b) => b.icon)
+      .join(' ');
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 24px ${fontBase}`;
+    ctx.fillText(`${styleMeta.icon} ${m.name} ${badgeStr}`, 78, my + 40, W - 260);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = `800 21px ${fontBase}`;
+    ctx.fillText(`🔥 ${m.streakDays || 0} 天 · ${m.weeklyMinutes || 0}/${m.weeklyGoalMins || 120} 分`, W - 78, my + 40);
+
+    const pct = Math.min(1, (m.weeklyMinutes || 0) / Math.max(1, m.weeklyGoalMins || 120));
+    drawRoundRect(ctx, 78, my + 64, W - 156, 16, 8);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fill();
+    drawRoundRect(ctx, 78, my + 64, Math.max(16, (W - 156) * pct), 16, 8);
+    const mGrad = ctx.createLinearGradient(78, 0, W - 78, 0);
+    mGrad.addColorStop(0, '#38bdf8');
+    mGrad.addColorStop(1, '#34d399');
+    ctx.fillStyle = mGrad;
+    ctx.fill();
+  });
+
+  // Footer
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = `700 20px ${fontBase}`;
+  ctx.fillText('「每一滴真實的汗水，都在喚醒沉睡的巨樹。」', W / 2, 1174);
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = `600 18px ${fontBase}`;
+  ctx.fillText(getShareableUrl(), W / 2, 1214, W - 100);
+
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  if (!blob) {
+    showToast('無法生成戰報圖片', 'warn');
+    return;
+  }
+
+  const file = new File([blob], `skycrest-report-${room.code}.png`, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({
+        title: `天際健身群島戰報 — ${room.name || room.code}`,
+        files: [file],
+      });
+      showToast('🖼️ 9:16 精美戰報圖已分享！', 'success');
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `skycrest-report-${room.code}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  showToast('🖼️ 已下載 9:16 精美戰報圖，快傳到 LINE / IG 限動！', 'success');
+}
+
 function buildShareReportText() {
   const room = state.room;
   if (!room) return getShareableUrl();
@@ -1578,13 +1827,22 @@ function renderStylePicker(containerEl, selectedStyleId, dataAttr) {
   ).join('');
 }
 
-function renderGearPicker(containerEl, list, selectedId, slot) {
+function renderGearPicker(containerEl, list, selectedId, slot, unlockedLegendary = []) {
   if (!containerEl) return;
   containerEl.innerHTML = list
-    .map(
-      (item) =>
-        `<button type="button" class="gear-chip-btn ${item.id === selectedId ? 'selected' : ''}" data-gear-slot="${slot}" data-gear-val="${item.id}" data-gear-label="${escapeHtml(item.label)}">${escapeHtml(item.label)}</button>`
-    )
+    .map((item) => {
+      const isLocked = Boolean(item.legendary && !unlockedLegendary.includes(item.id));
+      const cls = [
+        'gear-chip-btn',
+        item.id === selectedId ? 'selected' : '',
+        item.legendary && !isLocked ? 'legendary' : '',
+        isLocked ? 'locked' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const text = isLocked ? `🔒 ${item.label}` : item.label;
+      return `<button type="button" class="${cls}" data-gear-slot="${slot}" data-gear-val="${item.id}" data-gear-label="${escapeHtml(item.label)}" data-gear-locked="${isLocked ? '1' : '0'}">${escapeHtml(text)}</button>`;
+    })
     .join('');
 }
 
@@ -1619,10 +1877,11 @@ function renderRoomSheet() {
   // Instant 3D Character Style Picker + Mix-and-Match Gear Pickers + Join/Create pickers
   const me = getActiveMember();
   const gear = me?.avatarGear || { back: 'none', hand: 'none', head: 'default' };
+  const unlockedLeg = Array.isArray(me?.unlockedLegendaryGear) ? me.unlockedLegendaryGear : [];
   renderStylePicker($('my-style-picker'), me?.avatarStyle || 'explorer', 'data-my-style');
-  renderGearPicker($('gear-back-picker'), GEAR_BACK_LIST, gear.back || 'none', 'back');
-  renderGearPicker($('gear-hand-picker'), GEAR_HAND_LIST, gear.hand || 'none', 'hand');
-  renderGearPicker($('gear-head-picker'), GEAR_HEAD_LIST, gear.head || 'default', 'head');
+  renderGearPicker($('gear-back-picker'), GEAR_BACK_LIST, gear.back || 'none', 'back', unlockedLeg);
+  renderGearPicker($('gear-hand-picker'), GEAR_HAND_LIST, gear.hand || 'none', 'hand', unlockedLeg);
+  renderGearPicker($('gear-head-picker'), GEAR_HEAD_LIST, gear.head || 'default', 'head', unlockedLeg);
   renderStylePicker($('join-style-picker'), state.selectedJoinStyle, 'data-join-style');
   renderStylePicker($('create-style-picker'), state.selectedCreateStyle, 'data-create-style');
 }
@@ -2018,6 +2277,66 @@ function renderQuestsAndPet() {
       } else {
         chestBtn.disabled = true;
         chestBtn.textContent = '🔒 完成全部 3 項每日任務即可開啟黃金寶箱';
+      }
+    }
+  }
+
+  // Daily Liver-Saving Habits (Water & Sleep)
+  const habits = room.todayHabits || {};
+  const myWater = me ? Number(habits.waterByMember?.[me.id] || 0) : 0;
+  const mySlept = Boolean(me && habits.sleepByMember?.[me.id]);
+  if ($('water-status-text')) {
+    $('water-status-text').textContent = `${myWater} / 8 杯（團隊 ${habits.teamWaterTotal || 0} 杯）`;
+  }
+  const waterBtn = $('btn-drink-water');
+  if (waterBtn) {
+    waterBtn.disabled = myWater >= 8;
+    waterBtn.textContent = myWater >= 8 ? '✅ 今日 8 杯達標！' : '💧 喝一杯 (+3)';
+  }
+  if ($('sleep-status-text')) {
+    $('sleep-status-text').textContent = mySlept
+      ? `✅ 今日已蓋章（團隊 ${habits.teamSleepCount || 0} 人）`
+      : `今日未領取（團隊 ${habits.teamSleepCount || 0} 人）`;
+  }
+  const sleepBtn = $('btn-claim-sleep');
+  if (sleepBtn) {
+    sleepBtn.disabled = mySlept;
+    sleepBtn.textContent = mySlept ? '✅ 已領早睡印章' : '🌙 領印章 (+15)';
+  }
+
+  // Beach Drift Bottles
+  const bottles = Array.isArray(room.bottles) ? room.bottles : [];
+  const unopenedCount = Number(room.unopenedBottleCount || 0);
+  const countPill = $('bottles-count-pill');
+  if (countPill) {
+    countPill.textContent = unopenedCount > 0 ? `✨ ${unopenedCount} 瓶未撿` : '海灘已清空';
+    countPill.className = `mystery-status-pill ${unopenedCount > 0 ? 'ready' : 'locked'}`;
+  }
+  const bList = $('bottles-list');
+  if (bList) {
+    bList.innerHTML = '';
+    if (bottles.length === 0) {
+      bList.innerHTML = '<div class="feed-item">沙灘上目前沒有漂流瓶，寫一句鼓勵丟進海裡吧！</div>';
+    } else {
+      const sorted = [...bottles].reverse().slice(0, 6);
+      for (const b of sorted) {
+        const isOpened = Boolean(b.openedAt || b.openedByMemberId);
+        const sender = b.isAnonymous ? '神秘旅人' : b.fromMemberName || '同伴';
+        const row = document.createElement('div');
+        row.className = `bottle-item ${isOpened ? '' : 'unopened'}`;
+        row.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong>🍾 來自 ${escapeHtml(sender)}</strong>
+            <span class="mystery-status-pill ${isOpened ? 'solved' : 'ready'}">${isOpened ? `✅ ${escapeHtml(b.openedByName || '已撿取')}` : '✨ 漂流中'}</span>
+          </div>
+          <div>「${escapeHtml(b.message)}」</div>
+          ${
+            !isOpened
+              ? `<div><button type="button" class="btn btn-sm btn-cheer" data-open-bottle="${escapeHtml(b.id)}">🍾 撿起並完成 (+25 能量)</button></div>`
+              : ''
+          }
+        `;
+        bList.appendChild(row);
       }
     }
   }
@@ -2486,6 +2805,7 @@ canvas.addEventListener('pointerup', (e) => {
   const loreInteractables = world.getLoreInteractables ? world.getLoreInteractables() : [];
   const petInteractables = world.getPetInteractables ? world.getPetInteractables() : [];
   const facilityInteractables = world.getFacilityInteractables ? world.getFacilityInteractables() : [];
+  const bottleInteractables = world.getBottleInteractables ? world.getBottleInteractables() : [];
   const hits = raycaster.intersectObjects(
     [
       ...memberInteractables,
@@ -2494,6 +2814,7 @@ canvas.addEventListener('pointerup', (e) => {
       ...loreInteractables,
       ...petInteractables,
       ...facilityInteractables,
+      ...bottleInteractables,
     ],
     true
   );
@@ -2506,6 +2827,7 @@ canvas.addEventListener('pointerup', (e) => {
   let loreId = null;
   let hitPet = false;
   let facilityId = null;
+  let hitBottle = false;
   while (obj) {
     if (obj.userData?.type === 'member' && obj.userData.memberId) {
       memberId = obj.userData.memberId;
@@ -2529,6 +2851,10 @@ canvas.addEventListener('pointerup', (e) => {
     }
     if (obj.userData?.type === 'facility' && obj.userData.facilityId) {
       facilityId = obj.userData.facilityId;
+      break;
+    }
+    if (obj.userData?.type === 'bottle') {
+      hitBottle = true;
       break;
     }
     obj = obj.parent;
@@ -2586,6 +2912,18 @@ canvas.addEventListener('pointerup', (e) => {
     openSheet('quests');
   } else if (facilityId) {
     handleFacilityAction(facilityId);
+  } else if (hitBottle) {
+    const pos = world.getBottlePosition?.();
+    if (pos) {
+      player.focusOnPosition(pos);
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    audio.playCrystal();
+    openSheet('quests');
+    setTimeout(() => {
+      $('bottles-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
   }
 });
 
@@ -2605,6 +2943,91 @@ function bindEvents() {
   $('tab-boss-raid')?.addEventListener('click', () => switchBossTab('raid'));
   $('tab-boss-quests')?.addEventListener('click', () => switchBossTab('quests'));
   $('btn-boss-attack')?.addEventListener('click', () => openSheet('workout'));
+  $('btn-boss-poster')?.addEventListener('click', generateAndSharePosterCard);
+  $('btn-poster-card')?.addEventListener('click', generateAndSharePosterCard);
+
+  // Daily Liver Habits (Water & Early Sleep) + Beach Drift Bottles
+  $('btn-drink-water')?.addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) return;
+    try {
+      const res = await logWaterCup(state.roomCode, me.id);
+      applyRoomData(res);
+      audio.playCrystal();
+      if (res.reachedGoal) {
+        launchConfetti();
+        showToast('💧 太棒了！今日 8 杯水達標，獲得額外 +15 能量 & +15 守護獸經驗！', 'success');
+      } else if (res.alreadyMax) {
+        showToast('💧 今日已經喝滿 8 杯水囉！超棒！');
+      } else {
+        showToast(`💧 喝水澆巨樹（${res.cupsToday}/8 杯）+${res.energyGained || 3} 團隊能量！`, 'success');
+      }
+    } catch (err) {
+      showToast(`喝水打卡失敗：${err.message}`, 'warn');
+    }
+  });
+
+  $('btn-claim-sleep')?.addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) return;
+    try {
+      const res = await claimSleepStamp(state.roomCode, me.id);
+      applyRoomData(res);
+      audio.playCheer();
+      if (res.alreadyClaimed) {
+        showToast('🌙 今天已經領過早睡護肝印章囉！');
+      } else {
+        showToast('🌙 護肝早睡印章已蓋章！+15 團隊能量 & +15 守護獸經驗！', 'success');
+      }
+    } catch (err) {
+      showToast(`領取印章失敗：${err.message}`, 'warn');
+    }
+  });
+
+  $('btn-toss-bottle')?.addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) return;
+    const inp = $('input-bottle-msg');
+    const message = (inp?.value || '').trim();
+    if (!message) {
+      showToast('請輸入要放入漂流瓶的鼓勵或挑戰訊息', 'warn');
+      return;
+    }
+    const isAnonymous = Boolean($('check-bottle-anon')?.checked);
+    try {
+      const res = await tossBottle(state.roomCode, {
+        memberId: me.id,
+        message,
+        isAnonymous,
+      });
+      if (inp) inp.value = '';
+      applyRoomData(res);
+      audio.playUiTap();
+      showToast('🍾 神秘漂流瓶已丟入海中！+5 團隊能量', 'success');
+    } catch (err) {
+      showToast(`丟出漂流瓶失敗：${err.message}`, 'warn');
+    }
+  });
+
+  $('bottles-list')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-open-bottle]');
+    if (!btn) return;
+    const me = getActiveMember();
+    if (!me) return;
+    try {
+      const res = await openBottle(state.roomCode, btn.dataset.openBottle, me.id);
+      applyRoomData(res);
+      if (res.alreadyOpened) {
+        showToast('🍾 這個漂流瓶已經被同伴撿走囉！');
+      } else {
+        audio.playIslandUnlock();
+        launchConfetti();
+        showToast('🍾 成功撿起並完成漂流瓶挑戰！+25 團隊能量 & +20 守護獸經驗！', 'success');
+      }
+    } catch (err) {
+      showToast(`開啟漂流瓶失敗：${err.message}`, 'warn');
+    }
+  });
 
   // Guardian Pet & Daily Quests Interactions
   $('btn-pet-stroke')?.addEventListener('click', async () => {
@@ -3416,15 +3839,25 @@ function bindEvents() {
       const slot = btn.dataset.gearSlot;
       const val = btn.dataset.gearVal;
       const lbl = btn.dataset.gearLabel || val;
+      if (btn.dataset.gearLocked === '1') {
+        const defs = state.room?.legendaryGearDefs || LEGENDARY_GEAR_RULES || {};
+        const req = defs[val]?.reqText || '完成團隊挑戰即可解鎖';
+        audio.playUiTap();
+        showToast(`🔒 「${lbl}」解鎖條件：${req}`, 'warn');
+        return;
+      }
       applyAvatarGearUpdate({ [slot]: val }, `✨ 已裝備「${lbl}」！`);
     });
   });
 
   $('btn-random-gear')?.addEventListener('click', () => {
+    const me = getActiveMember();
+    const unlocked = Array.isArray(me?.unlockedLegendaryGear) ? me.unlockedLegendaryGear : [];
+    const avail = (arr) => arr.slice(1).filter((it) => !it.legendary || unlocked.includes(it.id));
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)].id;
-    const back = pick(GEAR_BACK_LIST.slice(1));
-    const hand = pick(GEAR_HAND_LIST.slice(1));
-    const head = pick(GEAR_HEAD_LIST.slice(1));
+    const back = pick(avail(GEAR_BACK_LIST));
+    const hand = pick(avail(GEAR_HAND_LIST));
+    const head = pick(avail(GEAR_HEAD_LIST));
     applyAvatarGearUpdate({ back, hand, head }, '🎲 已套用隨機華麗傳說穿搭！');
   });
 

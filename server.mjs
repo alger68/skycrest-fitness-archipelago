@@ -60,10 +60,91 @@ export const RELIC_ENERGY_BOOST = 10;
 export const MYSTERY_SOLVE_ENERGY = 80;
 export const DEFAULT_DEMO_CODE = 'DEMO01';
 export const AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
-export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura'];
-export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern'];
-export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor'];
+export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings'];
+export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick'];
+export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara'];
 export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
+
+export const LEGENDARY_GEAR_RULES = {
+  phoenix_wings: {
+    id: 'phoenix_wings',
+    slot: 'back',
+    name: '鳳凰烈焰翼',
+    icon: '🔥',
+    reqText: '連續打卡 3 天或本週運動滿 60 分鐘',
+  },
+  golden_drumstick: {
+    id: 'golden_drumstick',
+    slot: 'hand',
+    name: '黃金雞腿法杖',
+    icon: '🍗',
+    reqText: '擊敗本週魔王或單週對魔王造成 200+ 傷害',
+  },
+  star_tiara: {
+    id: 'star_tiara',
+    slot: 'head',
+    name: '星海傳說皇冠',
+    icon: '🌟',
+    reqText: '累積 2 次實拍運動照或送出 2 次鼓勵',
+  },
+};
+
+function computeMemberUnlockedLegendaryGear(room, member, nowMs = Date.now()) {
+  const workouts = Array.isArray(room.workouts) ? room.workouts : [];
+  const cheers = Array.isArray(room.cheers) ? room.cheers : [];
+  const memberWorkouts = workouts.filter((w) => w.memberId === member.id);
+  const weeklyMinutes = memberWorkouts.reduce((sum, w) => {
+    const ts = Date.parse(w.createdAt);
+    if (Number.isFinite(ts) && nowMs - ts <= SEVEN_DAYS_MS) {
+      return sum + (Number(w.minutes) || 0);
+    }
+    return sum;
+  }, 0);
+  const photoWorkoutCount = memberWorkouts.filter((w) => Boolean(w.photoDataUrl)).length;
+  const cheersSent = cheers.filter((c) => c.fromMemberId === member.id).length;
+  const streakDays = Number(member.streakDays) || 0;
+
+  ensureWeeklyBoss(room, nowMs);
+  const boss = room.weeklyBoss;
+  const bossDefeated = Boolean(boss && boss.defeated);
+  const hasBossHistory = Array.isArray(room.bossHistory) && room.bossHistory.length > 0;
+  const memberBossDamage = Number(boss?.damageMap?.[member.id]?.damage) || 0;
+
+  const unlocked = [];
+  if (streakDays >= 3 || weeklyMinutes >= 60) unlocked.push('phoenix_wings');
+  if (bossDefeated || hasBossHistory || memberBossDamage >= 200) unlocked.push('golden_drumstick');
+  if (photoWorkoutCount >= 2 || cheersSent >= 2) unlocked.push('star_tiara');
+  return unlocked;
+}
+
+function ensureTodayHabits(room, nowMs = Date.now()) {
+  const dateKey = getTaipeiDateKey(new Date(nowMs));
+  if (!room.dailyHabits || typeof room.dailyHabits !== 'object') {
+    room.dailyHabits = {};
+  }
+  if (!room.dailyHabits[dateKey] || typeof room.dailyHabits[dateKey] !== 'object') {
+    room.dailyHabits[dateKey] = { waterByMember: {}, sleepByMember: {} };
+  }
+  const today = room.dailyHabits[dateKey];
+  if (!today.waterByMember || typeof today.waterByMember !== 'object') today.waterByMember = {};
+  if (!today.sleepByMember || typeof today.sleepByMember !== 'object') today.sleepByMember = {};
+  return { dateKey, today };
+}
+
+function serializeTodayHabits(room, nowMs = Date.now()) {
+  const { dateKey, today } = ensureTodayHabits(room, nowMs);
+  const waterByMember = { ...today.waterByMember };
+  const sleepByMember = { ...today.sleepByMember };
+  const teamWaterTotal = Object.values(waterByMember).reduce((s, n) => s + (Number(n) || 0), 0);
+  const teamSleepCount = Object.values(sleepByMember).filter(Boolean).length;
+  return {
+    dateKey,
+    waterByMember,
+    sleepByMember,
+    teamWaterTotal,
+    teamSleepCount,
+  };
+}
 
 export function sanitizeAvatarGear(gear, existing = null) {
   const base = existing && typeof existing === 'object' ? existing : {};
@@ -1191,8 +1272,22 @@ function createDemoRoom(nowMs = Date.now()) {
     customMysteries: [],
     builtFacilities: ['campfire'],
     claimedDailyQuests: {},
+    dailyHabits: {},
     hotspringRestByDate: {},
     dailyFortune: null,
+    bottles: [
+      {
+        id: 'btl_demo_1',
+        authorMemberId: 'mem_mei',
+        authorName: '神秘島民',
+        isAnonymous: true,
+        message: '撿到的人今天喝一杯溫開水＋伸展 3 分鐘，一起救肝！💪',
+        createdAt: hoursAgo(2),
+        openedByMemberId: null,
+        openedByName: null,
+        openedAt: null,
+      },
+    ],
     pet: {
       name: '小肝守護狐',
       xp: 180,
@@ -1290,6 +1385,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     if (mvpMemberId && m.id === mvpMemberId) badges.push({ id: 'mvp', icon: '⚔️', label: '討伐輸出王' });
 
     const { isOnline, livePos } = getMemberPresence(room.code, m.id, nowMs);
+    const unlockedLegendaryGear = computeMemberUnlockedLegendaryGear(room, m, nowMs);
 
     return {
       id: m.id,
@@ -1298,6 +1394,7 @@ function serializeRoom(room, nowMs = Date.now()) {
       isOnline,
       livePos,
       badges,
+      unlockedLegendaryGear,
       hasStreakShield: Boolean(m.hasStreakShield),
       avatarColor: m.avatarColor || '#38bdf8',
       avatarStyle: sanitizeAvatarStyle(m.avatarStyle),
@@ -1328,6 +1425,8 @@ function serializeRoom(room, nowMs = Date.now()) {
   const todayKey = getTaipeiDateKey(new Date(nowMs));
   const dailyFortune =
     room.dailyFortune && room.dailyFortune.dateKey === todayKey ? room.dailyFortune : null;
+  const bottles = Array.isArray(room.bottles) ? room.bottles.slice(0, 12) : [];
+  const unopenedBottleCount = bottles.filter((b) => !b.openedAt).length;
 
   return {
     code: room.code,
@@ -1343,6 +1442,10 @@ function serializeRoom(room, nowMs = Date.now()) {
     stuckCount,
     availableWeeks,
     facilities,
+    legendaryGearDefs: LEGENDARY_GEAR_RULES,
+    todayHabits: serializeTodayHabits(room, nowMs),
+    bottles,
+    unopenedBottleCount,
     dailyQuests: serializeDailyQuests(room, workouts, cheers, nowMs),
     guardianPet: serializeGuardianPet(room, nowMs),
     dailyFortune,
@@ -1499,6 +1602,14 @@ class RoomStore {
         demo.hotspringRestByDate = {};
         migrated = true;
       }
+      if (!demo.dailyHabits) {
+        demo.dailyHabits = {};
+        migrated = true;
+      }
+      if (!Array.isArray(demo.bottles)) {
+        demo.bottles = seeded.bottles;
+        migrated = true;
+      }
       for (const seededMem of seeded.members) {
         const existingMem = (demo.members || []).find((m) => m.id === seededMem.id);
         if (existingMem && !existingMem.avatarStyle) {
@@ -1582,8 +1693,10 @@ class RoomStore {
       customMysteries: [],
       builtFacilities: [],
       claimedDailyQuests: {},
+      dailyHabits: {},
       hotspringRestByDate: {},
       dailyFortune: null,
+      bottles: [],
       pet: {
         name: '小肝守護狐',
         xp: 0,
@@ -2268,7 +2381,19 @@ class RoomStore {
       member.avatarColor = avatarColor.trim();
     }
     if (avatarGear !== undefined) {
-      member.avatarGear = sanitizeAvatarGear(avatarGear, member.avatarGear);
+      const candidateGear = sanitizeAvatarGear(avatarGear, member.avatarGear);
+      const unlocked = computeMemberUnlockedLegendaryGear(room, member);
+      for (const slot of ['back', 'hand', 'head']) {
+        const gearId = candidateGear[slot];
+        const rule = LEGENDARY_GEAR_RULES[gearId];
+        if (rule && !unlocked.includes(gearId)) {
+          return {
+            error: `尚未達成「${rule.name}」解鎖條件：${rule.reqText}`,
+            status: 400,
+          };
+        }
+      }
+      member.avatarGear = candidateGear;
     }
 
     room.updatedAt = new Date().toISOString();
@@ -2601,6 +2726,165 @@ class RoomStore {
       room: serializeRoom(room, nowMs),
     };
   }
+
+  logWaterCup(code, { memberId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const { today } = ensureTodayHabits(room, nowMs);
+    const actorId = String(memberId || 'guest').trim() || 'guest';
+    const currentCups = Math.max(0, Math.floor(Number(today.waterByMember[actorId]) || 0));
+
+    if (currentCups >= 8) {
+      return {
+        ok: true,
+        alreadyMax: true,
+        cupsToday: 8,
+        reachedGoal: true,
+        energyGained: 0,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+
+    const cupsToday = currentCups + 1;
+    today.waterByMember[actorId] = cupsToday;
+    const reachedGoal = cupsToday === 8;
+    const energyGained = 3 + (reachedGoal ? 15 : 0);
+
+    room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
+    if (reachedGoal) {
+      const pet = ensureRoomPet(room, nowMs);
+      pet.xp = (Number(pet.xp) || 0) + 15;
+      pet.lastFedAt = nowIso;
+    }
+    room.updatedAt = nowIso;
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      alreadyMax: false,
+      cupsToday,
+      reachedGoal,
+      energyGained,
+      room: serializeRoom(room, nowMs),
+    };
+  }
+
+  claimSleepStamp(code, { memberId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const { today } = ensureTodayHabits(room, nowMs);
+    const actorId = String(memberId || 'guest').trim() || 'guest';
+
+    if (today.sleepByMember[actorId]) {
+      return {
+        ok: true,
+        alreadyClaimed: true,
+        energyGained: 0,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+
+    today.sleepByMember[actorId] = nowIso;
+    room.teamEnergy = (Number(room.teamEnergy) || 0) + 15;
+    const pet = ensureRoomPet(room, nowMs);
+    pet.xp = (Number(pet.xp) || 0) + 15;
+    pet.lastFedAt = nowIso;
+    room.updatedAt = nowIso;
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      alreadyClaimed: false,
+      energyGained: 15,
+      room: serializeRoom(room, nowMs),
+    };
+  }
+
+  tossBottle(code, { memberId, message, isAnonymous = false } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const cleanMessage = String(message || '').trim().slice(0, 120);
+    if (!cleanMessage) return { error: 'message is required', status: 400 };
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const member = (room.members || []).find((m) => m.id === memberId) || null;
+    const anon = Boolean(isAnonymous);
+    const bottle = {
+      id: randomId('btl'),
+      authorMemberId: member ? member.id : String(memberId || 'guest'),
+      authorName: anon ? '神秘島民' : member ? member.name : '旅人',
+      isAnonymous: anon,
+      message: cleanMessage,
+      createdAt: nowIso,
+      openedByMemberId: null,
+      openedByName: null,
+      openedAt: null,
+    };
+
+    if (!Array.isArray(room.bottles)) room.bottles = [];
+    room.bottles.unshift(bottle);
+    if (room.bottles.length > 12) room.bottles.length = 12;
+
+    room.teamEnergy = (Number(room.teamEnergy) || 0) + 5;
+    room.updatedAt = nowIso;
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      bottle,
+      energyGained: 5,
+      room: serializeRoom(room, nowMs),
+    };
+  }
+
+  openBottle(code, bottleId, { memberId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    if (!Array.isArray(room.bottles)) room.bottles = [];
+    const bottle = room.bottles.find((b) => b.id === bottleId);
+    if (!bottle) return { error: 'Bottle not found', status: 404 };
+
+    const nowMs = Date.now();
+    if (bottle.openedAt) {
+      return {
+        ok: true,
+        alreadyOpened: true,
+        bottle,
+        energyGained: 0,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+
+    const nowIso = new Date(nowMs).toISOString();
+    const member = (room.members || []).find((m) => m.id === memberId) || null;
+    bottle.openedByMemberId = member ? member.id : String(memberId || 'guest');
+    bottle.openedByName = member ? member.name : '旅人';
+    bottle.openedAt = nowIso;
+
+    room.teamEnergy = (Number(room.teamEnergy) || 0) + 25;
+    const pet = ensureRoomPet(room, nowMs);
+    pet.xp = (Number(pet.xp) || 0) + 20;
+    pet.lastFedAt = nowIso;
+    room.updatedAt = nowIso;
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      alreadyOpened: false,
+      bottle,
+      energyGained: 25,
+      room: serializeRoom(room, nowMs),
+    };
+  }
 }
 
 function setCorsHeaders(res) {
@@ -2899,6 +3183,59 @@ export function createAppServer({
             return;
           }
           sendJson(res, 200, result);
+          return;
+        }
+
+        const habitWaterMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/habits\/water$/);
+        if (method === 'POST' && habitWaterMatch) {
+          const code = decodeURIComponent(habitWaterMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.logWaterCup(code, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const habitSleepMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/habits\/sleep$/);
+        if (method === 'POST' && habitSleepMatch) {
+          const code = decodeURIComponent(habitSleepMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.claimSleepStamp(code, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const openBottleMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/bottles\/([^/]+)\/open$/);
+        if (method === 'POST' && openBottleMatch) {
+          const code = decodeURIComponent(openBottleMatch[1]);
+          const bottleId = decodeURIComponent(openBottleMatch[2]);
+          const body = await readJsonBody(req);
+          const result = store.openBottle(code, bottleId, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const tossBottleMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/bottles$/);
+        if (method === 'POST' && tossBottleMatch) {
+          const code = decodeURIComponent(tossBottleMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.tossBottle(code, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 201, result);
           return;
         }
 

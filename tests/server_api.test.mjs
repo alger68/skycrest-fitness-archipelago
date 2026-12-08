@@ -14,6 +14,7 @@ import {
   AVATAR_BACK_GEAR,
   AVATAR_HAND_GEAR,
   AVATAR_HEAD_GEAR,
+  LEGENDARY_GEAR_RULES,
 } from '../server.mjs';
 
 async function startIsolatedServer() {
@@ -113,16 +114,20 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(body.guardianPet && body.guardianPet.stage === 2, 'DEMO01 guardianPet should start at Stage 2');
     assert.equal(body.guardianPet.stageTitle, '🦊 元氣小狐');
 
-    // v13: Seeded avatarGear on DEMO01 & exported gear lists
-    assert.deepEqual(AVATAR_BACK_GEAR, ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura']);
-    assert.deepEqual(AVATAR_HAND_GEAR, ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern']);
-    assert.deepEqual(AVATAR_HEAD_GEAR, ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor']);
+    // v13 + v14: Seeded avatarGear on DEMO01 & exported gear lists (incl. legendary)
+    assert.deepEqual(AVATAR_BACK_GEAR, ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings']);
+    assert.deepEqual(AVATAR_HAND_GEAR, ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick']);
+    assert.deepEqual(AVATAR_HEAD_GEAR, ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara']);
+    assert.ok(LEGENDARY_GEAR_RULES && LEGENDARY_GEAR_RULES.phoenix_wings && LEGENDARY_GEAR_RULES.golden_drumstick && LEGENDARY_GEAR_RULES.star_tiara);
     for (const m of body.members) {
       assert.ok(m.avatarGear && AVATAR_BACK_GEAR.includes(m.avatarGear.back));
       assert.ok(AVATAR_HAND_GEAR.includes(m.avatarGear.hand));
       assert.ok(AVATAR_HEAD_GEAR.includes(m.avatarGear.head));
+      assert.ok(Array.isArray(m.unlockedLegendaryGear));
     }
     assert.deepEqual(ming.avatarGear, { back: 'cyber_wings', hand: 'sun_blade', head: 'cyber_visor' });
+    assert.ok(body.unopenedBottleCount >= 1, 'DEMO01 should include >= 1 unopened starter bottle');
+    assert.ok(body.todayHabits && typeof body.todayHabits.teamWaterTotal === 'number');
   });
 
   // 2. POST /api/rooms (create a new room)
@@ -977,5 +982,127 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       hand: 'sun_blade',
       head: 'default',
     });
+  });
+
+  // 23. v14: Legendary Gear Unlock Gating + Water/Sleep Liver Habits + Beach Drift Bottles
+  await t.test('v14 legendary gear gating, water/sleep habits, and beach drift bottles work end-to-end', async () => {
+    // Fresh room so legendary gear starts locked (weeklyMinutes = 0, streakDays = 0)
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomName: '傳說護肝測試團',
+        memberName: '小羽',
+        avatarColor: '#34d399',
+        weeklyGoalMins: 120,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const v14Code = createRes.body.room.code;
+    const mId = createRes.body.member.id;
+
+    // 1) Locked legendary gear -> 400
+    const lockedRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/members/${mId}/style`, {
+      method: 'POST',
+      body: JSON.stringify({ avatarGear: { back: 'phoenix_wings' } }),
+    });
+    assert.equal(lockedRes.status, 400);
+
+    // Log 60 mins workout -> unlocks phoenix_wings (weeklyMinutes >= 60)
+    const wk60 = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: mId,
+        exercise: '健走',
+        minutes: 60,
+        reps: 0,
+        mode: 'quick',
+      }),
+    });
+    assert.equal(wk60.status, 201);
+    assert.ok(wk60.body.room.members[0].unlockedLegendaryGear.includes('phoenix_wings'));
+
+    // Now equipping phoenix_wings -> 200 & persists
+    const unlockRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/members/${mId}/style`, {
+      method: 'POST',
+      body: JSON.stringify({ avatarGear: { back: 'phoenix_wings' } }),
+    });
+    assert.equal(unlockRes.status, 200);
+    assert.equal(unlockRes.body.member.avatarGear.back, 'phoenix_wings');
+
+    // 2) Water habit (8 cups: +3 each, +15 bonus on 8th cup -> 18 on cup #8, then alreadyMax)
+    let energyTrack = unlockRes.body.room.teamEnergy;
+    for (let cup = 1; cup <= 8; cup += 1) {
+      const wRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/habits/water`, {
+        method: 'POST',
+        body: JSON.stringify({ memberId: mId }),
+      });
+      assert.equal(wRes.status, 200);
+      assert.equal(wRes.body.cupsToday, cup);
+      const expectedGain = cup === 8 ? 18 : 3;
+      assert.equal(wRes.body.energyGained, expectedGain);
+      assert.equal(wRes.body.reachedGoal, cup === 8);
+      energyTrack += expectedGain;
+      assert.equal(wRes.body.room.teamEnergy, energyTrack);
+    }
+    const wMax = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/habits/water`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: mId }),
+    });
+    assert.equal(wMax.status, 200);
+    assert.equal(wMax.body.alreadyMax, true);
+    assert.equal(wMax.body.energyGained, 0);
+
+    // 3) Sleep habit (+15 energy once/day, idempotent)
+    const s1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/habits/sleep`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: mId }),
+    });
+    assert.equal(s1.status, 200);
+    assert.equal(s1.body.alreadyClaimed, false);
+    assert.equal(s1.body.energyGained, 15);
+    energyTrack += 15;
+    assert.equal(s1.body.room.teamEnergy, energyTrack);
+
+    const s2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/habits/sleep`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: mId }),
+    });
+    assert.equal(s2.status, 200);
+    assert.equal(s2.body.alreadyClaimed, true);
+    assert.equal(s2.body.energyGained, 0);
+
+    // 4) Beach Drift Bottles: toss (+5 energy) + open (+25 energy, idempotent)
+    const tossRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/bottles`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: mId,
+        message: '撿到這瓶的人，今天一起喝水 2000cc！',
+        isAnonymous: true,
+      }),
+    });
+    assert.equal(tossRes.status, 201);
+    assert.equal(tossRes.body.energyGained, 5);
+    assert.ok(tossRes.body.bottle && tossRes.body.bottle.id);
+    energyTrack += 5;
+    assert.equal(tossRes.body.room.teamEnergy, energyTrack);
+
+    const bottleId = tossRes.body.bottle.id;
+    const open1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/bottles/${bottleId}/open`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: mId }),
+    });
+    assert.equal(open1.status, 200);
+    assert.equal(open1.body.alreadyOpened, false);
+    assert.equal(open1.body.energyGained, 25);
+    energyTrack += 25;
+    assert.equal(open1.body.room.teamEnergy, energyTrack);
+
+    const open2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${v14Code}/bottles/${bottleId}/open`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: mId }),
+    });
+    assert.equal(open2.status, 200);
+    assert.equal(open2.body.alreadyOpened, true);
+    assert.equal(open2.body.energyGained, 0);
   });
 });

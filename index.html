@@ -157,8 +157,9 @@
     <div class="sheet-handle"></div>
     <div class="sheet-header">
       <h2 class="sheet-title">👥 同伴進度與卡關總覽</h2>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <button id="btn-share-report" class="btn btn-sm btn-primary" type="button" title="一鍵分享 LINE / 群組戰報">📤 分享戰報</button>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="btn-poster-card" class="btn btn-sm btn-cheer" type="button" title="生成 9:16 精美圖片戰報卡">🖼️ 戰報圖</button>
+        <button id="btn-share-report" class="btn btn-sm btn-primary" type="button" title="一鍵分享 LINE / 群組戰報">📤 分享</button>
         <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
       </div>
     </div>
@@ -649,6 +650,9 @@
         <button id="btn-boss-attack" class="btn btn-cheer btn-block" type="button">
           ⚔️ 去運動打卡攻擊魔王！
         </button>
+        <button id="btn-boss-poster" class="btn btn-primary btn-sm btn-block" type="button">
+          🖼️ 生成 9:16 精美戰報圖（分享到 LINE / IG）
+        </button>
 
         <div>
           <div class="section-label">👑 本週輸出排行榜</div>
@@ -691,6 +695,23 @@
           </div>
         </div>
 
+        <!-- Daily Liver-Saving Habits: Water & Early Sleep -->
+        <div id="habits-card" class="card habits-card">
+          <div class="section-label" style="margin:0;">💧 護肝日常儀式（喝水澆巨樹 ＋ 早睡印章）</div>
+          <div class="habits-grid">
+            <div class="habit-tile">
+              <div style="font-size:13px;font-weight:800;">💧 今日喝水</div>
+              <div id="water-status-text" style="font-size:12px;color:#7dd3fc;font-weight:700;">0 / 8 杯</div>
+              <button id="btn-drink-water" class="btn btn-sm btn-primary btn-block" type="button">💧 喝一杯 (+3)</button>
+            </div>
+            <div class="habit-tile">
+              <div style="font-size:13px;font-weight:800;">🌙 護肝早睡</div>
+              <div id="sleep-status-text" style="font-size:12px;color:#fde68a;font-weight:700;">今日未領取</div>
+              <button id="btn-claim-sleep" class="btn btn-sm btn-cheer btn-block" type="button">🌙 領印章 (+15)</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Daily Team Relay Quests -->
         <div>
           <div class="section-label">🎯 今日團隊接力任務（完成 3 項開啟黃金寶箱）</div>
@@ -700,6 +721,25 @@
         <button id="btn-claim-golden-chest" class="btn btn-cheer btn-block" type="button" disabled>
           🏆 開啟每日黃金寶箱（+100 能量 &amp; 暴擊）
         </button>
+
+        <!-- Beach Drift Bottles -->
+        <div id="bottles-card" class="card bottles-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="section-label" style="margin:0;">🍾 海灘神秘漂流瓶</span>
+            <span id="bottles-count-pill" class="mystery-status-pill ready">0 瓶未撿</span>
+          </div>
+          <div id="bottles-list" class="feed-list"></div>
+          <div style="display:flex;flex-direction:column;gap:7px;margin-top:4px;">
+            <input id="input-bottle-msg" class="input" type="text" maxlength="120" placeholder="寫一句任務或鼓勵丟入海中（如：撿到的人做 10 下深蹲！）" />
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <label class="checkbox-row" style="font-size:12px;">
+                <input id="check-bottle-anon" type="checkbox" />
+                <span>匿名漂流</span>
+              </label>
+              <button id="btn-toss-bottle" class="btn btn-sm btn-primary" type="button">🍾 丟入海中 (+5 能量)</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </section>

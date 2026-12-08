@@ -1924,9 +1924,9 @@ export function createWorld(scene) {
   }
 
   const VALID_AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
-  const VALID_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura'];
-  const VALID_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern'];
-  const VALID_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor'];
+  const VALID_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings'];
+  const VALID_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick'];
+  const VALID_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara'];
 
   function normalizeAvatarGear(gear) {
     const g = gear && typeof gear === 'object' ? gear : {};
@@ -2476,6 +2476,52 @@ export function createWorld(scene) {
       }
       bodyGroup.add(auraGroup);
       styleExtras.backAura = auraGroup;
+    } else if (avatarGear.back === 'phoenix_wings') {
+      // Legendary Blazing Phoenix Wings (3 fiery crimson-orange-gold feather layers per wing)
+      const crimsonWingMat = new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const orangeWingMat = new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const goldTipMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const makePhoenixWing = (side) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.28, 1.38, -0.48);
+        const topFeather = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.35, 4), crimsonWingMat);
+        topFeather.rotation.z = side > 0 ? -Math.PI * 0.34 : Math.PI * 0.34;
+        topFeather.scale.set(1, 1, 0.2);
+        topFeather.position.set(side * 1.0, 0.56, -0.14);
+        const midFeather = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.95, 4), orangeWingMat);
+        midFeather.rotation.z = side > 0 ? -Math.PI * 0.48 : Math.PI * 0.48;
+        midFeather.scale.set(1, 1, 0.18);
+        midFeather.position.set(side * 0.86, 0.08, -0.18);
+        const tipFeather = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.48, 4), goldTipMat);
+        tipFeather.rotation.z = side > 0 ? -Math.PI * 0.62 : Math.PI * 0.62;
+        tipFeather.scale.set(1, 1, 0.16);
+        tipFeather.position.set(side * 0.68, -0.35, -0.2);
+        pivot.add(topFeather, midFeather, tipFeather);
+        bodyGroup.add(pivot);
+        return pivot;
+      };
+      styleExtras.backWings = [makePhoenixWing(-1), makePhoenixWing(1)];
     }
 
     // --- Mix-and-Match 3D Hand Gear (star_staff, sun_blade, gold_dumbbells, lantern) ---
@@ -2573,6 +2619,38 @@ export function createWorld(scene) {
       lanternCrystal.position.set(0, 1.05, 0.34);
       lanGroup.add(pole, hook, lanternCrystal);
       rightArm.add(lanGroup);
+    } else if (avatarGear.hand === 'golden_drumstick') {
+      // Legendary Golden Roast Drumstick Scepter crowned with a tiny rotating star halo
+      const drumGroup = new THREE.Group();
+      drumGroup.position.set(0.14, -0.14, 0.26);
+      drumGroup.rotation.x = 0.35;
+      const boneMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.6, flatShading: true });
+      const boneShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.72, 6), boneMat);
+      boneShaft.position.y = 0.18;
+      const knobL = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), boneMat);
+      knobL.position.set(-0.07, -0.18, 0);
+      const knobR = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), boneMat);
+      knobR.position.set(0.07, -0.18, 0);
+      const roastMat = new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.42,
+        roughness: 0.32,
+        metalness: 0.35,
+        flatShading: true,
+      });
+      const meat = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), roastMat);
+      meat.scale.set(0.95, 1.38, 0.95);
+      meat.position.y = 0.88;
+      const drumHalo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.46, 0.045, 6, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      drumHalo.rotation.x = Math.PI / 2;
+      drumHalo.position.y = 1.48;
+      drumGroup.add(boneShaft, knobL, knobR, meat, drumHalo);
+      rightArm.add(drumGroup);
+      styleExtras.staffCrystal = drumHalo;
     }
 
     // --- Mix-and-Match 3D Head Gear (gold_crown, star_halo, flower_wreath, cyber_visor) ---
@@ -2642,6 +2720,37 @@ export function createWorld(scene) {
       );
       cVisor.position.set(0, 2.05, 0.38);
       bodyGroup.add(cVisor);
+    } else if (avatarGear.head === 'star_tiara') {
+      // Legendary Radiant Golden Star-Crest Tiara studded with glowing cyan starlight gems
+      const tiaraGroup = new THREE.Group();
+      tiaraGroup.position.y = 2.44;
+      const tiaraArc = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.055, 6, 18, Math.PI * 1.15), goldMat);
+      tiaraArc.rotation.x = Math.PI / 2;
+      tiaraArc.rotation.z = -Math.PI * 0.075;
+      tiaraGroup.add(tiaraArc);
+
+      const starCrest = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.22, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0x67e8f9,
+          emissive: 0x22d3ee,
+          emissiveIntensity: 1.35,
+          roughness: 0.15,
+          flatShading: true,
+        })
+      );
+      starCrest.position.set(0, 0.22, 0.44);
+      starCrest.scale.set(0.85, 1.3, 0.55);
+      tiaraGroup.add(starCrest);
+
+      const sideGemGeo = new THREE.OctahedronGeometry(0.11, 0);
+      const sideGemMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+      const gemL = new THREE.Mesh(sideGemGeo, sideGemMat);
+      gemL.position.set(-0.28, 0.12, 0.36);
+      const gemR = new THREE.Mesh(sideGemGeo, sideGemMat);
+      gemR.position.set(0.28, 0.12, 0.36);
+      tiaraGroup.add(gemL, gemR);
+      bodyGroup.add(tiaraGroup);
     }
 
     // Status ring around feet/waist
@@ -3490,6 +3599,67 @@ export function createWorld(scene) {
     }
   }
 
+  // --- 3D Glowing Beach Drift Bottle (driftBottleGroup) ---
+  const BOTTLE_BASE_POS = new THREE.Vector3(-10, WATER_LEVEL + 0.35, 19);
+  const driftBottleGroup = new THREE.Group();
+  driftBottleGroup.name = 'BeachDriftBottle';
+  driftBottleGroup.position.copy(BOTTLE_BASE_POS);
+  driftBottleGroup.visible = false;
+  root.add(driftBottleGroup);
+
+  const bottleVisual = new THREE.Group();
+  bottleVisual.rotation.set(0.32, 0.4, -0.45);
+  driftBottleGroup.add(bottleVisual);
+
+  const bottleGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x10b981,
+    emissive: 0x059669,
+    emissiveIntensity: 0.45,
+    roughness: 0.14,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const bottleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 1.35, 10), bottleGlassMat);
+  const bottleNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 0.55, 8), bottleGlassMat);
+  bottleNeck.position.y = 0.92;
+  const bottleCork = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.14, 0.28, 8),
+    new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85 })
+  );
+  bottleCork.position.y = 1.24;
+  const bottleScroll = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.18, 0.88, 8),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.35 })
+  );
+  bottleVisual.add(bottleBody, bottleNeck, bottleCork, bottleScroll);
+
+  const bottleSparkleRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.15, 0.08, 6, 22),
+    new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  bottleSparkleRing.rotation.x = Math.PI / 2;
+  bottleSparkleRing.position.y = 0.45;
+  driftBottleGroup.add(bottleSparkleRing);
+
+  const bottleHitMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(2.1, 8, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  bottleHitMesh.position.y = 0.6;
+  driftBottleGroup.add(bottleHitMesh);
+
+  driftBottleGroup.userData = { type: 'bottle' };
+  driftBottleGroup.traverse((child) => {
+    child.userData = { type: 'bottle' };
+  });
+
   let activeDrivenMemberId = null;
 
   const shownChatIds = new Set();
@@ -3668,6 +3838,9 @@ export function createWorld(scene) {
     if (room.guardianPet) {
       syncGuardianPet(room.guardianPet);
     }
+
+    // 4e. Sync 3D Beach Drift Bottle visibility
+    driftBottleGroup.visible = Number(room.unopenedBottleCount || 0) > 0;
 
     // 5. Auto-pop 3D speech bubbles for brand-new chat messages within the last 2 minutes
     if (Array.isArray(room.messages)) {
@@ -4107,6 +4280,15 @@ export function createWorld(scene) {
       if (petAnim.guardianOrbs) petAnim.guardianOrbs.rotation.y += safeDt * 1.6;
     }
 
+    // 5a-3. Animate Beach Drift Bottle bobbing on shoreline
+    if (driftBottleGroup.visible) {
+      driftBottleGroup.position.y = BOTTLE_BASE_POS.y + Math.sin(t * 2.1) * 0.22;
+      bottleVisual.rotation.z = -0.45 + Math.sin(t * 1.6) * 0.16;
+      bottleVisual.rotation.y += safeDt * 0.55;
+      bottleSparkleRing.rotation.z += safeDt * 1.4;
+      bottleSparkleRing.scale.setScalar(0.92 + Math.sin(t * 3.0) * 0.12);
+    }
+
     // 5b. Mystery Gate runes & solved light beams + trail lanterns
     for (let i = 0; i < mysteryGateEntries.length; i += 1) {
       const gate = mysteryGateEntries[i];
@@ -4494,6 +4676,14 @@ export function createWorld(scene) {
     return guardianPetGroup.position.clone();
   }
 
+  function getBottleInteractables() {
+    return driftBottleGroup.visible ? [driftBottleGroup] : [];
+  }
+
+  function getBottlePosition() {
+    return driftBottleGroup.position.clone();
+  }
+
   function triggerPetHeartBurst() {
     petState.happyTimer = 1.6;
     const origin = guardianPetGroup.position.clone().add(new THREE.Vector3(0, 1.8, 0));
@@ -4560,6 +4750,8 @@ export function createWorld(scene) {
     getFacilityInteractables,
     getPetInteractables,
     getPetPosition,
+    getBottleInteractables,
+    getBottlePosition,
     triggerBossHit,
     triggerComboBeam,
     showChatBubble,
