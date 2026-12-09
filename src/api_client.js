@@ -8,6 +8,96 @@ export const ISLAND_FACILITIES = [
 ];
 export const DEFAULT_ROOM_CODE = 'DEMO01';
 export const AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
+export const CLASS_PASSIVES = {
+  explorer: {
+    name: '秘境行者',
+    desc: '走路／健走／自行車 額外 +15% 能量',
+    exercises: ['走路', '健走', '自行車'],
+    energyMult: 0.15,
+  },
+  runner: {
+    name: '疾風加速',
+    desc: '跑步／有氧／開合跳 額外 +20% 能量與傷害',
+    exercises: ['跑步', '有氧', '開合跳'],
+    energyMult: 0.2,
+  },
+  yogi: {
+    name: '靈氣吐納',
+    desc: '瑜珈／伸展 獲得 2× 守護獸經驗',
+    exercises: ['瑜珈', '伸展'],
+    petXpMult: 2,
+  },
+  lifter: {
+    name: '鋼鐵重擊',
+    desc: '重訓／深蹲／游泳 額外 +20% 能量與傷害',
+    exercises: ['重訓', '深蹲', '游泳'],
+    energyMult: 0.2,
+  },
+  cat: {
+    name: '上鏡焦點',
+    desc: '拍照打卡額外再 +20 能量',
+    photoBonusExtra: 20,
+  },
+  knight: {
+    name: '護肝誓言',
+    desc: '送鼓勵額外 +10 團隊能量 & +15 魔王傷害',
+    cheerEnergyExtra: 10,
+    cheerBossExtra: 15,
+  },
+};
+
+function addUltimateGauge(room, delta) {
+  const curr = Math.max(0, Math.round(Number(room.ultimateGauge) || 0));
+  room.ultimateGauge = Math.min(100, Math.max(0, curr + Math.round(Number(delta) || 0)));
+  return room.ultimateGauge;
+}
+
+function computePetBranch(workouts) {
+  const CARDIO = new Set(['跑步', '自行車', '有氧', '開合跳']);
+  const ZEN = new Set(['瑜珈', '伸展', '走路', '健走']);
+  const STRENGTH = new Set(['重訓', '深蹲', '游泳']);
+  let cardio = 0;
+  let zen = 0;
+  let strength = 0;
+  for (const w of Array.isArray(workouts) ? workouts : []) {
+    const ex = String(w?.exercise || '').trim();
+    if (CARDIO.has(ex)) cardio += 1;
+    else if (ZEN.has(ex)) zen += 1;
+    else if (STRENGTH.has(ex)) strength += 1;
+  }
+  if (zen > cardio && zen >= strength) {
+    return { branch: 'jade_deer', branchTitle: '🌿 翡翠靈鹿' };
+  }
+  if (strength > cardio && strength > zen) {
+    return { branch: 'golden_lion', branchTitle: '🦁 黃金聖獅' };
+  }
+  return { branch: 'thunder_fox', branchTitle: '⚡ 疾風雷狐' };
+}
+
+function computeFeaturedPhoto(workouts) {
+  let best = null;
+  let bestLikes = -1;
+  for (const w of Array.isArray(workouts) ? workouts : []) {
+    if (!w || !w.photoDataUrl) continue;
+    const reactionCount = Object.values(w.reactions || {}).reduce(
+      (sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0),
+      0
+    );
+    const commentCount = Array.isArray(w.comments) ? w.comments.length : 0;
+    const likesCount = reactionCount + commentCount;
+    if (likesCount > bestLikes) {
+      bestLikes = likesCount;
+      best = {
+        workoutId: w.id,
+        memberName: w.memberName || '同伴',
+        exercise: w.exercise || '運動',
+        photoDataUrl: w.photoDataUrl,
+        likesCount,
+      };
+    }
+  }
+  return best;
+}
 export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings'];
 export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick'];
 export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara'];
@@ -38,7 +128,7 @@ export const LEGENDARY_GEAR_RULES = {
   },
 };
 
-const STORAGE_KEY = 'skycrest_offline_rooms_v14';
+const STORAGE_KEY = 'skycrest_offline_rooms_v15';
 
 function computeMemberUnlockedLegendaryGear(room, member, nowMs = Date.now()) {
   const workouts = Array.isArray(room.workouts) ? room.workouts : [];
@@ -175,11 +265,14 @@ function serializeGuardianPet(room, nowMs = Date.now()) {
   const pettedTodayIds = Array.isArray(pet.pettedByDate[todayKey])
     ? [...new Set(pet.pettedByDate[todayKey].map(String))]
     : [];
+  const { branch, branchTitle } = computePetBranch(room.workouts);
 
   return {
     name: pet.name,
     stage,
     stageTitle,
+    branch,
+    branchTitle,
     xp,
     nextStageXp,
     mood,
@@ -871,6 +964,7 @@ function createSeededDemoRoom(nowMs = Date.now()) {
     createdAt: hoursAgo(168),
     updatedAt: hoursAgo(3),
     teamEnergy: 220,
+    ultimateGauge: 80,
     mysteries: {
       cluesFound: 2,
       discoveredRelics: [],
@@ -1227,6 +1321,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     createdAt: room.createdAt,
     updatedAt: room.updatedAt || room.createdAt,
     teamEnergy,
+    ultimateGauge: Math.min(100, Math.max(0, Math.round(Number(room.ultimateGauge) || 0))),
     unlockedIslands,
     islandThresholds: [...ISLAND_THRESHOLDS],
     nextIslandEnergy,
@@ -1234,6 +1329,8 @@ function serializeRoom(room, nowMs = Date.now()) {
     availableWeeks,
     facilities,
     legendaryGearDefs: LEGENDARY_GEAR_RULES,
+    classPassives: CLASS_PASSIVES,
+    featuredPhoto: computeFeaturedPhoto(workouts),
     todayHabits: serializeTodayHabits(room, nowMs),
     bottles,
     unopenedBottleCount,
@@ -1375,6 +1472,7 @@ export async function createRoom({ roomName, memberName, avatarColor, avatarStyl
         createdAt: nowIso,
         updatedAt: nowIso,
         teamEnergy: 0,
+        ultimateGauge: 0,
         mysteries: { cluesFound: 0, discoveredRelics: [], solvedChapters: [] },
         customMysteries: [],
         builtFacilities: [],
@@ -1574,13 +1672,34 @@ export async function logWorkout(code, payload = {}) {
           safeExercise === room.dailyFortune.exercise
       );
       const luckyBonus = isLucky2x ? baseEnergy : 0;
-      const energyGained = baseEnergy + luckyBonus + photoBonus;
+
+      const memberStyle = sanitizeAvatarStyle(member.avatarStyle);
+      const passive = CLASS_PASSIVES[memberStyle];
+      let classBonusEnergy = 0;
+      if (passive && passive.energyMult && Array.isArray(passive.exercises) && passive.exercises.includes(safeExercise)) {
+        classBonusEnergy += Math.round(baseEnergy * passive.energyMult);
+      }
+      if (passive && passive.photoBonusExtra && hasPhoto) {
+        classBonusEnergy += passive.photoBonusExtra;
+      }
+
+      const energyGained = baseEnergy + luckyBonus + photoBonus + classBonusEnergy;
+
+      let classBonusPetXp = 0;
+      if (passive && passive.petXpMult && Array.isArray(passive.exercises) && passive.exercises.includes(safeExercise)) {
+        classBonusPetXp = Math.round(energyGained * (passive.petXpMult - 1));
+      }
+      const classBonus =
+        classBonusEnergy > 0 || classBonusPetXp > 0
+          ? { skillName: passive.name, bonusEnergy: classBonusEnergy, bonusPetXp: classBonusPetXp }
+          : null;
 
       const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
       room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
+      addUltimateGauge(room, hasPhoto ? 30 : 20);
 
       const pet = ensureRoomPet(room, nowMs);
-      pet.xp = (Number(pet.xp) || 0) + energyGained;
+      pet.xp = (Number(pet.xp) || 0) + energyGained + classBonusPetXp;
       pet.lastFedAt = nowIso;
 
       const mysteries = ensureRoomMysteries(room);
@@ -1726,6 +1845,7 @@ export async function logWorkout(code, payload = {}) {
         photoBonus,
         luckyBonus,
         isLucky2x,
+        classBonus,
         cluesGained,
         newlyUnlockedIsland,
         bossDamage,
@@ -1825,7 +1945,6 @@ export async function reactToWorkout(code, workoutId, payload = {}) {
         energyBoost,
         newlyUnlockedIsland,
         bossDamage,
-        syncCombo,
       };
     }
   );
@@ -1890,10 +2009,22 @@ export async function sendCheer(code, payload = {}) {
       const actorName = fromMember ? fromMember.name : '同伴';
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
+      const fromStyle = sanitizeAvatarStyle(fromMember ? fromMember.avatarStyle : 'explorer');
+      const passive = CLASS_PASSIVES[fromStyle];
+      const cheerEnergyExtra = passive?.cheerEnergyExtra || 0;
+      const cheerBossExtra = passive?.cheerBossExtra || 0;
+      const totalCheerEnergy = CHEER_ENERGY_BOOST + cheerEnergyExtra;
+      const totalCheerBossDmg = CHEER_ENERGY_BOOST + cheerBossExtra;
+      const classBonus =
+        cheerEnergyExtra > 0 || cheerBossExtra > 0
+          ? { skillName: passive.name, bonusEnergy: cheerEnergyExtra, bonusPetXp: 0, bonusBossDamage: cheerBossExtra }
+          : null;
+
       const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
-      room.teamEnergy = (Number(room.teamEnergy) || 0) + CHEER_ENERGY_BOOST;
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + totalCheerEnergy;
       const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
       const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+      addUltimateGauge(room, 10);
 
       const pet = ensureRoomPet(room, nowMs);
       pet.xp = (Number(pet.xp) || 0) + 10;
@@ -1904,7 +2035,7 @@ export async function sendCheer(code, payload = {}) {
         {
           memberId: actorId,
           memberName: actorName,
-          amount: CHEER_ENERGY_BOOST,
+          amount: totalCheerBossDmg,
           source: 'cheer',
           isCrit: false,
           label: `鼓勵 ${toMember.name}`,
@@ -1930,10 +2061,10 @@ export async function sendCheer(code, payload = {}) {
       return {
         room: serializeRoom(room, nowMs),
         cheer,
-        energyBoost: CHEER_ENERGY_BOOST,
+        energyBoost: totalCheerEnergy,
+        classBonus,
         newlyUnlockedIsland,
         bossDamage,
-        syncCombo,
       };
     }
   );
@@ -2151,7 +2282,6 @@ export async function solveMystery(code, chapterId, payload = {}) {
         energyGained: MYSTERY_SOLVE_ENERGY,
         newlyUnlockedIsland,
         bossDamage,
-        syncCombo,
       };
     }
   );
@@ -2739,6 +2869,7 @@ export async function logWaterCup(code, memberId = '') {
       const reachedGoal = cupsToday === 8;
       const energyGained = 3 + (reachedGoal ? 15 : 0);
       room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
+      addUltimateGauge(room, 5);
       if (reachedGoal) {
         const pet = ensureRoomPet(room, nowMs);
         pet.xp = (Number(pet.xp) || 0) + 15;
@@ -2788,6 +2919,7 @@ export async function claimSleepStamp(code, memberId = '') {
       }
       today.sleepByMember[actorId] = nowIso;
       room.teamEnergy = (Number(room.teamEnergy) || 0) + 15;
+      addUltimateGauge(room, 5);
       const pet = ensureRoomPet(room, nowMs);
       pet.xp = (Number(pet.xp) || 0) + 15;
       pet.lastFedAt = nowIso;
@@ -2905,6 +3037,81 @@ export async function openBottle(code, bottleId, memberId = '') {
         alreadyOpened: false,
         bottle,
         energyGained: 25,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+  );
+}
+
+export async function fireTeamUltimate(code, memberId = '') {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/boss/ultimate`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ memberId }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const gauge = Math.max(0, Math.round(Number(room.ultimateGauge) || 0));
+      if (gauge < 100) {
+        const err = new Error('奧義蓄力尚未滿 100%，再一起打卡或打氣集氣吧！');
+        err.status = 400;
+        throw err;
+      }
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const member = (room.members || []).find((m) => m.id === memberId) || room.members[0] || null;
+      const actorId = member ? member.id : String(memberId || 'guest');
+      const actorName = member ? member.name : '隊長';
+
+      room.ultimateGauge = 0;
+      const prevUnlocked = computeUnlockedIslands(room.teamEnergy);
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + 40;
+      const nextUnlocked = computeUnlockedIslands(room.teamEnergy);
+      const newlyUnlockedIsland = nextUnlocked > prevUnlocked ? nextUnlocked : null;
+
+      const bossDamage = applyBossDamage(
+        room,
+        {
+          memberId: actorId,
+          memberName: actorName,
+          amount: 250,
+          source: 'ultimate',
+          isCrit: true,
+          label: '☄️ 天際流星破',
+        },
+        nowMs
+      );
+
+      if (!Array.isArray(room.messages)) room.messages = [];
+      room.messages.push({
+        id: `msg_${randomHex(8)}`,
+        memberId: actorId,
+        memberName: actorName,
+        avatarColor: member ? member.avatarColor || '#38bdf8' : '#38bdf8',
+        avatarStyle: sanitizeAvatarStyle(member ? member.avatarStyle : 'explorer'),
+        text: `☄️ ${actorName} 發動全隊終極奧義「天際流星破」！對「${bossDamage.bossName}」轟出 250 毀滅暴擊！`,
+        replyToMemberId: null,
+        replyToName: null,
+        createdAt: nowIso,
+      });
+      if (room.messages.length > 60) room.messages = room.messages.slice(-60);
+
+      room.updatedAt = nowIso;
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        damage: 250,
+        energyGained: 40,
+        newlyUnlockedIsland,
+        bossDamage,
         room: serializeRoom(room, nowMs),
       };
     }

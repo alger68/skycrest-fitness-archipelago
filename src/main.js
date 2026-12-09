@@ -32,6 +32,8 @@ import {
   claimSleepStamp,
   tossBottle,
   openBottle,
+  CLASS_PASSIVES,
+  fireTeamUltimate,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -1152,6 +1154,163 @@ function drawRoundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+async function generateAndSharePassportCard() {
+  const room = state.room;
+  const me = getActiveMember();
+  if (!room || !me) return;
+  audio.playUiTap();
+
+  const W = 720;
+  const H = 960;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  const fontBase = '-apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif';
+
+  // Deep royal indigo-emerald passport gradient
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#0a1628');
+  bg.addColorStop(0.5, '#172554');
+  bg.addColorStop(1, '#0d262b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Gold filigree border
+  drawRoundRect(ctx, 26, 26, W - 52, H - 52, 30);
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  drawRoundRect(ctx, 38, 38, W - 76, H - 76, 22);
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Header
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fde68a';
+  ctx.font = `800 20px ${fontBase}`;
+  ctx.fillText('✦ SKYCREST FITNESS ARCHIPELAGO ✦', W / 2, 92);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `900 36px ${fontBase}`;
+  ctx.fillText('🪪 搶救肝膽冒險護照', W / 2, 142);
+
+  // Avatar Emblem Circle
+  const styleMeta = getStyleMeta(me.avatarStyle);
+  const passive =
+    room.classPassives?.[me.avatarStyle] || CLASS_PASSIVES?.[me.avatarStyle] || CLASS_PASSIVES.explorer;
+  ctx.beginPath();
+  ctx.arc(W / 2, 244, 62, 0, Math.PI * 2);
+  ctx.fillStyle = me.avatarColor || '#38bdf8';
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#fbbf24';
+  ctx.stroke();
+
+  ctx.font = `700 54px ${fontBase}`;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(styleMeta.icon, W / 2, 248);
+  ctx.textBaseline = 'alphabetic';
+
+  // Member Name & Class
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `900 34px ${fontBase}`;
+  ctx.fillText(`${me.name}${me.isAdmin ? ' 👑' : ''}`, W / 2, 354);
+
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = `700 21px ${fontBase}`;
+  ctx.fillText(`${styleMeta.label} · 職業被動「${passive?.name || '秘境行者'}」`, W / 2, 392);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = `600 17px ${fontBase}`;
+  ctx.fillText(passive?.desc || '', W / 2, 422, W - 120);
+
+  // 4 Passport Stats Grid (2x2)
+  const unlockedLegCount = Array.isArray(me.unlockedLegendaryGear) ? me.unlockedLegendaryGear.length : 0;
+  const petBranch = room.guardianPet?.branchTitle || '⚡ 疾風雷狐';
+  const tiles = [
+    { label: '🔥 連續天數', val: `${me.streakDays || 0} 天` },
+    { label: '⚡ 本週運動', val: `${me.weeklyMinutes || 0} / ${me.weeklyGoalMins || 120} 分` },
+    { label: '🌟 傳說裝備解鎖', val: `${unlockedLegCount} / 3 件` },
+    { label: '🦊 守護獸路線', val: petBranch },
+  ];
+  tiles.forEach((t, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const tx = 60 + col * 308;
+    const ty = 456 + row * 110;
+    drawRoundRect(ctx, tx, ty, 292, 94, 18);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `700 17px ${fontBase}`;
+    ctx.fillText(t.label, tx + 18, ty + 34);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `900 24px ${fontBase}`;
+    ctx.fillText(t.val, tx + 18, ty + 72, 256);
+  });
+
+  // Earned Badges Box
+  drawRoundRect(ctx, 60, 688, W - 120, 128, 18);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fde68a';
+  ctx.font = `800 19px ${fontBase}`;
+  ctx.fillText('🏅 已獲得個人勳章', 82, 724);
+
+  const badges = Array.isArray(me.badges) && me.badges.length > 0
+    ? me.badges.map((b) => `${b.icon} ${b.label}`).join('   ')
+    : '持續打卡解鎖專屬護肝勳章！';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `700 21px ${fontBase}`;
+  ctx.fillText(badges, 82, 774, W - 164);
+
+  // Footer
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = `700 19px ${fontBase}`;
+  ctx.fillText(`所屬群島：${room.name || room.code}（代碼 ${room.code}）`, W / 2, 868);
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = `600 16px ${fontBase}`;
+  ctx.fillText(getShareableUrl(), W / 2, 902, W - 110);
+
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  if (!blob) {
+    showToast('無法生成護照圖片', 'warn');
+    return;
+  }
+
+  const file = new File([blob], `skycrest-passport-${me.name}.png`, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ title: `${me.name} 的搶救肝膽護照`, files: [file] });
+      showToast('🪪 個人搶救肝膽護照已分享！', 'success');
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'skycrest-passport.png';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  showToast('🪪 已下載個人「搶救肝膽護照」PNG！', 'success');
+}
+
 async function generateAndSharePosterCard() {
   const room = state.room;
   if (!room) return;
@@ -1972,6 +2131,16 @@ function renderRoomSheet() {
   const gear = me?.avatarGear || { back: 'none', hand: 'none', head: 'default' };
   const unlockedLeg = Array.isArray(me?.unlockedLegendaryGear) ? me.unlockedLegendaryGear : [];
   renderStylePicker($('my-style-picker'), me?.avatarStyle || 'explorer', 'data-my-style');
+  const passiveBox = $('my-class-passive');
+  if (passiveBox) {
+    const p =
+      room.classPassives?.[me?.avatarStyle] ||
+      CLASS_PASSIVES?.[me?.avatarStyle] ||
+      CLASS_PASSIVES.explorer;
+    if (p) {
+      passiveBox.textContent = `✨ 職業被動：${p.name} — ${p.desc}`;
+    }
+  }
   renderGearPicker($('gear-back-picker'), GEAR_BACK_LIST, gear.back || 'none', 'back', unlockedLeg);
   renderGearPicker($('gear-hand-picker'), GEAR_HAND_LIST, gear.hand || 'none', 'hand', unlockedLeg);
   renderGearPicker($('gear-head-picker'), GEAR_HEAD_LIST, gear.head || 'default', 'head', unlockedLeg);
@@ -2201,6 +2370,20 @@ function renderBossSheet() {
       : '💥 隱藏弱點：❓ 未知（試著用不同運動打卡找出魔王弱點，觸發 1.5× 破防傷害！）';
   }
 
+  // Team Ultimate Gauge
+  const gauge = Math.max(0, Math.min(100, Number(state.room?.ultimateGauge || 0)));
+  const isUltReady = gauge >= 100;
+  $('ultimate-card')?.classList.toggle('ready', isUltReady);
+  if ($('ultimate-pct-text')) $('ultimate-pct-text').textContent = `${gauge}%`;
+  if ($('ultimate-bar-fill')) $('ultimate-bar-fill').style.width = `${gauge}%`;
+  const ultBtn = $('btn-fire-ultimate');
+  if (ultBtn) {
+    ultBtn.disabled = !isUltReady;
+    ultBtn.textContent = isUltReady
+      ? '☄️ 發動天際流星破（-250 HP！立即施放）'
+      : `☄️ 蓄力中 (${gauge}/100%) · 打卡與打氣集氣`;
+  }
+
   // Damage leaderboard
   const lbEl = $('boss-leaderboard');
   lbEl.innerHTML = '';
@@ -2305,6 +2488,9 @@ function renderQuestsAndPet() {
     $('pet-stage-pill').textContent = `${pet.stageTitle || '🦊 元氣小狐'} · Stage ${pet.stage || 1}`;
     $('pet-mood-pill').textContent = moodMap[pet.mood] || moodMap.happy;
     $('pet-name').textContent = pet.name || '小肝守護狐';
+    if ($('pet-branch-pill')) {
+      $('pet-branch-pill').textContent = `${pet.branchTitle || '⚡ 疾風雷狐'}路線`;
+    }
     const rawQuote = pet.quote ? String(pet.quote).trim() : '';
     $('pet-quote').textContent = rawQuote
       ? rawQuote.startsWith('「')
@@ -2899,6 +3085,7 @@ canvas.addEventListener('pointerup', (e) => {
   const petInteractables = world.getPetInteractables ? world.getPetInteractables() : [];
   const facilityInteractables = world.getFacilityInteractables ? world.getFacilityInteractables() : [];
   const bottleInteractables = world.getBottleInteractables ? world.getBottleInteractables() : [];
+  const billboardInteractables = world.getBillboardInteractables ? world.getBillboardInteractables() : [];
   const hits = raycaster.intersectObjects(
     [
       ...memberInteractables,
@@ -2908,6 +3095,7 @@ canvas.addEventListener('pointerup', (e) => {
       ...petInteractables,
       ...facilityInteractables,
       ...bottleInteractables,
+      ...billboardInteractables,
     ],
     true
   );
@@ -2921,6 +3109,7 @@ canvas.addEventListener('pointerup', (e) => {
   let hitPet = false;
   let facilityId = null;
   let hitBottle = false;
+  let hitBillboard = false;
   while (obj) {
     if (obj.userData?.type === 'member' && obj.userData.memberId) {
       memberId = obj.userData.memberId;
@@ -2948,6 +3137,10 @@ canvas.addEventListener('pointerup', (e) => {
     }
     if (obj.userData?.type === 'bottle') {
       hitBottle = true;
+      break;
+    }
+    if (obj.userData?.type === 'billboard') {
+      hitBillboard = true;
       break;
     }
     obj = obj.parent;
@@ -3017,6 +3210,15 @@ canvas.addEventListener('pointerup', (e) => {
     setTimeout(() => {
       $('bottles-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 120);
+  } else if (hitBillboard) {
+    const fp = state.room?.featuredPhoto;
+    if (fp?.workoutId) {
+      const cap = `🏆 本週人氣榮譽打卡照 · ${fp.memberName} · ${fp.exercise}（❤️ ${fp.likesCount || 0} 互動）`;
+      openPhotoLightbox(fp.workoutId, cap);
+    } else {
+      openSheet('team');
+      showToast('📸 上傳運動照並互相按讚留言，就會登上 3D 榮譽打卡看板！');
+    }
   }
 });
 
@@ -3038,6 +3240,42 @@ function bindEvents() {
   $('btn-boss-attack')?.addEventListener('click', () => openSheet('workout'));
   $('btn-boss-poster')?.addEventListener('click', generateAndSharePosterCard);
   $('btn-poster-card')?.addEventListener('click', generateAndSharePosterCard);
+  $('btn-passport-card')?.addEventListener('click', generateAndSharePassportCard);
+
+  $('btn-fire-ultimate')?.addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) return;
+    try {
+      const res = await fireTeamUltimate(state.roomCode, me.id);
+      applyRoomData(res);
+      closeSheets(true);
+      const bossPos = world.getBossPosition?.();
+      if (bossPos) {
+        player.focusOnPosition(bossPos);
+        state.cameraMode = 'orbit';
+        updateCameraButton();
+      }
+      world.triggerMeteorUltimate?.();
+      world.triggerFireworks?.();
+      audio.playIslandUnlock();
+      launchConfetti();
+      showToast(
+        res.bossDamage?.bossDefeatedNow
+          ? `☄️ 天際流星破終結魔王「${res.bossDamage.bossName}」！全員勝利！`
+          : `☄️ 全隊終極奧義「天際流星破」！對魔王轟出 -${res.damage || 250} 毀滅暴擊！`,
+        'cheer'
+      );
+    } catch (err) {
+      showToast(`奧義施放失敗：${err.message}`, 'warn');
+    }
+  });
+
+  $('btn-fireworks')?.addEventListener('click', () => {
+    closeSheets(true);
+    world.triggerFireworks?.();
+    audio.playIslandUnlock();
+    showToast('🎆 燦爛慶祝煙火已在群島夜空綻放！', 'cheer');
+  });
 
   // Daily Liver Habits (Water & Early Sleep) + Beach Drift Bottles
   $('btn-drink-water')?.addEventListener('click', async () => {
@@ -3768,6 +4006,7 @@ function bindEvents() {
       if (res.syncCombo) {
         world.triggerComboBeam?.(me.id, res.syncCombo.partnerId);
         world.triggerBossHit?.(true, true);
+        world.spawnBossDamageNumber?.(res.bossDamage?.damage || 120, 'combo');
         audio.playIslandUnlock();
         launchConfetti();
         showToast(
@@ -3775,7 +4014,13 @@ function bindEvents() {
           'cheer'
         );
       } else if (res.bossDamage?.damage > 0) {
+        const dmgKind = res.bossDamage.isWeaknessHit
+          ? 'weakness'
+          : res.bossDamage.isCrit
+            ? 'crit'
+            : 'normal';
         world.triggerBossHit?.(Boolean(res.bossDamage.isCrit || res.bossDamage.isWeaknessHit), false);
+        world.spawnBossDamageNumber?.(res.bossDamage.damage, dmgKind);
       }
       if (res.bossDamage?.newlyDiscoveredWeakness) {
         audio.playIslandUnlock();
@@ -3864,6 +4109,7 @@ function bindEvents() {
       if (res.syncCombo) {
         world.triggerComboBeam?.(me.id, res.syncCombo.partnerId);
         world.triggerBossHit?.(true, true);
+        world.spawnBossDamageNumber?.(res.bossDamage?.damage || 120, 'combo');
         audio.playIslandUnlock();
         launchConfetti();
         showToast(
@@ -3871,7 +4117,13 @@ function bindEvents() {
           'cheer'
         );
       } else if (res.bossDamage?.damage > 0) {
+        const dmgKind = res.bossDamage.isWeaknessHit
+          ? 'weakness'
+          : res.bossDamage.isCrit
+            ? 'crit'
+            : 'normal';
         world.triggerBossHit?.(Boolean(res.bossDamage.isCrit || res.bossDamage.isWeaknessHit), false);
+        world.spawnBossDamageNumber?.(res.bossDamage.damage, dmgKind);
       }
       if (res.bossDamage?.newlyDiscoveredWeakness) {
         audio.playIslandUnlock();

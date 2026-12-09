@@ -3385,6 +3385,9 @@ export function createWorld(scene) {
       starRing.position.y = 1.25;
       fg.add(starRing);
       petAnim.spiritRing = starRing;
+      petAnim.stage3CoatMat = coatMat;
+      petAnim.stage3ManeMat = mane.material;
+      petAnim.stage3RingMat = starRing.material;
     }
 
     return fg;
@@ -3480,6 +3483,9 @@ export function createWorld(scene) {
     }
     petStage4.add(orbGroup);
     petAnim.guardianOrbs = orbGroup;
+    petAnim.stage4BodyMat = gMat;
+    petAnim.stage4WingMat = wingMat;
+    petAnim.stage4AntlerMat = antlerMat;
   }
 
   const petStages = { 1: petStage1, 2: petStage2, 3: petStage3, 4: petStage4 };
@@ -3576,6 +3582,69 @@ export function createWorld(scene) {
     happyTimer: 0,
   };
 
+  function applyPetBranchVisuals(branch) {
+    const b = branch || 'thunder_fox';
+    if (b === 'jade_deer') {
+      if (petAnim.stage3CoatMat) {
+        petAnim.stage3CoatMat.color.setHex(0x10b981);
+        petAnim.stage3CoatMat.emissive.setHex(0x059669);
+      }
+      if (petAnim.stage3ManeMat) {
+        petAnim.stage3ManeMat.color.setHex(0x6ee7b7);
+        petAnim.stage3ManeMat.emissive.setHex(0x34d399);
+      }
+      if (petAnim.stage3RingMat) petAnim.stage3RingMat.color.setHex(0x34d399);
+      if (petAnim.stage4BodyMat) {
+        petAnim.stage4BodyMat.color.setHex(0xd1fae5);
+        petAnim.stage4BodyMat.emissive.setHex(0x10b981);
+      }
+      if (petAnim.stage4WingMat) petAnim.stage4WingMat.color.setHex(0x6ee7b7);
+      if (petAnim.stage4AntlerMat) {
+        petAnim.stage4AntlerMat.color.setHex(0x34d399);
+        petAnim.stage4AntlerMat.emissive.setHex(0x10b981);
+      }
+    } else if (b === 'golden_lion') {
+      if (petAnim.stage3CoatMat) {
+        petAnim.stage3CoatMat.color.setHex(0xf59e0b);
+        petAnim.stage3CoatMat.emissive.setHex(0xd97706);
+      }
+      if (petAnim.stage3ManeMat) {
+        petAnim.stage3ManeMat.color.setHex(0xfde047);
+        petAnim.stage3ManeMat.emissive.setHex(0xf59e0b);
+      }
+      if (petAnim.stage3RingMat) petAnim.stage3RingMat.color.setHex(0xfbbf24);
+      if (petAnim.stage4BodyMat) {
+        petAnim.stage4BodyMat.color.setHex(0xfef3c7);
+        petAnim.stage4BodyMat.emissive.setHex(0xf59e0b);
+      }
+      if (petAnim.stage4WingMat) petAnim.stage4WingMat.color.setHex(0xfde047);
+      if (petAnim.stage4AntlerMat) {
+        petAnim.stage4AntlerMat.color.setHex(0xfbbf24);
+        petAnim.stage4AntlerMat.emissive.setHex(0xd97706);
+      }
+    } else {
+      // thunder_fox: electric cyan-gold lightning aura
+      if (petAnim.stage3CoatMat) {
+        petAnim.stage3CoatMat.color.setHex(0x0ea5e9);
+        petAnim.stage3CoatMat.emissive.setHex(0x0284c7);
+      }
+      if (petAnim.stage3ManeMat) {
+        petAnim.stage3ManeMat.color.setHex(0xfde047);
+        petAnim.stage3ManeMat.emissive.setHex(0x38bdf8);
+      }
+      if (petAnim.stage3RingMat) petAnim.stage3RingMat.color.setHex(0x38bdf8);
+      if (petAnim.stage4BodyMat) {
+        petAnim.stage4BodyMat.color.setHex(0xe0f2fe);
+        petAnim.stage4BodyMat.emissive.setHex(0x38bdf8);
+      }
+      if (petAnim.stage4WingMat) petAnim.stage4WingMat.color.setHex(0x67e8f9);
+      if (petAnim.stage4AntlerMat) {
+        petAnim.stage4AntlerMat.color.setHex(0xfde047);
+        petAnim.stage4AntlerMat.emissive.setHex(0x38bdf8);
+      }
+    }
+  }
+
   function syncGuardianPet(pet) {
     if (!pet) return;
     const nextStage = Math.max(1, Math.min(4, Number(pet.stage) || 1));
@@ -3586,8 +3655,9 @@ export function createWorld(scene) {
       grp.visible = Number(k) === nextStage;
     });
     petLabelSprite.position.y = nextStage === 4 ? 3.85 : nextStage === 3 ? 3.45 : 3.05;
+    applyPetBranchVisuals(pet.branch);
 
-    const key = `${pet.name}|${pet.stageTitle}|${pet.xp}|${pet.mood}`;
+    const key = `${pet.name}|${pet.stageTitle}|${pet.xp}|${pet.mood}|${pet.branch || ''}`;
     if (petState.labelKey !== key) {
       const nextTex = createPetBadgeTexture(pet);
       if (nextTex) {
@@ -3659,6 +3729,159 @@ export function createWorld(scene) {
   driftBottleGroup.traverse((child) => {
     child.userData = { type: 'bottle' };
   });
+
+  // --- 3D Wooden Honor Photo Billboard (photoBillboardGroup) ---
+  const BILLBOARD_POS = new THREE.Vector3(-6.5, Math.max(getTerrainHeight(-6.5, 8.5), WATER_LEVEL + 0.8), 8.5);
+  const photoBillboardGroup = new THREE.Group();
+  photoBillboardGroup.name = 'HonorPhotoBillboard';
+  photoBillboardGroup.position.copy(BILLBOARD_POS);
+  photoBillboardGroup.lookAt(0, BILLBOARD_POS.y, 0);
+  root.add(photoBillboardGroup);
+
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.88, flatShading: true });
+  const frameGoldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.35, metalness: 0.55 });
+  const bPostGeo = new THREE.CylinderGeometry(0.14, 0.18, 4.4, 7);
+  const bPostL = new THREE.Mesh(bPostGeo, woodMat);
+  bPostL.position.set(-2.05, 2.2, 0);
+  const bPostR = new THREE.Mesh(bPostGeo, woodMat);
+  bPostR.position.set(2.05, 2.2, 0);
+  const bTopBeam = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.28, 0.3), woodMat);
+  bTopBeam.position.set(0, 4.25, 0);
+  const bBackBoard = new THREE.Mesh(new THREE.BoxGeometry(3.85, 2.95, 0.16), woodMat);
+  bBackBoard.position.set(0, 2.55, -0.06);
+  photoBillboardGroup.add(bPostL, bPostR, bTopBeam, bBackBoard);
+
+  // Warm glowing lantern bulbs atop both easel posts
+  const bLanternMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const bLanL = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), bLanternMat);
+  bLanL.position.set(-2.05, 4.55, 0);
+  const bLanR = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), bLanternMat);
+  bLanR.position.set(2.05, 4.55, 0);
+  const bCrownStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), frameGoldMat);
+  bCrownStar.position.set(0, 4.6, 0);
+  photoBillboardGroup.add(bLanL, bLanR, bCrownStar);
+
+  function createBillboardPlaceholderTexture() {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 384;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const grad = ctx.createLinearGradient(0, 0, 512, 384);
+    grad.addColorStop(0, '#0f172a');
+    grad.addColorStop(1, '#1e3a5f');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 384);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(12, 12, 488, 360);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 38px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('📸 團隊榮譽打卡牆', 256, 170);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '24px sans-serif';
+    ctx.fillText('上傳運動實拍照，登上島嶼大螢幕！', 256, 226);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const billboardScreenMat = new THREE.MeshBasicMaterial({
+    map: createBillboardPlaceholderTexture(),
+    side: THREE.DoubleSide,
+  });
+  const billboardScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.7), billboardScreenMat);
+  billboardScreen.position.set(0, 2.55, 0.06);
+  photoBillboardGroup.add(billboardScreen);
+
+  const billboardHitMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(4.6, 4.6, 1.8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  billboardHitMesh.position.set(0, 2.4, 0);
+  photoBillboardGroup.add(billboardHitMesh);
+
+  photoBillboardGroup.userData = { type: 'billboard' };
+  photoBillboardGroup.traverse((child) => {
+    child.userData = { type: 'billboard' };
+  });
+
+  let featuredPhotoKey = '';
+
+  function syncFeaturedBillboard(featured) {
+    if (!featured || !featured.photoDataUrl) return;
+    const key = `${featured.workoutId}|${featured.likesCount}|${featured.photoDataUrl.slice(0, 48)}`;
+    if (key === featuredPhotoKey) return;
+    featuredPhotoKey = key;
+    if (typeof Image === 'undefined' || typeof document === 'undefined') return;
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 384;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      // Cover-fit image cleanly
+      const scale = Math.max(canvas.width / Math.max(1, img.width), canvas.height / Math.max(1, img.height));
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+      // Warm bottom honor caption bar
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(0, 326, 512, 58);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`🏆 ${String(featured.memberName || '同伴').slice(0, 10)} · ${featured.exercise || '運動'}`, 16, 362);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.textAlign = 'right';
+      ctx.fillText(`❤️ ${featured.likesCount || 0}`, 496, 362);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      if (billboardScreenMat.map) billboardScreenMat.map.dispose();
+      billboardScreenMat.map = tex;
+      billboardScreenMat.needsUpdate = true;
+    };
+    img.src = featured.photoDataUrl;
+  }
+
+  // --- Miracle Weather: 3 Animated Shooting Stars + Dynamic Damage Numbers / Meteors / Fireworks ---
+  const shootingStars = [];
+  const shootingStarGeo = new THREE.ConeGeometry(0.16, 8.5, 5);
+  shootingStarGeo.rotateX(Math.PI / 2);
+  for (let i = 0; i < 3; i += 1) {
+    const sMat = new THREE.MeshBasicMaterial({
+      color: i === 1 ? 0x67e8f9 : 0xfef08a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    });
+    const sMesh = new THREE.Mesh(shootingStarGeo, sMat);
+    sMesh.visible = false;
+    root.add(sMesh);
+    shootingStars.push({
+      mesh: sMesh,
+      mat: sMat,
+      cooldown: 1.5 + i * 3.2,
+      age: 0,
+      duration: 1.4,
+      start: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+    });
+  }
+
+  const activeDamageNumbers = [];
+  const activeMeteors = [];
+  const scheduledFireworks = [];
 
   let activeDrivenMemberId = null;
 
@@ -3841,6 +4064,11 @@ export function createWorld(scene) {
 
     // 4e. Sync 3D Beach Drift Bottle visibility
     driftBottleGroup.visible = Number(room.unopenedBottleCount || 0) > 0;
+
+    // 4f. Sync 3D Wooden Honor Photo Billboard
+    if (room.featuredPhoto) {
+      syncFeaturedBillboard(room.featuredPhoto);
+    }
 
     // 5. Auto-pop 3D speech bubbles for brand-new chat messages within the last 2 minutes
     if (Array.isArray(room.messages)) {
@@ -4289,6 +4517,143 @@ export function createWorld(scene) {
       bottleSparkleRing.scale.setScalar(0.92 + Math.sin(t * 3.0) * 0.12);
     }
 
+    // 5a-4. Miracle Weather: Shooting Stars (starlight preset or boss defeated)
+    const showShootingStars = activeSkyPreset === 'starlight' || bossState.defeated;
+    for (let i = 0; i < shootingStars.length; i += 1) {
+      const ss = shootingStars[i];
+      if (!showShootingStars) {
+        ss.mesh.visible = false;
+        continue;
+      }
+      if (ss.cooldown > 0) {
+        ss.cooldown -= safeDt;
+        ss.mesh.visible = false;
+        if (ss.cooldown <= 0) {
+          ss.age = 0;
+          ss.duration = 1.1 + Math.random() * 0.7;
+          ss.start.set((Math.random() - 0.5) * 140, 68 + Math.random() * 26, -65 - Math.random() * 60);
+          ss.vel.set(-38 - Math.random() * 24, -16 - Math.random() * 10, 12 + Math.random() * 14);
+          ss.mesh.position.copy(ss.start);
+          ss.mesh.lookAt(ss.start.clone().add(ss.vel));
+          ss.mesh.visible = true;
+        }
+      } else {
+        ss.age += safeDt;
+        const p = ss.age / ss.duration;
+        if (p >= 1) {
+          ss.mesh.visible = false;
+          ss.cooldown = 3.5 + Math.random() * 5.0;
+        } else {
+          ss.mesh.position.addScaledVector(ss.vel, safeDt);
+          ss.mat.opacity = Math.sin(p * Math.PI) * 0.9;
+        }
+      }
+    }
+
+    // 5a-5. Floating 3D Boss Damage Numbers
+    for (let i = activeDamageNumbers.length - 1; i >= 0; i -= 1) {
+      const dn = activeDamageNumbers[i];
+      dn.age += safeDt;
+      const p = dn.age / dn.duration;
+      if (p >= 1) {
+        root.remove(dn.sprite);
+        if (dn.mat.map) dn.mat.map.dispose();
+        dn.mat.dispose();
+        activeDamageNumbers.splice(i, 1);
+      } else {
+        dn.sprite.position.y += dn.vy * safeDt;
+        dn.vy *= 0.96;
+        const pop = p < 0.16 ? 0.45 + (p / 0.16) * 0.85 : 1.3 - Math.min(0.3, (p - 0.16) * 0.45);
+        dn.sprite.scale.set(dn.baseScaleX * pop, dn.baseScaleY * pop, 1);
+        dn.mat.opacity = p > 0.68 ? Math.max(0, 1 - (p - 0.68) / 0.32) : 1;
+      }
+    }
+
+    // 5a-6. Active Meteor Ultimate Strikes
+    for (let i = activeMeteors.length - 1; i >= 0; i -= 1) {
+      const m = activeMeteors[i];
+      m.age += safeDt;
+      const p = Math.min(1, m.age / m.duration);
+      m.group.position.lerpVectors(m.start, m.target, p * p);
+      m.group.rotation.y += safeDt * 6;
+      if (p >= 1) {
+        root.remove(m.group);
+        m.group.traverse((c) => {
+          if (c.geometry) c.geometry.dispose();
+          if (c.material) c.material.dispose();
+        });
+        activeMeteors.splice(i, 1);
+        // Massive explosion impact
+        triggerBossHit(true, true);
+        spawnBossDamageNumber(250, 'ultimate');
+        const impactParticles = [];
+        const impactOrigin = bossGroup.position.clone();
+        for (let k = 0; k < 45; k += 1) {
+          const mat = new THREE.MeshBasicMaterial({
+            color: k % 3 === 0 ? 0xfef08a : k % 3 === 1 ? 0xf97316 : 0xef4444,
+            transparent: true,
+            opacity: 1,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const pm = new THREE.Mesh(particleGeo, mat);
+          pm.position.copy(impactOrigin);
+          pm.scale.setScalar(2.1);
+          const th = Math.random() * Math.PI * 2;
+          const ph = Math.acos(2 * Math.random() - 1);
+          const sp = 7.5 + Math.random() * 7.5;
+          root.add(pm);
+          impactParticles.push({
+            mesh: pm,
+            mat,
+            vx: Math.sin(ph) * Math.cos(th) * sp,
+            vy: Math.cos(ph) * sp + 2.5,
+            vz: Math.sin(ph) * Math.sin(th) * sp,
+            spin: (Math.random() - 0.5) * 10,
+          });
+        }
+        activeBursts.push({ age: 0, duration: 1.9, particles: impactParticles });
+        triggerFireworks();
+      }
+    }
+
+    // 5a-7. Scheduled 3D Sky Fireworks
+    for (let i = scheduledFireworks.length - 1; i >= 0; i -= 1) {
+      const fw = scheduledFireworks[i];
+      fw.delay -= safeDt;
+      if (fw.delay <= 0) {
+        scheduledFireworks.splice(i, 1);
+        const fwParticles = [];
+        const c1 = new THREE.Color(fw.colorA);
+        const c2 = new THREE.Color(fw.colorB);
+        for (let k = 0; k < 24; k += 1) {
+          const mat = new THREE.MeshBasicMaterial({
+            color: k % 2 === 0 ? c1 : c2,
+            transparent: true,
+            opacity: 1,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const pm = new THREE.Mesh(particleGeo, mat);
+          pm.position.copy(fw.origin);
+          pm.scale.setScalar(1.45);
+          const th = (k / 24) * Math.PI * 2 + Math.random() * 0.2;
+          const ph = Math.acos(2 * Math.random() - 1);
+          const sp = 5.0 + Math.random() * 4.5;
+          root.add(pm);
+          fwParticles.push({
+            mesh: pm,
+            mat,
+            vx: Math.sin(ph) * Math.cos(th) * sp,
+            vy: Math.cos(ph) * sp + 1.5,
+            vz: Math.sin(ph) * Math.sin(th) * sp,
+            spin: (Math.random() - 0.5) * 8,
+          });
+        }
+        activeBursts.push({ age: 0, duration: 1.85, particles: fwParticles });
+      }
+    }
+
     // 5b. Mystery Gate runes & solved light beams + trail lanterns
     for (let i = 0; i < mysteryGateEntries.length; i += 1) {
       const gate = mysteryGateEntries[i];
@@ -4684,6 +5049,130 @@ export function createWorld(scene) {
     return driftBottleGroup.position.clone();
   }
 
+  function getBillboardInteractables() {
+    return [photoBillboardGroup];
+  }
+
+  function getBillboardPosition() {
+    return photoBillboardGroup.position.clone();
+  }
+
+  function spawnBossDamageNumber(amount, kind = 'normal') {
+    if (typeof document === 'undefined') return;
+    const dmg = Math.max(1, Math.round(Number(amount) || 0));
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const styles = {
+      normal: { label: `-${dmg}`, fill: '#fef9c3', stroke: '#0f172a', glow: '#fbbf24', sx: 9.5, sy: 3.0 },
+      crit: { label: `-${dmg} CRIT!`, fill: '#fde047', stroke: '#7c2d12', glow: '#f97316', sx: 11.5, sy: 3.6 },
+      weakness: { label: `-${dmg} 破防!`, fill: '#67e8f9', stroke: '#0c4a6e', glow: '#22d3ee', sx: 12.2, sy: 3.8 },
+      combo: { label: `-${dmg} ⚡合擊!`, fill: '#fef08a', stroke: '#1e3a8a', glow: '#38bdf8', sx: 12.8, sy: 4.0 },
+      ultimate: { label: `-${dmg} ☄️ 奧義!`, fill: '#fde047', stroke: '#7f1d1d', glow: '#ef4444', sx: 14.2, sy: 4.4 },
+    };
+    const st = styles[kind] || styles.normal;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 72px sans-serif';
+    ctx.shadowColor = st.glow;
+    ctx.shadowBlur = 22;
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = st.stroke;
+    ctx.strokeText(st.label, 256, 84);
+    ctx.fillStyle = st.fill;
+    ctx.fillText(st.label, 256, 84);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(bossGroup.position).add(new THREE.Vector3((Math.random() - 0.5) * 5.5, 4.5, 1.5));
+    sprite.scale.set(st.sx * 0.45, st.sy * 0.45, 1);
+    sprite.renderOrder = 20;
+    root.add(sprite);
+
+    activeDamageNumbers.push({
+      sprite,
+      mat,
+      age: 0,
+      duration: 1.9,
+      vy: 6.2,
+      baseScaleX: st.sx,
+      baseScaleY: st.sy,
+    });
+  }
+
+  function triggerFireworks() {
+    const spots = [
+      { pos: new THREE.Vector3(25, 42, -3), delay: 0.05, colorA: 0xfde047, colorB: 0xf472b6 },
+      { pos: new THREE.Vector3(0, 46, -4), delay: 0.55, colorA: 0x38bdf8, colorB: 0xfef08a },
+      { pos: new THREE.Vector3(-18, 42, -14), delay: 1.15, colorA: 0x34d399, colorB: 0xa78bfa },
+      { pos: new THREE.Vector3(12, 44, 16), delay: 1.75, colorA: 0xfb7185, colorB: 0xfbbf24 },
+    ];
+    spots.forEach((s) => {
+      scheduledFireworks.push({
+        origin: s.pos,
+        delay: s.delay,
+        colorA: s.colorA,
+        colorB: s.colorB,
+      });
+    });
+  }
+
+  function triggerMeteorUltimate() {
+    const start = new THREE.Vector3(18, 65, -35);
+    const target = bossGroup.position.clone();
+    const mGroup = new THREE.Group();
+    mGroup.position.copy(start);
+
+    const core = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(2.8, 1),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    const aura = new THREE.Mesh(
+      new THREE.SphereGeometry(3.6, 12, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const tail = new THREE.Mesh(
+      new THREE.ConeGeometry(3.1, 14, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    tail.position.set(0, 7.5, 0);
+    mGroup.add(core, aura, tail);
+    mGroup.lookAt(target);
+    root.add(mGroup);
+
+    activeMeteors.push({
+      group: mGroup,
+      start,
+      target,
+      age: 0,
+      duration: 0.65,
+    });
+  }
+
   function triggerPetHeartBurst() {
     petState.happyTimer = 1.6;
     const origin = guardianPetGroup.position.clone().add(new THREE.Vector3(0, 1.8, 0));
@@ -4752,6 +5241,11 @@ export function createWorld(scene) {
     getPetPosition,
     getBottleInteractables,
     getBottlePosition,
+    getBillboardInteractables,
+    getBillboardPosition,
+    spawnBossDamageNumber,
+    triggerMeteorUltimate,
+    triggerFireworks,
     triggerBossHit,
     triggerComboBeam,
     showChatBubble,

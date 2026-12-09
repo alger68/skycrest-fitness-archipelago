@@ -157,8 +157,9 @@
     <div class="sheet-handle"></div>
     <div class="sheet-header">
       <h2 class="sheet-title">👥 同伴進度與卡關總覽</h2>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <button id="btn-poster-card" class="btn btn-sm btn-cheer" type="button" title="生成 9:16 精美圖片戰報卡">🖼️ 戰報圖</button>
+      <div style="display:flex;align-items:center;gap:5px;">
+        <button id="btn-passport-card" class="btn btn-sm" type="button" title="生成個人搶救肝膽護照 PNG">🪪 護照</button>
+        <button id="btn-poster-card" class="btn btn-sm btn-cheer" type="button" title="生成 9:16 精美圖片戰報卡">🖼️ 戰報</button>
         <button id="btn-share-report" class="btn btn-sm btn-primary" type="button" title="一鍵分享 LINE / 群組戰報">📤 分享</button>
         <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
       </div>
@@ -424,6 +425,7 @@
       <div class="card" style="display:flex;flex-direction:column;gap:8px;">
         <div class="section-label" style="margin:0;">🎭 切換我的 3D 角色造型（點擊立即變身）</div>
         <div id="my-style-picker" class="style-picker-grid"></div>
+        <div id="my-class-passive" class="class-passive-box">✨ 職業被動：秘境行者 — 走路／健走／自行車 額外 +15% 能量</div>
       </div>
 
       <!-- Mix-and-Match 3D RPG Wardrobe -->
@@ -653,6 +655,20 @@
           💥 隱藏弱點：❓ 未知（試著用不同運動打卡找出魔王弱點，觸發 1.5× 破防傷害！）
         </div>
 
+        <!-- Team Ultimate Gauge -->
+        <div id="ultimate-card" class="card ultimate-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong style="font-size:13px;">☄️ 全隊終極奧義蓄力</strong>
+            <span id="ultimate-pct-text" style="font-size:13px;font-weight:900;color:#fbbf24;font-variant-numeric:tabular-nums;">0%</span>
+          </div>
+          <div class="progress-track" style="height:10px;">
+            <div id="ultimate-bar-fill" class="ultimate-bar-fill" style="width:0%;"></div>
+          </div>
+          <button id="btn-fire-ultimate" class="btn btn-cheer btn-block" type="button" disabled>
+            ☄️ 發動天際流星破（-250 HP！）
+          </button>
+        </div>
+
         <button id="btn-boss-attack" class="btn btn-cheer btn-block" type="button">
           ⚔️ 去運動打卡攻擊魔王！
         </button>
@@ -684,7 +700,10 @@
             <span id="pet-stage-pill" class="mystery-status-pill ready">🦊 元氣小狐 · Stage 2</span>
             <span id="pet-mood-pill" class="chip" style="padding:3px 9px;font-size:11px;">✨ 活力滿滿</span>
           </div>
-          <div id="pet-name" style="font-size:18px;font-weight:900;color:#fef3c7;">小肝守護狐</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div id="pet-name" style="font-size:18px;font-weight:900;color:#fef3c7;">小肝守護狐</div>
+            <span id="pet-branch-pill" class="mode-badge">⚡ 疾風雷狐路線</span>
+          </div>
           <div id="pet-quote" class="pet-quote">「今天也一起流汗守護肝膽吧！」</div>
           <div style="display:flex;flex-direction:column;gap:4px;">
             <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
@@ -818,7 +837,10 @@
     <div class="sheet-body">
       <!-- 4-Biome Island Theme Switcher -->
       <div class="card" style="display:flex;flex-direction:column;gap:8px;">
-        <div class="section-label" style="margin:0;">🌍 島嶼世界主題（一鍵切換整座群島場景）</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div class="section-label" style="margin:0;">🌍 島嶼世界主題（一鍵切換場景）</div>
+          <button id="btn-fireworks" class="btn btn-sm btn-cheer" type="button">🎆 放慶祝煙火</button>
+        </div>
         <div id="island-theme-picker" class="theme-picker-grid"></div>
       </div>
 

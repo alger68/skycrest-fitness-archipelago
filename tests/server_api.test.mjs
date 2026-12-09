@@ -15,6 +15,7 @@ import {
   AVATAR_HAND_GEAR,
   AVATAR_HEAD_GEAR,
   LEGENDARY_GEAR_RULES,
+  CLASS_PASSIVES,
 } from '../server.mjs';
 
 async function startIsolatedServer() {
@@ -128,6 +129,13 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.deepEqual(ming.avatarGear, { back: 'cyber_wings', hand: 'sun_blade', head: 'cyber_visor' });
     assert.ok(body.unopenedBottleCount >= 1, 'DEMO01 should include >= 1 unopened starter bottle');
     assert.ok(body.todayHabits && typeof body.todayHabits.teamWaterTotal === 'number');
+
+    // v15: Class passives, Ultimate Gauge, Pet Branch, Featured Top-Liked Photo on DEMO01
+    assert.ok(CLASS_PASSIVES && CLASS_PASSIVES.runner && CLASS_PASSIVES.knight);
+    assert.equal(body.ultimateGauge, 80, 'DEMO01 should start with ultimateGauge 80');
+    assert.ok(['thunder_fox', 'jade_deer', 'golden_lion'].includes(body.guardianPet.branch));
+    assert.ok(typeof body.guardianPet.branchTitle === 'string' && body.guardianPet.branchTitle.length > 0);
+    assert.ok(body.featuredPhoto && body.featuredPhoto.workoutId && body.featuredPhoto.photoDataUrl);
   });
 
   // 2. POST /api/rooms (create a new room)
@@ -252,7 +260,8 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(cheerRes.body.cheer.fromMemberId, founderId);
     assert.equal(cheerRes.body.cheer.toMemberId, teammateId);
     assert.equal(cheerRes.body.cheer.emoji, '💪');
-    assert.equal(cheerRes.body.room.teamEnergy, energyBefore + 5, 'Cheer should add +5 morale energy');
+    assert.equal(cheerRes.body.room.teamEnergy, energyBefore + 15, 'Knight cheer should add +5 base + 10 class passive energy');
+    assert.equal(cheerRes.body.classBonus?.skillName, '護肝誓言');
     assert.ok(cheerRes.body.room.cheers.some((c) => c.id === cheerRes.body.cheer.id));
   });
 
@@ -1104,5 +1113,83 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(open2.status, 200);
     assert.equal(open2.body.alreadyOpened, true);
     assert.equal(open2.body.energyGained, 0);
+  });
+
+  // 24. v15: Class Passives (runner +20%), Ultimate Gauge & Meteor Strike, Pet Branch, Featured Photo
+  await t.test('v15 runner passive (+20%), ultimateGauge 400->200 meteor strike, pet branch, and featuredPhoto work end-to-end', async () => {
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        roomName: '奧義流星測試團',
+        memberName: '疾風阿傑',
+        avatarColor: '#38bdf8',
+        avatarStyle: 'runner',
+        weeklyGoalMins: 150,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const v15Code = createRes.body.room.code;
+    const runnerId = createRes.body.member.id;
+    assert.equal(createRes.body.room.ultimateGauge, 0);
+
+    // 1) Runner logs 跑步 (10 mins = 100 base + 20% = 120 energy)
+    const run1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${v15Code}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId: runnerId,
+        exercise: '跑步',
+        minutes: 10,
+        reps: 0,
+        mode: 'quick',
+      }),
+    });
+    assert.equal(run1.status, 201);
+    assert.equal(run1.body.energyGained, 120);
+    assert.ok(run1.body.classBonus && run1.body.classBonus.skillName === '疾風加速');
+    assert.equal(run1.body.classBonus.bonusEnergy, 20);
+    assert.equal(run1.body.room.ultimateGauge, 20);
+    assert.equal(run1.body.room.guardianPet.branch, 'thunder_fox');
+
+    // 2) Firing ultimate when gauge < 100 -> 400
+    const tooEarly = await jsonRequest(ctx.baseUrl, `/api/rooms/${v15Code}/boss/ultimate`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: runnerId }),
+    });
+    assert.equal(tooEarly.status, 400);
+
+    // 3) Charge gauge to 100 via photo workouts (+30 each x 3 -> 20 + 90 capped at 100) & verify featuredPhoto
+    const samplePhoto = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#38bdf8"/></svg>').toString('base64')}`;
+    let lastWk = null;
+    for (let i = 0; i < 3; i += 1) {
+      lastWk = await jsonRequest(ctx.baseUrl, `/api/rooms/${v15Code}/workouts`, {
+        method: 'POST',
+        body: JSON.stringify({
+          memberId: runnerId,
+          exercise: '跑步',
+          minutes: 5,
+          reps: 0,
+          mode: 'quick',
+          photoDataUrl: samplePhoto,
+        }),
+      });
+      assert.equal(lastWk.status, 201);
+    }
+    assert.equal(lastWk.body.room.ultimateGauge, 100);
+    assert.ok(lastWk.body.room.featuredPhoto && lastWk.body.room.featuredPhoto.photoDataUrl === samplePhoto);
+
+    // 4) Fire Team Ultimate Meteor Strike -> 200, damage: 250, gauge reset to 0, chat announcement
+    const ultRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${v15Code}/boss/ultimate`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: runnerId }),
+    });
+    assert.equal(ultRes.status, 200);
+    assert.equal(ultRes.body.ok, true);
+    assert.equal(ultRes.body.damage, 250);
+    assert.equal(ultRes.body.energyGained, 40);
+    assert.equal(ultRes.body.room.ultimateGauge, 0);
+    assert.ok(
+      ultRes.body.room.messages.some((m) => typeof m.text === 'string' && m.text.includes('天際流星破')),
+      'Ultimate strike should append a chat announcement'
+    );
   });
 });

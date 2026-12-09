@@ -2372,6 +2372,38 @@ body.scenic-mode #hud-root .interactive {
   background: rgba(251, 191, 36, 0.1);
 }
 
+/* v15: Class Passive Box & Team Ultimate Gauge */
+.class-passive-box {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  font-size: 12px;
+  color: #e0f2fe;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.ultimate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.14), rgba(244, 63, 94, 0.14));
+  border-color: rgba(249, 115, 22, 0.42);
+}
+
+.ultimate-card.ready {
+  border-color: rgba(251, 191, 36, 0.85);
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.32);
+}
+
+.ultimate-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #f97316, #fbbf24, #f43f5e);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* Photo Lightbox */
 .photo-lightbox {
   position: fixed;
