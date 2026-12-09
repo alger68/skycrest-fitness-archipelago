@@ -145,6 +145,30 @@ textarea {
 .top-right {
   order: 2;
   margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+@media (max-width: 767px) {
+  .top-right #sky-label,
+  .top-right #camera-label,
+  .top-right #bgm-label {
+    display: none;
+  }
+
+  .top-right .hud-btn {
+    padding: 0;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    font-size: 15px;
+  }
+
+  .top-left .room-pill {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
 }
 
 .energy-pill {

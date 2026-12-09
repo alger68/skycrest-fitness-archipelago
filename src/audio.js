@@ -1,148 +1,207 @@
 /**
- * Skycrest Fitness Archipelago — Pure Web Audio API Sound Synthesizer
- * Zero external audio assets; lazily unlocks AudioContext on first user gesture.
+ * Skycrest Fitness Archipelago — Mobile-Bulletproof Audio Engine
+ * Zero external audio files:
+ *  - Procedural BGM rendered to real PCM WAV Blobs played via HTMLAudioElement (<audio loop>)
+ *    so it plays loudly and reliably on iPhone Safari (even with Silent Switch ON!) and Android.
+ *  - Web Audio API procedural SFX with iOS touchend/click unlock + HTMLAudio click chime fallback.
  */
+
+function encodePcmWavBlob(samples, sampleRate = 22050) {
+  const numSamples = samples.length;
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+
+  function writeStr(offset, str) {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  }
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // Byte rate
+  view.setUint16(32, 2, true); // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < numSamples; i += 1) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    offset += 2;
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+const BGM_THEMES = {
+  daylight: {
+    stepSec: 0.28,
+    chords: [
+      [261.63, 329.63, 392.0], // C
+      [220.0, 261.63, 329.63], // Am
+      [174.61, 220.0, 261.63], // F
+      [196.0, 246.94, 293.66], // G
+    ],
+    melody: [523.25, 0, 659.25, 783.99, 659.25, 0, 587.33, 523.25, 440.0, 0, 523.25, 659.25, 587.33, 0, 392.0, 0],
+  },
+  sunset: {
+    stepSec: 0.34,
+    chords: [
+      [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      [164.81, 196.0, 246.94, 293.66], // Em7
+      [146.83, 174.61, 220.0, 261.63], // Dm7
+      [130.81, 164.81, 196.0, 246.94], // Cmaj7
+    ],
+    melody: [659.25, 0, 587.33, 523.25, 0, 440.0, 523.25, 0, 587.33, 0, 523.25, 493.88, 0, 392.0, 440.0, 0],
+  },
+  starlight: {
+    stepSec: 0.4,
+    chords: [
+      [220.0, 261.63, 329.63], // Am
+      [174.61, 220.0, 261.63], // F
+      [130.81, 196.0, 261.63], // C
+      [196.0, 246.94, 293.66], // G
+    ],
+    melody: [880.0, 0, 783.99, 0, 659.25, 0, 523.25, 659.25, 783.99, 0, 659.25, 0, 587.33, 0, 523.25, 0],
+  },
+};
+
+function renderBgmLoopUrl(mood = 'daylight') {
+  const theme = BGM_THEMES[mood] || BGM_THEMES.daylight;
+  const sampleRate = 22050;
+  const totalSteps = 16;
+  const totalSec = totalSteps * theme.stepSec;
+  const totalSamples = Math.floor(totalSec * sampleRate);
+  const samples = new Float32Array(totalSamples);
+
+  function addNote(freq, startSec, durSec, amp, harmonic = 0.25) {
+    const startIdx = Math.floor(startSec * sampleRate);
+    const len = Math.floor(durSec * sampleRate);
+    const attack = Math.max(1, Math.floor(0.02 * sampleRate));
+    for (let i = 0; i < len; i += 1) {
+      const idx = (startIdx + i) % totalSamples;
+      const t = i / sampleRate;
+      const env = i < attack ? i / attack : Math.exp((-4.2 * (i - attack)) / Math.max(1, len - attack));
+      const wave =
+        Math.sin(2 * Math.PI * freq * t) +
+        harmonic * Math.sin(2 * Math.PI * freq * 2 * t) * 0.45;
+      samples[idx] += wave * amp * env;
+    }
+  }
+
+  for (let step = 0; step < totalSteps; step += 1) {
+    const t = step * theme.stepSec;
+    if (step % 4 === 0) {
+      const chord = theme.chords[(step / 4) % theme.chords.length];
+      chord.forEach((f) => addNote(f, t, theme.stepSec * 4.0, 0.12, 0.15));
+    }
+    const mel = theme.melody[step];
+    if (mel) {
+      addNote(mel, t, theme.stepSec * 1.85, 0.24, 0.35);
+    }
+  }
+
+  // Soft-clip & normalize cleanly for phone speakers
+  for (let i = 0; i < totalSamples; i += 1) {
+    samples[i] = Math.tanh(samples[i] * 1.15) * 0.72;
+  }
+
+  const blob = encodePcmWavBlob(samples, sampleRate);
+  return URL.createObjectURL(blob);
+}
+
+function renderChimeUrl(freqs = [523.25, 659.25, 783.99]) {
+  const sampleRate = 22050;
+  const totalSec = 0.42;
+  const totalSamples = Math.floor(totalSec * sampleRate);
+  const samples = new Float32Array(totalSamples);
+  freqs.forEach((f, idx) => {
+    const start = Math.floor(idx * 0.055 * sampleRate);
+    const len = totalSamples - start;
+    for (let i = 0; i < len; i += 1) {
+      const t = i / sampleRate;
+      const env = Math.min(1, i / 160) * Math.exp((-7 * i) / len);
+      samples[start + i] += Math.sin(2 * Math.PI * f * t) * 0.28 * env;
+    }
+  });
+  const blob = encodePcmWavBlob(samples, sampleRate);
+  return URL.createObjectURL(blob);
+}
 
 export function createAudioManager() {
   let ctx = null;
   let muted = false;
   let unlockBound = false;
 
-  // Procedural ambient/upbeat BGM state
+  // HTMLAudioElement-backed BGM (works reliably on iOS Safari even with Silent Switch ON!)
   let bgmEnabled = false;
   let bgmMood = 'daylight';
-  let bgmTimer = null;
-  let bgmStep = 0;
-  let bgmGain = null;
-  let bgmFilter = null;
+  let bgmAudioEl = null;
+  const bgmUrlCache = {};
+  let chimeUrl = null;
 
-  const BGM_THEMES = {
-    daylight: {
-      stepMs: 280,
-      chords: [
-        [261.63, 329.63, 392.0], // C
-        [220.0, 261.63, 329.63], // Am
-        [174.61, 220.0, 261.63], // F
-        [196.0, 246.94, 293.66], // G
-      ],
-      melody: [523.25, 0, 659.25, 783.99, 659.25, 0, 587.33, 523.25, 440.0, 0, 523.25, 659.25, 587.33, 0, 392.0, 0],
-      wave: 'triangle',
-      cutoff: 2400,
-    },
-    sunset: {
-      stepMs: 340,
-      chords: [
-        [174.61, 220.0, 261.63, 329.63], // Fmaj7
-        [164.81, 196.0, 246.94, 293.66], // Em7
-        [146.83, 174.61, 220.0, 261.63], // Dm7
-        [130.81, 164.81, 196.0, 246.94], // Cmaj7
-      ],
-      melody: [659.25, 0, 587.33, 523.25, 0, 440.0, 523.25, 0, 587.33, 0, 523.25, 493.88, 0, 392.0, 440.0, 0],
-      wave: 'triangle',
-      cutoff: 2000,
-    },
-    starlight: {
-      stepMs: 400,
-      chords: [
-        [220.0, 261.63, 329.63], // Am
-        [174.61, 220.0, 261.63], // F
-        [130.81, 196.0, 261.63], // C
-        [196.0, 246.94, 293.66], // G
-      ],
-      melody: [880.0, 0, 783.99, 0, 659.25, 0, 523.25, 659.25, 783.99, 0, 659.25, 0, 587.33, 0, 523.25, 0],
-      wave: 'triangle',
-      cutoff: 1900,
-    },
-  };
-
-  function ensureBgmBus(audioCtx) {
-    if (bgmGain && bgmFilter) return;
-    bgmFilter = audioCtx.createBiquadFilter();
-    bgmFilter.type = 'lowpass';
-    bgmFilter.frequency.value = (BGM_THEMES[bgmMood] || BGM_THEMES.daylight).cutoff;
-
-    bgmGain = audioCtx.createGain();
-    bgmGain.gain.value = 0.0001;
-
-    bgmFilter.connect(bgmGain);
-    bgmGain.connect(audioCtx.destination);
+  function getBgmUrl(mood) {
+    const key = BGM_THEMES[mood] ? mood : 'daylight';
+    if (!bgmUrlCache[key] && typeof URL !== 'undefined' && typeof Blob !== 'undefined') {
+      bgmUrlCache[key] = renderBgmLoopUrl(key);
+    }
+    return bgmUrlCache[key] || null;
   }
 
-  function playBgmNote(audioCtx, freq, duration, volume, type = 'sine') {
-    if (!bgmFilter || !freq) return;
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(Math.max(0.0005, volume), now + 0.025);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    osc.connect(g);
-    g.connect(bgmFilter);
-    osc.start(now);
-    osc.stop(now + duration + 0.03);
+  function ensureBgmAudio() {
+    if (bgmAudioEl || typeof Audio === 'undefined') return bgmAudioEl;
+    bgmAudioEl = new Audio();
+    bgmAudioEl.loop = true;
+    bgmAudioEl.preload = 'auto';
+    bgmAudioEl.setAttribute('playsinline', '');
+    bgmAudioEl.volume = 0.55;
+    return bgmAudioEl;
   }
 
-  function tickBgm() {
-    if (!bgmEnabled || muted) return;
-    if (typeof document !== 'undefined' && document.hidden) return;
-    const audioCtx = getAudioContext();
-    if (!audioCtx || audioCtx.state !== 'running') return;
-
-    ensureBgmBus(audioCtx);
-    const theme = BGM_THEMES[bgmMood] || BGM_THEMES.daylight;
-    const stepInBar = bgmStep % 16;
-    const chordIdx = Math.floor(stepInBar / 4) % theme.chords.length;
-
-    // Warm pad chord every 4 steps (audible on phone speakers)
-    if (stepInBar % 4 === 0) {
-      const chord = theme.chords[chordIdx];
-      chord.forEach((f) => {
-        playBgmNote(audioCtx, f, (theme.stepMs * 4.2) / 1000, 0.068, 'sine');
-      });
+  function playHtmlChimeFallback() {
+    if (muted || typeof Audio === 'undefined') return;
+    try {
+      if (!chimeUrl) chimeUrl = renderChimeUrl([587.33, 783.99, 1046.5]);
+      const el = new Audio(chimeUrl);
+      el.setAttribute('playsinline', '');
+      el.volume = 0.65;
+      el.play().catch(() => {});
+    } catch {
+      // ignore
     }
-
-    // Clear melodic pluck (phone-speaker friendly)
-    const melFreq = theme.melody[stepInBar];
-    if (melFreq) {
-      playBgmNote(audioCtx, melFreq, (theme.stepMs * 1.9) / 1000, 0.135, theme.wave);
-    }
-
-    bgmStep = (bgmStep + 1) % 64;
   }
 
-  function startBgmLoop() {
-    if (bgmTimer) {
-      clearInterval(bgmTimer);
-      bgmTimer = null;
-    }
-    if (!bgmEnabled) return;
-    const audioCtx = getAudioContext();
-    if (!audioCtx) return;
-    ensureBgmBus(audioCtx);
-    const theme = BGM_THEMES[bgmMood] || BGM_THEMES.daylight;
-    bgmFilter.frequency.setTargetAtTime(theme.cutoff, audioCtx.currentTime, 0.25);
-    bgmGain.gain.setTargetAtTime(muted ? 0.0001 : 0.85, audioCtx.currentTime, 0.25);
-
-    tickBgm();
-    bgmTimer = setInterval(tickBgm, theme.stepMs);
-  }
-
-  function stopBgmLoop() {
-    if (bgmTimer) {
-      clearInterval(bgmTimer);
-      bgmTimer = null;
-    }
-    if (ctx && bgmGain) {
+  function syncBgmPlayback() {
+    const el = ensureBgmAudio();
+    if (!el) return;
+    if (!bgmEnabled || muted || (typeof document !== 'undefined' && document.hidden)) {
       try {
-        bgmGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.18);
+        el.pause();
       } catch {
         // ignore
       }
+      return;
     }
+    const url = getBgmUrl(bgmMood);
+    if (!url) return;
+    if (el.src !== url) {
+      el.src = url;
+    }
+    el.volume = 0.55;
+    el.play().catch(() => {});
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      syncBgmPlayback();
+    });
   }
 
   function getAudioContext() {
@@ -157,29 +216,9 @@ export function createAudioManager() {
     return ctx;
   }
 
-  // Tiny silent WAV data URI to activate iOS media playback audio session on user tap
-  let iosAudioUnlocked = false;
-  const SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-
   function unlock() {
     const audioCtx = getAudioContext();
-    if (!audioCtx) return;
-
-    if (!iosAudioUnlocked && typeof Audio !== 'undefined') {
-      iosAudioUnlocked = true;
-      try {
-        const a = new Audio(SILENT_WAV_URI);
-        a.setAttribute('playsinline', '');
-        a.play().catch(() => {
-          iosAudioUnlocked = false;
-        });
-      } catch {
-        // ignore
-      }
-    }
-
-    // Gold-standard iOS Safari unlock: play a 1-sample silent buffer synchronously in user gesture
-    if (audioCtx.state !== 'running') {
+    if (audioCtx && audioCtx.state !== 'running') {
       try {
         const silentBuf = audioCtx.createBuffer(1, 1, 22050);
         const src = audioCtx.createBufferSource();
@@ -189,11 +228,10 @@ export function createAudioManager() {
       } catch {
         // ignore
       }
-      audioCtx.resume().then(() => {
-        if (bgmEnabled) startBgmLoop();
-      }).catch(() => {});
-    } else if (bgmEnabled && !bgmTimer) {
-      startBgmLoop();
+      audioCtx.resume().catch(() => {});
+    }
+    if (bgmEnabled && !muted) {
+      syncBgmPlayback();
     }
   }
 
@@ -202,8 +240,7 @@ export function createAudioManager() {
     unlockBound = true;
     const onGesture = () => {
       unlock();
-      // Only remove listeners once AudioContext is genuinely running (iOS Safari ignores touchstart!)
-      if (ctx && ctx.state === 'running') {
+      if (ctx && ctx.state === 'running' && (!bgmEnabled || (bgmAudioEl && !bgmAudioEl.paused))) {
         window.removeEventListener('touchend', onGesture, true);
         window.removeEventListener('click', onGesture, true);
         window.removeEventListener('keydown', onGesture, true);
@@ -216,16 +253,13 @@ export function createAudioManager() {
 
   bindAutoUnlock();
 
-  /**
-   * Plays a single warm synthesized tone with smooth attack/release envelope.
-   */
   function playTone({
     freq = 440,
     endFreq = null,
     type = 'sine',
     startOffset = 0,
     duration = 0.25,
-    volume = 0.12,
+    volume = 0.14,
     attack = 0.012,
   }) {
     if (muted) return;
@@ -259,9 +293,7 @@ export function createAudioManager() {
 
   function setMuted(value) {
     muted = Boolean(value);
-    if (ctx && bgmGain) {
-      bgmGain.gain.setTargetAtTime(muted || !bgmEnabled ? 0.0001 : 0.85, ctx.currentTime, 0.15);
-    }
+    syncBgmPlayback();
     return muted;
   }
 
@@ -273,10 +305,10 @@ export function createAudioManager() {
     bgmEnabled = Boolean(value);
     if (bgmEnabled) {
       unlock();
-      startBgmLoop();
-      if (!muted) playUiTap();
+      syncBgmPlayback();
+      if (!muted) playHtmlChimeFallback();
     } else {
-      stopBgmLoop();
+      syncBgmPlayback();
     }
     return bgmEnabled;
   }
@@ -289,97 +321,66 @@ export function createAudioManager() {
     if (!BGM_THEMES[preset]) return bgmMood;
     bgmMood = preset;
     if (bgmEnabled) {
-      startBgmLoop();
+      syncBgmPlayback();
     }
     return bgmMood;
   }
 
-  /**
-   * Warm ascending major-9th arpeggio when a workout is logged.
-   */
   function playWorkoutLogged() {
     if (muted) return;
-    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66]; // C5 E5 G5 B5 D6
+    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
     notes.forEach((freq, i) => {
       playTone({
         freq,
         type: i % 2 === 0 ? 'triangle' : 'sine',
         startOffset: i * 0.065,
         duration: 0.34,
-        volume: 0.11 - i * 0.008,
+        volume: 0.13 - i * 0.008,
         attack: 0.01,
       });
     });
+    if (!ctx || ctx.state !== 'running') playHtmlChimeFallback();
   }
 
-  /**
-   * Bright, uplifting chime burst when sending or receiving encouragement.
-   */
   function playCheer() {
     if (muted) return;
-    const notes = [587.33, 739.99, 880.0, 1174.66]; // D5 F#5 A5 D6
+    const notes = [587.33, 739.99, 880.0, 1174.66];
     notes.forEach((freq, i) => {
       playTone({
         freq,
         type: 'sine',
         startOffset: i * 0.055,
         duration: 0.28,
-        volume: 0.1,
-        attack: 0.008,
-      });
-      playTone({
-        freq: freq * 2,
-        type: 'triangle',
-        startOffset: i * 0.055 + 0.01,
-        duration: 0.16,
-        volume: 0.025,
+        volume: 0.12,
         attack: 0.008,
       });
     });
+    if (!ctx || ctx.state !== 'running') playHtmlChimeFallback();
   }
 
-  /**
-   * Crystalline bell shimmer when collecting a sky crystal while gliding.
-   */
   function playCrystal() {
     if (muted) return;
-    playTone({ freq: 1046.5, type: 'sine', startOffset: 0, duration: 0.36, volume: 0.11, attack: 0.006 });
-    playTone({ freq: 1318.51, type: 'triangle', startOffset: 0.05, duration: 0.42, volume: 0.09, attack: 0.008 });
-    playTone({ freq: 2093.0, type: 'sine', startOffset: 0.09, duration: 0.32, volume: 0.045, attack: 0.008 });
+    playTone({ freq: 1046.5, type: 'sine', startOffset: 0, duration: 0.36, volume: 0.13, attack: 0.006 });
+    playTone({ freq: 1318.51, type: 'triangle', startOffset: 0.05, duration: 0.42, volume: 0.11, attack: 0.008 });
+    playTone({ freq: 2093.0, type: 'sine', startOffset: 0.09, duration: 0.32, volume: 0.06, attack: 0.008 });
   }
 
-  /**
-   * Majestic warm fanfare when a new Sky Island unlocks.
-   */
   function playIslandUnlock() {
     if (muted) return;
-    const arp = [261.63, 392.0, 523.25, 659.25, 783.99, 1046.5]; // C4 G4 C5 E5 G5 C6
+    const arp = [261.63, 392.0, 523.25, 659.25, 783.99, 1046.5];
     arp.forEach((freq, i) => {
       playTone({
         freq,
         type: i < 2 ? 'triangle' : 'sine',
         startOffset: i * 0.085,
         duration: 0.55,
-        volume: 0.11,
+        volume: 0.13,
         attack: 0.02,
       });
     });
-    // Warm final chord bloom
-    [523.25, 659.25, 783.99].forEach((freq) => {
-      playTone({
-        freq,
-        type: 'triangle',
-        startOffset: 0.52,
-        duration: 0.9,
-        volume: 0.075,
-        attack: 0.04,
-      });
-    });
+    if (!ctx || ctx.state !== 'running') playHtmlChimeFallback();
   }
 
-  /**
-   * Subtle, soft marimba-like tap for UI interactions.
-   */
   function playUiTap() {
     if (muted) return;
     playTone({
@@ -388,40 +389,16 @@ export function createAudioManager() {
       type: 'sine',
       startOffset: 0,
       duration: 0.075,
-      volume: 0.065,
+      volume: 0.085,
       attack: 0.004,
     });
   }
 
-  /**
-   * Gentle, warm supportive chime for stuck / help-needed notifications.
-   */
   function playStuckAlert() {
     if (muted) return;
-    playTone({
-      freq: 523.25,
-      type: 'triangle',
-      startOffset: 0,
-      duration: 0.24,
-      volume: 0.09,
-      attack: 0.015,
-    });
-    playTone({
-      freq: 440.0,
-      type: 'sine',
-      startOffset: 0.16,
-      duration: 0.32,
-      volume: 0.095,
-      attack: 0.015,
-    });
-    playTone({
-      freq: 493.88,
-      type: 'sine',
-      startOffset: 0.34,
-      duration: 0.36,
-      volume: 0.08,
-      attack: 0.015,
-    });
+    playTone({ freq: 523.25, type: 'triangle', startOffset: 0, duration: 0.24, volume: 0.11, attack: 0.015 });
+    playTone({ freq: 440.0, type: 'sine', startOffset: 0.16, duration: 0.32, volume: 0.11, attack: 0.015 });
+    playTone({ freq: 493.88, type: 'sine', startOffset: 0.34, duration: 0.36, volume: 0.1, attack: 0.015 });
   }
 
   return {
