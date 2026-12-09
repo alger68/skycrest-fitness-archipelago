@@ -1582,6 +1582,8 @@ function setPendingPhoto(dataUrl, file = null) {
     pickerLabel.classList.remove('hidden');
     const fileInput = $('input-workout-photo');
     if (fileInput) fileInput.value = '';
+    const camInput = $('input-workout-camera');
+    if (camInput) camInput.value = '';
   }
   updateEnergyPreview();
 }
@@ -3550,11 +3552,13 @@ function bindEvents() {
     }
   }
 
-  $('input-workout-photo').addEventListener('change', async (e) => {
+  const handlePhotoFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     await processSelectedPhoto(file, true);
-  });
+  };
+  $('input-workout-photo').addEventListener('change', handlePhotoFileChange);
+  $('input-workout-camera')?.addEventListener('change', handlePhotoFileChange);
 
   $('check-photo-watermark')?.addEventListener('change', async () => {
     audio.playUiTap();
