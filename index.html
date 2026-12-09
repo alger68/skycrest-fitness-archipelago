@@ -716,6 +716,31 @@
           </div>
         </div>
 
+        <!-- Daily Workout Reminder Card -->
+        <div id="reminder-card" class="card" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div class="section-label" style="margin:0;">⏰ 每日運動提醒（防斷鏈神器）</div>
+            <span id="reminder-status-badge" style="font-size:11px;font-weight:700;color:var(--text-muted);">未開啟</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input id="input-reminder-time" class="input" type="time" value="20:00" style="flex:1;" aria-label="提醒時間" />
+            <button id="btn-toggle-reminder" class="btn btn-sm btn-primary" type="button" style="white-space:nowrap;">🔔 開啟網頁提醒</button>
+          </div>
+          <div class="chip-row" id="reminder-presets">
+            <button type="button" class="chip" data-rem-time="07:30">🌅 07:30</button>
+            <button type="button" class="chip" data-rem-time="12:30">☀️ 12:30</button>
+            <button type="button" class="chip" data-rem-time="20:00">🌆 20:00</button>
+            <button type="button" class="chip" data-rem-time="21:30">🌙 21:30</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+            <button id="btn-download-ics" class="btn btn-sm btn-cheer" type="button">📅 加入手機行事曆</button>
+            <button id="btn-share-reminder" class="btn btn-sm" type="button">📣 提醒 LINE 群組</button>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);line-height:1.45;">
+            💡 點「📅 加入手機行事曆」可設為每天固定響鈴（關掉網頁也準時提醒，點通知直接回房間！）。
+          </div>
+        </div>
+
         <!-- Daily Team Relay Quests -->
         <div>
           <div class="section-label">🎯 今日團隊接力任務（完成 3 項開啟黃金寶箱）</div>

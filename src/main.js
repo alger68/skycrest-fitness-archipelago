@@ -4125,11 +4125,213 @@ window.__SKYCREST__ = {
 };
 
 // ============================================================================
+// Daily Workout Reminder (Browser Notification + Mobile .ics Calendar + LINE)
+// ============================================================================
+const REMINDER_STORAGE_KEY = 'skycrest_reminder_v1';
+
+function loadReminderConfig() {
+  try {
+    const raw = localStorage.getItem(REMINDER_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        enabled: Boolean(parsed.enabled),
+        time: typeof parsed.time === 'string' && /^\d{2}:\d{2}$/.test(parsed.time) ? parsed.time : '20:00',
+        lastFiredDate: parsed.lastFiredDate || '',
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { enabled: false, time: '20:00', lastFiredDate: '' };
+}
+
+function saveReminderConfig(cfg) {
+  try {
+    localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(cfg));
+  } catch {
+    // ignore
+  }
+}
+
+function renderReminderUI() {
+  const cfg = loadReminderConfig();
+  const timeInput = $('input-reminder-time');
+  const toggleBtn = $('btn-toggle-reminder');
+  const badge = $('reminder-status-badge');
+  if (timeInput && document.activeElement !== timeInput) {
+    timeInput.value = cfg.time;
+  }
+  if (toggleBtn) {
+    toggleBtn.textContent = cfg.enabled ? '🔕 關閉網頁提醒' : '🔔 開啟網頁提醒';
+    toggleBtn.classList.toggle('btn-primary', !cfg.enabled);
+  }
+  if (badge) {
+    badge.textContent = cfg.enabled ? `✅ 每日 ${cfg.time} 提醒中` : '未開啟';
+    badge.style.color = cfg.enabled ? '#6ee7b7' : 'var(--text-muted)';
+  }
+}
+
+function checkDailyReminderTick() {
+  const cfg = loadReminderConfig();
+  if (!cfg.enabled) return;
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (`${hh}:${mm}` === cfg.time && cfg.lastFiredDate !== todayStr) {
+    cfg.lastFiredDate = todayStr;
+    saveReminderConfig(cfg);
+    audio.playCheer();
+    const roomName = state.room?.name || '天際健身群島';
+    showToast(`⏰ ${cfg.time} 運動時間到囉！伸展 10 分鐘也算數，快來打卡救肝！`, 'success');
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        new Notification(`🏝️ ${roomName} · 運動時間到！`, {
+          body: '伸展 10 分鐘、下班多走一站也算數，快上島打卡打爆本週魔王！',
+        });
+      } catch {
+        // ignore notification errors
+      }
+    }
+  }
+}
+
+function downloadDailyReminderIcs() {
+  const cfg = loadReminderConfig();
+  const timeVal = $('input-reminder-time')?.value || cfg.time || '20:00';
+  const [hStr, mStr] = timeVal.split(':');
+  const hh = Math.max(0, Math.min(23, Number(hStr) || 20));
+  const mm = Math.max(0, Math.min(59, Number(mStr) || 0));
+
+  const start = new Date();
+  start.setHours(hh, mm, 0, 0);
+  if (start.getTime() < Date.now() - 60000) {
+    start.setDate(start.getDate() + 1);
+  }
+  const end = new Date(start.getTime() + 15 * 60 * 1000);
+
+  const fmtLocal = (d) =>
+    `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
+
+  const shareUrl = getShareableUrl();
+  const roomName = state.room?.name || '水果幫搶救肝膽大作戰';
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Skycrest Fitness Archipelago//Daily Reminder//ZH',
+    'BEGIN:VEVENT',
+    `UID:skycrest-reminder-${state.roomCode}@skycrest.app`,
+    `DTSTAMP:${fmtLocal(new Date())}`,
+    `DTSTART:${fmtLocal(start)}`,
+    `DTEND:${fmtLocal(end)}`,
+    'RRULE:FREQ=DAILY',
+    `SUMMARY:🏝️ ${roomName} 每日運動打卡！`,
+    `DESCRIPTION:伸展 10 分鐘、下班多走一站也算數，重點是天天動！\\n點擊直接進房間：${shareUrl}`,
+    `URL:${shareUrl}`,
+    'BEGIN:VALARM',
+    'TRIGGER:PT0M',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:⏰ ${roomName} 運動時間到囉！`,
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `skycrest-daily-${state.roomCode}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  audio.playCrystal();
+  showToast(`📅 已產生每日 ${timeVal} 手機行事曆提醒檔，打開加入行事曆即每天準時響鈴！`, 'success');
+}
+
+async function shareLineWorkoutReminder() {
+  const cfg = loadReminderConfig();
+  const timeVal = $('input-reminder-time')?.value || cfg.time || '20:00';
+  const roomName = state.room?.name || '水果幫';
+  const bossName = state.room?.weeklyBoss?.name || '本週魔王';
+  const bossHp = state.room?.weeklyBoss?.currentHp ?? 0;
+  const shareUrl = getShareableUrl();
+  const text = `⏰【${roomName} 每日運動提醒｜${timeVal}】\n各位夥伴！伸展 10 分鐘、下班多走一站也算數，重點是天天動！💪\n👾 本週「${bossName}」還剩 ${bossHp} HP，快上島打卡湊 30 分鐘雙人合擊吧：\n👉 ${shareUrl}`;
+
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: `${roomName} 運動提醒`, text });
+      showToast('📣 已分享運動提醒！');
+      return;
+    }
+    await navigator.clipboard?.writeText(text);
+    showToast('📣 已複製提醒文案，快貼到 LINE 群組叫大家動起來！', 'success');
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    showToast('已準備好提醒文案，請再試一次', 'warn');
+  }
+}
+
+function initReminderControls() {
+  renderReminderUI();
+
+  $('input-reminder-time')?.addEventListener('change', (e) => {
+    const cfg = loadReminderConfig();
+    cfg.time = e.target.value || '20:00';
+    cfg.lastFiredDate = '';
+    saveReminderConfig(cfg);
+    renderReminderUI();
+  });
+
+  $('reminder-presets')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-rem-time]');
+    if (!btn) return;
+    const cfg = loadReminderConfig();
+    cfg.time = btn.dataset.remTime;
+    cfg.lastFiredDate = '';
+    saveReminderConfig(cfg);
+    renderReminderUI();
+    audio.playUiTap();
+    showToast(`⏰ 已選擇每日提醒時間：${cfg.time}`);
+  });
+
+  $('btn-toggle-reminder')?.addEventListener('click', async () => {
+    const cfg = loadReminderConfig();
+    cfg.time = $('input-reminder-time')?.value || cfg.time || '20:00';
+    cfg.enabled = !cfg.enabled;
+    cfg.lastFiredDate = '';
+    if (cfg.enabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // ignore
+      }
+    }
+    saveReminderConfig(cfg);
+    renderReminderUI();
+    audio.playUiTap();
+    showToast(
+      cfg.enabled
+        ? `🔔 已開啟每日 ${cfg.time} 網頁提醒（建議也點「📅 加入手機行事曆」關掉網頁也準時響鈴！）`
+        : '🔕 已關閉網頁每日提醒'
+    );
+  });
+
+  $('btn-download-ics')?.addEventListener('click', downloadDailyReminderIcs);
+  $('btn-share-reminder')?.addEventListener('click', shareLineWorkoutReminder);
+
+  setInterval(checkDailyReminderTick, 20000);
+}
+
+// ============================================================================
 // Boot
 // ============================================================================
 initColorSwatches();
 initMobileControls();
 bindEvents();
+initReminderControls();
 initIntroVignette();
 applySkyPreset('daylight', true);
 updateCameraButton();
