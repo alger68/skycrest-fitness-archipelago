@@ -267,15 +267,15 @@
           <span>✨ 加上運動浮水印（日期＋項目＋時間）</span>
         </label>
         <div id="workout-photo-picker-label" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
-          <label class="photo-picker-label" style="margin:0;position:relative;overflow:hidden;">
+          <button id="btn-pick-gallery" class="photo-picker-label" type="button" style="margin:0;">
             <span>🖼️ 從相簿選照片</span>
-            <input id="input-workout-photo" type="file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;" />
-          </label>
-          <label class="photo-picker-label" style="margin:0;position:relative;overflow:hidden;">
+          </button>
+          <button id="btn-pick-camera" class="photo-picker-label" type="button" style="margin:0;">
             <span>📷 現場拍照</span>
-            <input id="input-workout-camera" type="file" accept="image/*" capture="environment" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;" />
-          </label>
+          </button>
         </div>
+        <input id="input-workout-photo" type="file" accept="image/*" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0.01;" />
+        <input id="input-workout-camera" type="file" accept="image/*" capture="environment" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0.01;" />
         <div id="workout-photo-preview-wrap" class="photo-preview-wrap hidden">
           <img id="workout-photo-thumb" class="photo-preview-thumb" alt="運動打卡照片預覽" />
           <div style="flex:1;min-width:0;">

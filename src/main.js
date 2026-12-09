@@ -3557,6 +3557,20 @@ function bindEvents() {
     if (!file) return;
     await processSelectedPhoto(file, true);
   };
+  $('btn-pick-gallery')?.addEventListener('click', () => {
+    const inp = $('input-workout-photo');
+    if (inp) {
+      inp.value = '';
+      inp.click();
+    }
+  });
+  $('btn-pick-camera')?.addEventListener('click', () => {
+    const inp = $('input-workout-camera');
+    if (inp) {
+      inp.value = '';
+      inp.click();
+    }
+  });
   $('input-workout-photo').addEventListener('change', handlePhotoFileChange);
   $('input-workout-camera')?.addEventListener('change', handlePhotoFileChange);
 
