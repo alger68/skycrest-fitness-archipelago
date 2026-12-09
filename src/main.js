@@ -957,7 +957,7 @@ function renderPhotoWall(room) {
     )
     .slice()
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
-    .slice(0, 12);
+    .slice(0, 36);
 
   if (photoWorkouts.length === 0) {
     gridEl.innerHTML =
@@ -1455,7 +1455,7 @@ async function shareTeamReport() {
   }
 }
 
-function focusOnMember(memberId) {
+function focusOnMember(memberId, shouldCloseSheet = true) {
   state.focusedMemberId = memberId;
   const pos = world.getMemberPosition(memberId);
   if (pos) {
@@ -1464,9 +1464,11 @@ function focusOnMember(memberId) {
     updateCameraButton();
   }
   audio.playUiTap();
-  const member = state.room?.members?.find((m) => m.id === memberId);
-  closeSheets();
-  showToast(`📍 鏡頭已飛到「${member?.name || '同伴'}」的 3D 角色！點頭像名牌可送鼓勵`);
+  if (shouldCloseSheet) {
+    const member = state.room?.members?.find((m) => m.id === memberId);
+    closeSheets();
+    showToast(`📍 鏡頭已飛到「${member?.name || '同伴'}」的 3D 角色！點頭像名牌可送鼓勵`);
+  }
 }
 
 function openCheerComposer(memberId) {
@@ -1476,7 +1478,7 @@ function openCheerComposer(memberId) {
   $('cheer-target-title').textContent = `👏 拉「${member.name}」一把 / 送鼓勵`;
   $('cheer-composer').classList.remove('hidden');
   $('cheer-composer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  focusOnMember(memberId);
+  focusOnMember(memberId, false);
 }
 
 // ============================================================================

@@ -1893,7 +1893,7 @@ class RoomStore {
         replyToName: partnerName,
         createdAt: nowIso,
       });
-      if (room.messages.length > 60) room.messages = room.messages.slice(-60);
+      if (room.messages.length > 200) room.messages = room.messages.slice(-200);
 
       syncCombo = {
         partnerId,
@@ -1944,7 +1944,7 @@ class RoomStore {
     };
 
     room.workouts.unshift(workout);
-    if (room.workouts.length > 100) room.workouts.length = 100;
+    if (room.workouts.length > 300) room.workouts.length = 300;
     room.updatedAt = nowIso;
     this.persistRoom(room);
 
@@ -2431,8 +2431,8 @@ class RoomStore {
 
     if (!Array.isArray(room.messages)) room.messages = [];
     room.messages.push(chatMessage);
-    if (room.messages.length > 60) {
-      room.messages = room.messages.slice(-60);
+    if (room.messages.length > 200) {
+      room.messages = room.messages.slice(-200);
     }
     room.updatedAt = nowIso;
     this.persistRoom(room);

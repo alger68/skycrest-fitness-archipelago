@@ -1665,7 +1665,7 @@ export async function logWorkout(code, payload = {}) {
           replyToName: partnerName,
           createdAt: nowIso,
         });
-        if (room.messages.length > 60) room.messages = room.messages.slice(-60);
+        if (room.messages.length > 200) room.messages = room.messages.slice(-200);
 
         syncCombo = {
           partnerId,
@@ -1715,7 +1715,7 @@ export async function logWorkout(code, payload = {}) {
         createdAt: nowIso,
       };
       room.workouts.unshift(workout);
-      if (room.workouts.length > 100) room.workouts.length = 100;
+      if (room.workouts.length > 300) room.workouts.length = 300;
       room.updatedAt = nowIso;
       saveOfflineStore(store);
 
@@ -2355,7 +2355,7 @@ export async function sendChatMessage(code, payload = {}) {
       };
       if (!Array.isArray(room.messages)) room.messages = [];
       room.messages.push(chatMessage);
-      if (room.messages.length > 60) room.messages = room.messages.slice(-60);
+      if (room.messages.length > 200) room.messages = room.messages.slice(-200);
       room.updatedAt = nowIso;
       saveOfflineStore(store);
       return { room: serializeRoom(room), chatMessage };
