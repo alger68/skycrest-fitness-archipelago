@@ -27,7 +27,7 @@ export function createAudioManager() {
       ],
       melody: [523.25, 0, 659.25, 783.99, 659.25, 0, 587.33, 523.25, 440.0, 0, 523.25, 659.25, 587.33, 0, 392.0, 0],
       wave: 'triangle',
-      cutoff: 1650,
+      cutoff: 2400,
     },
     sunset: {
       stepMs: 340,
@@ -38,8 +38,8 @@ export function createAudioManager() {
         [130.81, 164.81, 196.0, 246.94], // Cmaj7
       ],
       melody: [659.25, 0, 587.33, 523.25, 0, 440.0, 523.25, 0, 587.33, 0, 523.25, 493.88, 0, 392.0, 440.0, 0],
-      wave: 'sine',
-      cutoff: 1250,
+      wave: 'triangle',
+      cutoff: 2000,
     },
     starlight: {
       stepMs: 400,
@@ -50,8 +50,8 @@ export function createAudioManager() {
         [196.0, 246.94, 293.66], // G
       ],
       melody: [880.0, 0, 783.99, 0, 659.25, 0, 523.25, 659.25, 783.99, 0, 659.25, 0, 587.33, 0, 523.25, 0],
-      wave: 'sine',
-      cutoff: 1100,
+      wave: 'triangle',
+      cutoff: 1900,
     },
   };
 
@@ -97,18 +97,18 @@ export function createAudioManager() {
     const stepInBar = bgmStep % 16;
     const chordIdx = Math.floor(stepInBar / 4) % theme.chords.length;
 
-    // Warm pad chord every 4 steps
+    // Warm pad chord every 4 steps (audible on phone speakers)
     if (stepInBar % 4 === 0) {
       const chord = theme.chords[chordIdx];
       chord.forEach((f) => {
-        playBgmNote(audioCtx, f, (theme.stepMs * 4.2) / 1000, 0.022, 'sine');
+        playBgmNote(audioCtx, f, (theme.stepMs * 4.2) / 1000, 0.068, 'sine');
       });
     }
 
-    // Gentle melodic pluck
+    // Clear melodic pluck (phone-speaker friendly)
     const melFreq = theme.melody[stepInBar];
     if (melFreq) {
-      playBgmNote(audioCtx, melFreq, (theme.stepMs * 1.9) / 1000, 0.034, theme.wave);
+      playBgmNote(audioCtx, melFreq, (theme.stepMs * 1.9) / 1000, 0.135, theme.wave);
     }
 
     bgmStep = (bgmStep + 1) % 64;
@@ -157,12 +157,40 @@ export function createAudioManager() {
     return ctx;
   }
 
+  // Tiny silent WAV data URI to activate iOS media playback audio session on user tap
+  let iosAudioUnlocked = false;
+  const SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
   function unlock() {
     const audioCtx = getAudioContext();
     if (!audioCtx) return;
-    if (audioCtx.state === 'suspended') {
+
+    if (!iosAudioUnlocked && typeof Audio !== 'undefined') {
+      iosAudioUnlocked = true;
+      try {
+        const a = new Audio(SILENT_WAV_URI);
+        a.setAttribute('playsinline', '');
+        a.play().catch(() => {
+          iosAudioUnlocked = false;
+        });
+      } catch {
+        // ignore
+      }
+    }
+
+    // Gold-standard iOS Safari unlock: play a 1-sample silent buffer synchronously in user gesture
+    if (audioCtx.state !== 'running') {
+      try {
+        const silentBuf = audioCtx.createBuffer(1, 1, 22050);
+        const src = audioCtx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(audioCtx.destination);
+        src.start(0);
+      } catch {
+        // ignore
+      }
       audioCtx.resume().then(() => {
-        if (bgmEnabled && !bgmTimer) startBgmLoop();
+        if (bgmEnabled) startBgmLoop();
       }).catch(() => {});
     } else if (bgmEnabled && !bgmTimer) {
       startBgmLoop();
@@ -174,12 +202,15 @@ export function createAudioManager() {
     unlockBound = true;
     const onGesture = () => {
       unlock();
-      window.removeEventListener('pointerdown', onGesture, true);
-      window.removeEventListener('touchstart', onGesture, true);
-      window.removeEventListener('keydown', onGesture, true);
+      // Only remove listeners once AudioContext is genuinely running (iOS Safari ignores touchstart!)
+      if (ctx && ctx.state === 'running') {
+        window.removeEventListener('touchend', onGesture, true);
+        window.removeEventListener('click', onGesture, true);
+        window.removeEventListener('keydown', onGesture, true);
+      }
     };
-    window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
-    window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
+    window.addEventListener('touchend', onGesture, { capture: true, passive: true });
+    window.addEventListener('click', onGesture, { capture: true, passive: true });
     window.addEventListener('keydown', onGesture, { capture: true, passive: true });
   }
 
@@ -200,7 +231,7 @@ export function createAudioManager() {
     if (muted) return;
     const audioCtx = getAudioContext();
     if (!audioCtx) return;
-    if (audioCtx.state === 'suspended') {
+    if (audioCtx.state !== 'running') {
       audioCtx.resume().catch(() => {});
     }
 
@@ -214,7 +245,7 @@ export function createAudioManager() {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
     }
 
-    const safePeak = Math.max(0.001, volume);
+    const safePeak = Math.max(0.001, Math.min(0.45, volume * 1.65));
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(safePeak, now + Math.min(attack, duration * 0.4));
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
@@ -243,6 +274,7 @@ export function createAudioManager() {
     if (bgmEnabled) {
       unlock();
       startBgmLoop();
+      if (!muted) playUiTap();
     } else {
       stopBgmLoop();
     }
