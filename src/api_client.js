@@ -12,7 +12,7 @@ export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_win
 export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick'];
 export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara'];
 export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
-export const LUCKY_EXERCISES = ['伸展', '健走', '深蹲', '跑步', '瑜珈', '重訓', '開合跳'];
+export const LUCKY_EXERCISES = ['伸展', '走路', '健走', '深蹲', '跑步', '游泳', '自行車', '有氧', '瑜珈', '重訓', '開合跳'];
 
 export const LEGENDARY_GEAR_RULES = {
   phoenix_wings: {

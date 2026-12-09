@@ -161,7 +161,7 @@ export function sanitizeAvatarGear(gear, existing = null) {
     head: AVATAR_HEAD_GEAR.includes(head) ? head : 'default',
   };
 }
-export const LUCKY_EXERCISES = ['伸展', '健走', '深蹲', '跑步', '瑜珈', '重訓', '開合跳'];
+export const LUCKY_EXERCISES = ['伸展', '走路', '健走', '深蹲', '跑步', '游泳', '自行車', '有氧', '瑜珈', '重訓', '開合跳'];
 
 export function getTaipeiDateKey(date = new Date()) {
   const d = date instanceof Date ? date : new Date(date);
