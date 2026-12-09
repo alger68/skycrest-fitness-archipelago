@@ -232,9 +232,11 @@ const state = {
   selectedColor: AVATAR_COLORS[0],
   collectedCrystals: 0,
   glideControlsOpen: false,
-  // Timer state
+  // Timer state (wall-clock anchored + persisted across screen lock / reload)
   timerMode: 'up', // 'up' | 'down'
   timerRunning: false,
+  timerStartedAtMs: null,
+  timerBaseElapsedSec: 0,
   timerElapsedSec: 0,
   timerCountdownTotalSec: 300,
   timerRemainingSec: 300,
@@ -1623,10 +1625,56 @@ function renderWorkoutSheet() {
   renderTimerDisplay();
 }
 
+const ACTIVE_TIMER_KEY = 'skycrest_active_timer_v1';
+
+function saveTimerPersistence() {
+  try {
+    if (state.timerRunning && state.timerStartedAtMs) {
+      localStorage.setItem(
+        ACTIVE_TIMER_KEY,
+        JSON.stringify({
+          mode: state.timerMode,
+          startedAtMs: state.timerStartedAtMs,
+          baseElapsedSec: state.timerBaseElapsedSec,
+          countdownTotalSec: state.timerCountdownTotalSec,
+        })
+      );
+    } else {
+      localStorage.removeItem(ACTIVE_TIMER_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function restoreTimerPersistence() {
+  try {
+    const raw = localStorage.getItem(ACTIVE_TIMER_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || !Number.isFinite(saved.startedAtMs)) return;
+    state.timerMode = saved.mode === 'down' ? 'down' : 'up';
+    state.timerStartedAtMs = saved.startedAtMs;
+    state.timerBaseElapsedSec = Math.max(0, Number(saved.baseElapsedSec) || 0);
+    state.timerCountdownTotalSec = Math.max(60, Number(saved.countdownTotalSec) || 300);
+    state.timerRunning = true;
+    syncWallClockTimer();
+    if (state.timerRunning && !state.timerIntervalId) {
+      state.timerIntervalId = setInterval(syncWallClockTimer, 500);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function formatMMSS(totalSeconds) {
   const s = Math.max(0, Math.floor(totalSeconds));
-  const m = Math.floor(s / 60);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
   const rem = s % 60;
+  if (h > 0) {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
@@ -1636,16 +1684,56 @@ function renderTimerDisplay() {
   $('btn-timer-toggle').textContent = state.timerRunning ? '⏸ 暫停' : '▶ 開始計時';
 }
 
+function syncWallClockTimer() {
+  if (!state.timerRunning || !state.timerStartedAtMs) return;
+  const deltaSec = Math.max(0, Math.floor((Date.now() - state.timerStartedAtMs) / 1000));
+  const totalElapsed = state.timerBaseElapsedSec + deltaSec;
+
+  if (state.timerMode === 'up') {
+    state.timerElapsedSec = totalElapsed;
+    const mins = Math.max(1, Math.round(totalElapsed / 60));
+    if (totalElapsed >= 60 && document.activeElement !== $('input-minutes')) {
+      $('input-minutes').value = String(mins);
+      updateEnergyPreview();
+    }
+  } else {
+    state.timerRemainingSec = Math.max(0, state.timerCountdownTotalSec - totalElapsed);
+    if (state.timerRemainingSec === 0) {
+      stopTimerInterval();
+      applyTimerToMinutes(true);
+      audio.playWorkoutLogged();
+      showToast('⏱️ 倒數計時完成！已自動填入運動分鐘數', 'success');
+      return;
+    }
+  }
+  renderTimerDisplay();
+}
+
 function stopTimerInterval() {
+  if (state.timerRunning && state.timerStartedAtMs) {
+    const deltaSec = Math.max(0, Math.floor((Date.now() - state.timerStartedAtMs) / 1000));
+    const totalElapsed = state.timerBaseElapsedSec + deltaSec;
+    state.timerBaseElapsedSec = totalElapsed;
+    if (state.timerMode === 'up') {
+      state.timerElapsedSec = totalElapsed;
+    } else {
+      state.timerRemainingSec = Math.max(0, state.timerCountdownTotalSec - totalElapsed);
+    }
+  }
   if (state.timerIntervalId) {
     clearInterval(state.timerIntervalId);
     state.timerIntervalId = null;
   }
   state.timerRunning = false;
+  state.timerStartedAtMs = null;
+  saveTimerPersistence();
   renderTimerDisplay();
 }
 
 function applyTimerToMinutes(silent = false) {
+  if (state.timerRunning) {
+    syncWallClockTimer();
+  }
   const elapsed =
     state.timerMode === 'up'
       ? state.timerElapsedSec
@@ -1670,23 +1758,23 @@ function toggleTimer() {
     applyTimerToMinutes(true);
     return;
   }
+  state.timerBaseElapsedSec =
+    state.timerMode === 'up'
+      ? state.timerElapsedSec
+      : Math.max(0, state.timerCountdownTotalSec - state.timerRemainingSec);
+  state.timerStartedAtMs = Date.now();
   state.timerRunning = true;
+  saveTimerPersistence();
   renderTimerDisplay();
-  state.timerIntervalId = setInterval(() => {
-    if (state.timerMode === 'up') {
-      state.timerElapsedSec += 1;
-    } else {
-      state.timerRemainingSec = Math.max(0, state.timerRemainingSec - 1);
-      if (state.timerRemainingSec === 0) {
-        stopTimerInterval();
-        applyTimerToMinutes(true);
-        audio.playWorkoutLogged();
-        showToast('⏱️ 倒數計時完成！已自動填入運動分鐘數', 'success');
-        return;
-      }
+  state.timerIntervalId = setInterval(syncWallClockTimer, 500);
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.timerRunning) {
+      syncWallClockTimer();
     }
-    renderTimerDisplay();
-  }, 1000);
+  });
 }
 
 function switchWorkoutTab(tab) {
@@ -3625,6 +3713,7 @@ function bindEvents() {
   $('btn-timer-toggle').addEventListener('click', toggleTimer);
   $('btn-timer-reset').addEventListener('click', () => {
     stopTimerInterval();
+    state.timerBaseElapsedSec = 0;
     state.timerElapsedSec = 0;
     state.timerRemainingSec = state.timerCountdownTotalSec;
     renderTimerDisplay();
@@ -3647,6 +3736,10 @@ function bindEvents() {
   $('btn-submit-workout').addEventListener('click', async () => {
     const me = getActiveMember();
     if (!me) return;
+    if (state.timerRunning) {
+      stopTimerInterval();
+      applyTimerToMinutes(true);
+    }
     const minutes = Math.max(0, Number($('input-minutes').value) || 0);
     const reps = Math.max(0, Number($('input-reps').value) || 0);
     if (minutes === 0 && reps === 0) {
@@ -4352,6 +4445,7 @@ initColorSwatches();
 initMobileControls();
 bindEvents();
 initReminderControls();
+restoreTimerPersistence();
 initIntroVignette();
 applySkyPreset('daylight', true);
 updateCameraButton();
