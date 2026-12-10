@@ -31,6 +31,7 @@ import {
   logWaterCup,
   claimSleepStamp,
   claimHolidayGift,
+  postNewYearWish,
   tossBottle,
   openBottle,
   CLASS_PASSIVES,
@@ -87,6 +88,7 @@ const GEAR_BACK_LIST = [
   { id: 'sakura_aura', label: '🌸 櫻花光環' },
   { id: 'gift_sack', label: '🎁 聖誕禮物袋' },
   { id: 'snowflake_aura', label: '❄️ 極光雪花光環' },
+  { id: 'firework_cape', label: '🎆 跨年煙火披風' },
   { id: 'phoenix_wings', label: '🔥 鳳凰烈焰翼', legendary: true },
 ];
 
@@ -97,6 +99,7 @@ const GEAR_HAND_LIST = [
   { id: 'gold_dumbbells', label: '🏋️ 黃金雙啞鈴' },
   { id: 'lantern', label: '🏮 秘境提燈' },
   { id: 'candy_cane', label: '🍬 巨型拐杖糖' },
+  { id: 'sparkler_wand', label: '🪄 2027 許願仙女棒' },
   { id: 'golden_drumstick', label: '🍗 黃金雞腿法杖', legendary: true },
 ];
 
@@ -107,6 +110,7 @@ const GEAR_HEAD_LIST = [
   { id: 'flower_wreath', label: '💐 精靈花冠' },
   { id: 'cyber_visor', label: '🕶️ 未來光鏡' },
   { id: 'santa_hat', label: '🎅 聖誕老人帽' },
+  { id: 'sunrise_crown', label: '🌅 元旦日出冠冕' },
   { id: 'star_tiara', label: '🌟 星海傳說皇冠', legendary: true },
 ];
 
@@ -267,6 +271,13 @@ const state = {
   seenMessageIds: new Set(),
   lastPlayerPose: null,
   bossTab: 'raid', // 'raid' | 'quests'
+  ecoMode: (() => {
+    try {
+      return localStorage.getItem('skycrest_eco_mode') === '1';
+    } catch {
+      return false;
+    }
+  })(),
 };
 
 const virtualInput = { moveX: 0, moveY: 0, jump: false, boost: false };
@@ -431,6 +442,36 @@ async function copyInviteLink() {
   }
 }
 
+function applyEcoMode(enabled, silent = false) {
+  state.ecoMode = Boolean(enabled);
+  try {
+    localStorage.setItem('skycrest_eco_mode', state.ecoMode ? '1' : '0');
+  } catch {
+    // ignore
+  }
+  renderer.setPixelRatio(state.ecoMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = !state.ecoMode;
+  renderer.shadowMap.needsUpdate = true;
+  world.setEcoMode?.(state.ecoMode);
+
+  const btn = $('btn-eco-mode');
+  const icon = $('eco-icon');
+  const label = $('eco-label');
+  if (btn) btn.classList.toggle('active', state.ecoMode);
+  if (icon) icon.textContent = state.ecoMode ? '🔋' : '🌿';
+  if (label) label.textContent = state.ecoMode ? '省電開' : '省電關';
+
+  if (!silent) {
+    audio.playUiTap();
+    showToast(
+      state.ecoMode
+        ? '🔋 已開啟省電模式（降低渲染倍率與陰影）'
+        : '🌿 已關閉省電模式（恢復完整畫質）'
+    );
+  }
+  return state.ecoMode;
+}
+
 // ============================================================================
 // Sky & Camera Controls
 // ============================================================================
@@ -556,6 +597,7 @@ function applyRoomData(data) {
   }
 
   world.syncTeamState(room);
+  world.syncNewYearWishes?.(room.newYearWishes || []);
   renderTopHud();
   if (state.activeSheet === 'team') renderTeamSheet();
   if (state.activeSheet === 'workout') renderWorkoutSheet();
@@ -599,7 +641,7 @@ function renderTopHud() {
 
   $('island-counter').textContent = `${unlocked}/4 浮空島`;
   if (unlocked >= 4) {
-    $('energy-value').textContent = `${energy} 能量 (全解鎖!)`;
+    $('energy-value').textContent = `${energy}⚡ 全解鎖`;
     $('energy-bar-fill').style.width = '100%';
   } else {
     $('energy-value').textContent = `${energy} / ${nextThreshold} 能量`;
@@ -2117,6 +2159,147 @@ async function generateAndShareNudgeCard(memberId = null) {
   });
 }
 
+const WISH_BLESSINGS = [
+  '2027 新年新肝！大家一起把熬夜債甩在身後！',
+  '煙火升空、煩惱歸零，今年也要陪彼此天天動！',
+  '願 2027 少加班多流汗，群組個個健康達標！',
+];
+
+function renderNewYearWishCardCanvas(seed = 0) {
+  const room = state.room;
+  if (!room) return null;
+
+  const W = 720;
+  const H = 1280;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0f172a');
+  bg.addColorStop(0.45, '#1e1b4b');
+  bg.addColorStop(1, '#090d1a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Firework sparks across top
+  const sparkColors = ['#fde047', '#38bdf8', '#f472b6', '#34d399', '#fb923c'];
+  for (let i = 0; i < 48; i += 1) {
+    ctx.fillStyle = sparkColors[i % sparkColors.length];
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.arc((i * 157 + 23) % W, (i * 193 + 19) % 340, (i % 3) + 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  drawRoundRect(ctx, 20, 20, W - 40, H - 40, 30);
+  ctx.strokeStyle = 'rgba(253, 224, 71, 0.48)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Header
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fde047';
+  ctx.font = `800 22px ${CARD_FONT}`;
+  ctx.fillText('🎆 HAPPY NEW YEAR 2027 🎆', W / 2, 68);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `900 36px ${CARD_FONT}`;
+  ctx.fillText(`${room.name || room.code} · 護肝許願煙火卡`, W / 2, 114, W - 88);
+
+  // Live 3D Hero Snapshot
+  const hx = 42;
+  const hy = 140;
+  const hw = W - 84;
+  const hh = 390;
+  ctx.save();
+  drawRoundRect(ctx, hx, hy, hw, hh, 24);
+  ctx.clip();
+  const webglCanvas = captureLive3DHero();
+  if (!drawImageCover(ctx, webglCanvas, hx, hy, hw, hh)) {
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillRect(hx, hy, hw, hh);
+  }
+  const grad = ctx.createLinearGradient(0, hy + hh - 80, 0, hy + hh);
+  grad.addColorStop(0, 'rgba(9, 13, 26, 0)');
+  grad.addColorStop(1, 'rgba(9, 13, 26, 0.9)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(hx, hy + hh - 80, hw, 80);
+  ctx.restore();
+
+  drawRoundRect(ctx, hx, hy, hw, hh, 24);
+  ctx.strokeStyle = 'rgba(253, 224, 71, 0.4)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Wishes list panel
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fde68a';
+  ctx.font = `800 22px ${CARD_FONT}`;
+  ctx.fillText('✨ 小隊 2027 護肝願望清單', 48, 574);
+
+  const wishes = Array.isArray(room.newYearWishes) ? room.newYearWishes.slice(0, 6) : [];
+  if (wishes.length === 0) {
+    drawRoundRect(ctx, 42, 594, W - 84, 140, 20);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = `700 24px ${CARD_FONT}`;
+    ctx.fillText('還沒有人許願～快寫下第一個 2027 健康目標！', W / 2, 672, W - 120);
+  } else {
+    wishes.forEach((w, idx) => {
+      const wy = 594 + idx * 84;
+      drawRoundRect(ctx, 42, wy, W - 84, 72, 16);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = w.avatarColor || '#fde047';
+      ctx.beginPath();
+      ctx.arc(72, wy + 36, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fde68a';
+      ctx.font = `800 20px ${CARD_FONT}`;
+      ctx.fillText(`${String(w.memberName || '隊友').slice(0, 6)}：`, 96, wy + 43);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 21px ${CARD_FONT}`;
+      ctx.fillText(`「${w.text}」`, 212, wy + 43, W - 275);
+    });
+  }
+
+  // Closing blessing
+  const quote = WISH_BLESSINGS[seed % WISH_BLESSINGS.length];
+  ctx.fillStyle = '#fde047';
+  ctx.font = `900 28px ${CARD_FONT}`;
+  drawWrappedText(ctx, `「${quote}」`, W / 2, 1148, W - 96, 38, 2, 0);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `700 17px ${CARD_FONT}`;
+  ctx.fillText(`${formatCardDate()} · 房間代碼 ${room.code} · ${getShareableUrl()}`, W / 2, 1228, W - 80);
+  return c;
+}
+
+async function generateAndShareWishCard() {
+  const room = state.room;
+  if (!room) return;
+  audio.playUiTap();
+  await openCardPreviewModal({
+    title: '🎆 2027 護肝許願煙火卡',
+    filename: `skycrest-2027-wishes-${room.code}.png`,
+    shareTitle: `2027 護肝許願煙火卡 — ${room.name || room.code}`,
+    renderFn: renderNewYearWishCardCanvas,
+  });
+}
+
 function buildShareReportText() {
   const room = state.room;
   if (!room) return getShareableUrl();
@@ -2943,7 +3126,7 @@ function renderBossSheet() {
 
   $('boss-name').textContent = boss.name || '每週魔王';
   $('boss-title').textContent = boss.title || '';
-  const rawTaunt = boss.taunt ? String(boss.taunt).trim() : '';
+  const rawTaunt = boss.activeTaunt || boss.taunt ? String(boss.activeTaunt || boss.taunt).trim() : '';
   $('boss-taunt').textContent = rawTaunt
     ? rawTaunt.startsWith('「')
       ? rawTaunt
@@ -3178,7 +3361,38 @@ function renderQuestsAndPet() {
     sleepBtn.textContent = mySlept ? '✅ 已領早睡印章' : '🌙 領印章 (+15)';
   }
 
-  // Christmas Holiday Special Edition & 19-Day Advent Calendar UI state
+  function isAdventMdFuture(itemMd, todayMd) {
+  if (!todayMd || !itemMd) return false;
+  const itemMonth = Number(String(itemMd).slice(0, 2));
+  const todayMonth = Number(String(todayMd).slice(0, 2));
+  if (todayMonth === 12 && itemMonth === 1) return true;
+  if (todayMonth === 1 && itemMonth === 12) return false;
+  return itemMd > todayMd;
+}
+
+function renderNewYearWishes(room) {
+  const listEl = $('newyear-wish-list');
+  const countEl = $('wish-count-badge');
+  const wishes = Array.isArray(room?.newYearWishes) ? room.newYearWishes : [];
+  if (countEl) {
+    countEl.textContent = `${wishes.length} 個願望`;
+  }
+  if (!listEl) return;
+  if (wishes.length === 0) {
+    listEl.innerHTML = '<div style="font-size:12px;color:#cbd5e1;">寫下你的 2027 健康願望，掛上生命巨樹旁的發光許願球！（首次許願 +15 能量）</div>';
+    return;
+  }
+  listEl.innerHTML = wishes
+    .map(
+      (w) => `
+      <div class="wish-pill">
+        <span class="wish-pill-dot" style="background:${escapeHtml(w.avatarColor || '#fde047')};color:${escapeHtml(w.avatarColor || '#fde047')};"></span>
+        <span class="wish-pill-author">${escapeHtml(w.memberName || '隊友')}</span>
+        <span class="wish-pill-text">「${escapeHtml(w.text)}」</span>
+      </div>`
+    )
+    .join('');
+}
   const isXmas = room.islandTheme === 'christmas';
   const adv = room.holidayAdvent || {};
   const myDates = me && Array.isArray(adv.claimedByMember?.[me.id]) ? adv.claimedByMember[me.id] : [];
@@ -3192,11 +3406,12 @@ function renderQuestsAndPet() {
   const countdownEl = $('holiday-countdown-line');
   if (countdownEl) {
     const d = Number(adv.daysUntilChristmas);
-    let phaseLabel = '🎄 聖誕驚喜季進行中';
-    if (d > 1) phaseLabel = `⏳ 距離聖誕節還有 <b>${d} 天</b>（持續慶祝到 12/28 節後！）`;
+    let phaseLabel = '🎄 聖誕＆跨年驚喜季進行中';
+    if (adv.phase === 'newyear') phaseLabel = '🎆 <b>2027 跨年＆尾牙季狂歡中！</b>記得許願齊放煙火！';
+    else if (d > 1) phaseLabel = `⏳ 距離聖誕節還有 <b>${d} 天</b>（聖誕＋跨年驚喜一路連放到 01/05！）`;
     else if (d === 1) phaseLabel = '🌟 <b>平安夜倒數！</b>明天 12/25 有聖誕老人超級大禮包！';
     else if (d === 0) phaseLabel = '🎅 <b>Merry Christmas！</b>今天是聖誕節超級大禮包日！';
-    else if (d >= -3) phaseLabel = `🎉 <b>聖誕節後加碼慶典（第 ${Math.abs(d)} 天）！</b>節後也要開心動起來！`;
+    else if (d >= -3) phaseLabel = `🎉 <b>聖誕節後加碼慶典（第 ${Math.abs(d)} 天）！</b>馬上銜接 12/29 跨年活動！`;
     countdownEl.innerHTML = `
       <div>${phaseLabel}</div>
       <div style="margin-top:4px;color:#fef2f2;">
@@ -3231,7 +3446,7 @@ function renderQuestsAndPet() {
       .map((item) => {
         const isClaimed = claimedMds.has(item.md);
         const isToday = item.md === todayMd;
-        const isFuture = todayMd && item.md > todayMd;
+        const isFuture = isAdventMdFuture(item.md, todayMd);
         const cls = [
           'advent-cell',
           item.tier || 'normal',
@@ -3272,6 +3487,7 @@ function renderQuestsAndPet() {
   if (isXmas) {
     audio.setBgmMood('christmas');
   }
+  renderNewYearWishes(room);
 
   // Beach Drift Bottles
   const bottles = Array.isArray(room.bottles) ? room.bottles : [];
@@ -4023,12 +4239,76 @@ function bindEvents() {
     }
     if (isClaimed) {
       showToast(`✅ ${item.label} 已拆開「${item.icon} ${item.title}」（+${item.energy} 能量）：${item.desc}`);
-    } else if (todayMd && md > todayMd) {
+    } else if (isAdventMdFuture(md, todayMd)) {
       showToast(`🤫 ${item.label} 驚喜預告：「${item.icon} ${item.title}」（+${item.energy} 能量）！當天記得回來拆喔！`);
     } else {
       showToast(`🎄 ${item.label}（${item.icon} ${item.title}）已過期～明天記得回來拆新禮盒，累積滿 3/7/12 天一樣領大獎！`);
     }
   });
+  $('btn-equip-newyear-set')?.addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) {
+      openSheet('room');
+      return;
+    }
+    try {
+      const res = await updateMemberStyle(state.roomCode, me.id, {
+        avatarStyle: me.avatarStyle || 'explorer',
+        avatarGear: {
+          head: 'sunrise_crown',
+          back: 'firework_cape',
+          hand: 'sparkler_wand',
+        },
+      });
+      applyRoomData(res);
+      audio.playIslandUnlock();
+      world.triggerAvatarCelebrate?.(me.id);
+      world.triggerFireworks?.();
+      closeSheets(true);
+      showToast('🎆 已換上跨年套裝「元旦日出冠冕＋跨年煙火披風＋2027 許願仙女棒」！', 'success');
+    } catch (err) {
+      showToast(`換裝失敗：${err.message}`, 'warn');
+    }
+  });
+  $('btn-submit-wish')?.addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) {
+      openSheet('room');
+      return;
+    }
+    const input = $('input-newyear-wish');
+    const text = input?.value.trim() || '';
+    if (!text) {
+      showToast('請先輸入你的 2027 護肝願望！', 'warn');
+      return;
+    }
+    try {
+      const res = await postNewYearWish(state.roomCode, me.id, text);
+      if (input) input.value = '';
+      applyRoomData(res);
+      audio.playCrystal();
+      world.triggerAvatarCelebrate?.(me.id);
+      showToast(
+        res.energyGained > 0
+          ? `🎆 許願成功！願望球已掛上生命巨樹（+${res.energyGained} 能量）`
+          : '🎆 已更新你的 2027 護肝願望球！',
+        'success'
+      );
+    } catch (err) {
+      showToast(`許願失敗：${err.message}`, 'warn');
+    }
+  });
+  $('btn-launch-wish-fireworks')?.addEventListener('click', () => {
+    closeSheets(true);
+    player.focusOnPosition(new THREE.Vector3(0, 6, 0));
+    state.cameraMode = 'orbit';
+    updateCameraButton();
+    world.launchWishFireworks?.();
+    launchConfetti();
+    audio.playIslandUnlock();
+    showToast('🎆 全隊 2027 護肝許願球升空！跨年煙火齊放中！', 'success');
+  });
+  $('btn-wish-card')?.addEventListener('click', generateAndShareWishCard);
   $('btn-equip-santa-set')?.addEventListener('click', async () => {
     const me = getActiveMember();
     if (!me) {
@@ -4321,6 +4601,9 @@ function bindEvents() {
     audio.setMuted(nextMuted);
     $('sound-icon').textContent = nextMuted ? '🔇' : '🔊';
     if (!nextMuted) audio.playUiTap();
+  });
+  $('btn-eco-mode')?.addEventListener('click', () => {
+    applyEcoMode(!state.ecoMode);
   });
   $('btn-journal')?.addEventListener('click', () => openSheet('journal'));
   $('btn-scenic')?.addEventListener('click', () =>
@@ -5253,7 +5536,7 @@ function bindEvents() {
     lastWinWidth = w;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(state.ecoMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
   });
 }
@@ -5598,6 +5881,7 @@ initReminderControls();
 restoreTimerPersistence();
 initIntroVignette();
 applySkyPreset('daylight', true);
+applyEcoMode(state.ecoMode, true);
 updateCameraButton();
 fetchRoomState(true);
 if (typeof navigator !== 'undefined' && /Line\//i.test(navigator.userAgent || '')) {

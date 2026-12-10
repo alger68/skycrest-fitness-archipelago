@@ -115,8 +115,8 @@ const SKY_CONFIGS = {
     fogColor: 0xe8a07a,
     fogDensity: 0.0058,
     hemiSky: 0xffd1b3,
-    hemiGround: 0x311d3f,
-    hemiIntensity: 0.50,
+    hemiGround: 0x593c66,
+    hemiIntensity: 0.60,
     sunColor: 0xff9a56,
     sunIntensity: 2.15,
     sunPos: [-72, 24, -42],
@@ -1984,9 +1984,9 @@ export function createWorld(scene) {
   }
 
   const VALID_AVATAR_STYLES = ['explorer', 'runner', 'yogi', 'lifter', 'cat', 'knight'];
-  const VALID_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings'];
-  const VALID_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick'];
-  const VALID_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara'];
+  const VALID_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura', 'firework_cape'];
+  const VALID_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane', 'sparkler_wand'];
+  const VALID_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat', 'sunrise_crown'];
 
   function normalizeAvatarGear(gear) {
     const g = gear && typeof gear === 'object' ? gear : {};
@@ -2447,9 +2447,9 @@ export function createWorld(scene) {
     if (avatarGear.back === 'angel_wings') {
       const wingMat = applyFresnelRim(
         new THREE.MeshStandardMaterial({
-          color: 0xe8f0f8,
-          emissive: 0xfde68a,
-          emissiveIntensity: 0.22,
+          color: 0xf1f5f9,
+          emissive: 0xfef08a,
+          emissiveIntensity: 0.18,
           roughness: 0.42,
           metalness: 0.08,
           transparent: true,
@@ -2514,9 +2514,9 @@ export function createWorld(scene) {
     } else if (avatarGear.back === 'cyber_wings') {
       const cyanBladeMat = applyFresnelRim(
         new THREE.MeshStandardMaterial({
-          color: 0x38bdf8,
-          emissive: 0x0284c7,
-          emissiveIntensity: 0.55,
+          color: 0x7dd3fc,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.36,
           roughness: 0.25,
           metalness: 0.35,
           transparent: true,
@@ -2527,9 +2527,9 @@ export function createWorld(scene) {
         0.8
       );
       const magBladeMat = new THREE.MeshStandardMaterial({
-        color: 0xe879f9,
+        color: 0xf0abfc,
         emissive: 0xa21caf,
-        emissiveIntensity: 0.52,
+        emissiveIntensity: 0.32,
         roughness: 0.25,
         metalness: 0.35,
         transparent: true,
@@ -2691,6 +2691,50 @@ export function createWorld(scene) {
       }
       bodyGroup.add(snowAuraGroup);
       styleExtras.backAura = snowAuraGroup;
+    } else if (avatarGear.back === 'firework_cape') {
+      // v17 New Year Midnight Firework Cape with rising gold/crimson/cyan embers
+      const fwCapePivot = new THREE.Group();
+      fwCapePivot.position.set(0, 1.54, -0.44);
+      const fwCape = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.24, 1.5),
+        applyFresnelRim(
+          new THREE.MeshStandardMaterial({
+            color: 0x0f172a,
+            emissive: 0x1e1b4b,
+            emissiveIntensity: 0.35,
+            roughness: 0.45,
+            side: THREE.DoubleSide,
+            flatShading: true,
+          }),
+          0.95
+        )
+      );
+      fwCape.position.set(0, -0.72, -0.12);
+      fwCape.rotation.x = 0.22;
+      const fwHem = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.045, 6, 16, Math.PI),
+        goldMat
+      );
+      fwHem.position.set(0, -1.42, -0.26);
+      fwHem.rotation.z = Math.PI;
+      fwCapePivot.add(fwCape, fwHem);
+
+      const emberColors = [0xfbbf24, 0xf43f5e, 0x38bdf8, 0xa855f7];
+      const emberGeo = new THREE.SphereGeometry(0.065, 6, 6);
+      const embers = [];
+      for (let i = 0; i < 10; i += 1) {
+        const em = new THREE.Mesh(
+          emberGeo,
+          new THREE.MeshBasicMaterial({ color: emberColors[i % emberColors.length] })
+        );
+        const ex = (i % 5 - 2) * 0.22;
+        em.position.set(ex, -1.25 + (i % 3) * 0.35, -0.22);
+        fwCapePivot.add(em);
+        embers.push({ mesh: em, baseX: ex, phase: i * 0.63 });
+      }
+      bodyGroup.add(fwCapePivot);
+      styleExtras.gearCape = fwCapePivot;
+      styleExtras.fireworkCapeEmbers = embers;
     }
 
     // --- Mix-and-Match 3D Hand Gear (star_staff, sun_blade, gold_dumbbells, lantern) ---
@@ -2859,6 +2903,47 @@ export function createWorld(scene) {
       bow.position.set(0, 1.38, 0.08);
       caneGroup.add(hookArc, bow);
       rightArm.add(caneGroup);
+    } else if (avatarGear.hand === 'sparkler_wand') {
+      // v17 2027 Wish Sparkler Wand (golden rod + glowing core + halo + orbiting sparks)
+      const spGroup = new THREE.Group();
+      spGroup.position.set(0.14, -0.12, 0.24);
+      spGroup.rotation.x = 0.24;
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.85, 8), goldMat);
+      rod.position.y = 0.52;
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.2, 10, 10),
+        new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: 0xfde047,
+          emissiveIntensity: 1.35,
+          roughness: 0.15,
+        })
+      );
+      core.position.y = 1.54;
+      const outerHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.36, 10, 10),
+        new THREE.MeshBasicMaterial({
+          color: 0xfbbf24,
+          transparent: true,
+          opacity: 0.34,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      outerHalo.position.y = 1.54;
+      const sparkOrbit = new THREE.Group();
+      sparkOrbit.position.y = 1.54;
+      const spDotGeo = new THREE.SphereGeometry(0.06, 6, 6);
+      const spColors = [0xfde047, 0xf472b6, 0x38bdf8, 0xffffff];
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i / 4) * Math.PI * 2;
+        const dot = new THREE.Mesh(spDotGeo, new THREE.MeshBasicMaterial({ color: spColors[i] }));
+        dot.position.set(Math.cos(a) * 0.42, (i % 2 === 0 ? 1 : -1) * 0.12, Math.sin(a) * 0.42);
+        sparkOrbit.add(dot);
+      }
+      spGroup.add(rod, core, outerHalo, sparkOrbit);
+      rightArm.add(spGroup);
+      styleExtras.sparklerOrbit = sparkOrbit;
     }
 
     // --- Mix-and-Match 3D Head Gear (gold_crown, star_halo, flower_wreath, cyber_visor) ---
@@ -2974,6 +3059,34 @@ export function createWorld(scene) {
       pom.position.set(0, 0.9, -0.22);
       santaGroup.add(brim, cone, pom);
       bodyGroup.add(santaGroup);
+    } else if (avatarGear.head === 'sunrise_crown') {
+      // v17 New Year Sunrise Crown (floating golden torus ring + 5 sunrays + glowing sunrise orb)
+      const sunCrown = new THREE.Group();
+      sunCrown.position.y = 2.66;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.055, 8, 18), goldMat);
+      ring.rotation.x = Math.PI / 2;
+      sunCrown.add(ring);
+      const rayGeo = new THREE.ConeGeometry(0.08, 0.34, 5);
+      for (let i = 0; i < 5; i += 1) {
+        const a = ((i - 2) / 4) * Math.PI * 0.72;
+        const ray = new THREE.Mesh(rayGeo, goldMat);
+        ray.position.set(Math.sin(a) * 0.44, 0.22, Math.cos(a) * 0.38);
+        ray.rotation.z = -Math.sin(a) * 0.35;
+        sunCrown.add(ray);
+      }
+      const sunCore = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 10, 10),
+        new THREE.MeshStandardMaterial({
+          color: 0xffedd5,
+          emissive: 0xf97316,
+          emissiveIntensity: 1.4,
+          roughness: 0.2,
+        })
+      );
+      sunCore.position.set(0, 0.26, 0.32);
+      sunCrown.add(sunCore);
+      bodyGroup.add(sunCrown);
+      styleExtras.sunriseCrown = sunCrown;
     }
 
     // Status ring around feet/waist
@@ -4642,6 +4755,16 @@ export function createWorld(scene) {
     return activeIslandTheme;
   }
 
+  let ecoMode = false;
+
+  function setEcoMode(enabled) {
+    ecoMode = Boolean(enabled);
+    const cfg = SKY_CONFIGS[activeSkyPreset] || SKY_CONFIGS.daylight;
+    motesMat.uniforms.uOpacity.value = cfg.moteOpacity * (ecoMode ? 0.35 : 1);
+    if (snowPoints) snowPoints.visible = !ecoMode;
+    return ecoMode;
+  }
+
   function setSkyPreset(presetName) {
     const validPreset = SKY_PRESETS.includes(presetName) ? presetName : 'daylight';
     activeSkyPreset = validPreset;
@@ -4689,7 +4812,7 @@ export function createWorld(scene) {
     starMat.opacity = cfg.starOpacity;
     starField.visible = cfg.starOpacity > 0.01;
 
-    motesMat.uniforms.uOpacity.value = cfg.moteOpacity;
+    motesMat.uniforms.uOpacity.value = cfg.moteOpacity * (ecoMode ? 0.35 : 1);
 
     return activeSkyPreset;
   }
@@ -4866,6 +4989,22 @@ export function createWorld(scene) {
       if (entry.styleExtras?.headHalo) {
         entry.styleExtras.headHalo.rotation.z += safeDt * 1.4;
         entry.styleExtras.headHalo.position.y = 2.78 + Math.sin(t * 2.4 + entry.phase) * 0.08;
+      }
+      if (entry.styleExtras?.sunriseCrown) {
+        entry.styleExtras.sunriseCrown.position.y = 2.66 + Math.sin(t * 2.6 + entry.phase) * 0.08;
+        entry.styleExtras.sunriseCrown.rotation.y = Math.sin(t * 1.1 + entry.phase) * 0.14;
+      }
+      if (entry.styleExtras?.sparklerOrbit) {
+        entry.styleExtras.sparklerOrbit.rotation.y += safeDt * 3.8;
+      }
+      if (entry.styleExtras?.fireworkCapeEmbers) {
+        entry.styleExtras.fireworkCapeEmbers.forEach((em) => {
+          const cyc = (t * 0.9 + em.phase) % 1.4;
+          em.mesh.position.y = -1.4 + cyc * 0.9;
+          em.mesh.position.x = em.baseX + Math.sin(t * 3 + em.phase) * 0.06;
+          const s = 0.65 + Math.sin(t * 6 + em.phase) * 0.35;
+          em.mesh.scale.setScalar(s);
+        });
       }
 
       // Floating 3D chat speech bubble fade & auto-hide
@@ -5275,6 +5414,20 @@ export function createWorld(scene) {
         for (const m of cb.meshes) {
           m.material.opacity = fade * flicker * 0.92;
         }
+      }
+    }
+
+    if (wishOrbEntries.length > 0) {
+      if (wishAscendTimer > 0) {
+        wishAscendTimer = Math.max(0, wishAscendTimer - safeDt);
+      }
+      const ascendLift = wishAscendTimer > 0 ? Math.sin((1 - wishAscendTimer / 2.8) * Math.PI) * 16 : 0;
+      for (let i = 0; i < wishOrbEntries.length; i += 1) {
+        const o = wishOrbEntries[i];
+        const ang = o.angle + t * (0.28 + (i % 3) * 0.06);
+        o.mesh.position.x = Math.cos(ang) * o.radius;
+        o.mesh.position.z = Math.sin(ang) * o.radius;
+        o.mesh.position.y = o.baseY + ascendLift + Math.sin(t * 2.1 + o.phase) * 0.45;
       }
     }
 
@@ -5718,12 +5871,66 @@ export function createWorld(scene) {
     });
   }
 
+  // --- v17 2027 Floating Wish Orbs around Giant Tree ---
+  const wishOrbsGroup = new THREE.Group();
+  wishOrbsGroup.name = 'NewYearWishOrbs';
+  root.add(wishOrbsGroup);
+  const wishOrbEntries = [];
+  let wishAscendTimer = 0;
+
+  function syncNewYearWishes(wishes = []) {
+    while (wishOrbsGroup.children.length > 0) {
+      const child = wishOrbsGroup.children[0];
+      wishOrbsGroup.remove(child);
+      child.geometry?.dispose?.();
+      child.material?.dispose?.();
+    }
+    wishOrbEntries.length = 0;
+    const list = Array.isArray(wishes) ? wishes.slice(0, 16) : [];
+    const orbGeo = new THREE.SphereGeometry(0.42, 10, 10);
+    const orbPalette = [0xfde047, 0x38bdf8, 0xf472b6, 0x34d399, 0xfb923c];
+    list.forEach((w, idx) => {
+      const colHex = orbPalette[idx % orbPalette.length];
+      const orbMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: new THREE.Color(w.avatarColor || colHex),
+        emissiveIntensity: 1.15,
+        roughness: 0.2,
+      });
+      const mesh = new THREE.Mesh(orbGeo, orbMat);
+      const angle = (idx / Math.max(1, list.length)) * Math.PI * 2;
+      const radius = 6.8 + (idx % 3) * 1.4;
+      const baseY = 6.2 + (idx % 4) * 1.1;
+      mesh.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+      wishOrbsGroup.add(mesh);
+      wishOrbEntries.push({
+        mesh,
+        angle,
+        radius,
+        baseY,
+        phase: idx * 0.9,
+      });
+    });
+  }
+
+  function launchWishFireworks() {
+    wishAscendTimer = 2.8;
+    triggerFireworks();
+    scheduledFireworks.push({
+      pos: new THREE.Vector3(0, 48, 0),
+      delay: 0.9,
+      colorA: 0xfde047,
+      colorB: 0x38bdf8,
+    });
+  }
+
   function getActiveSkyPreset() {
     return activeSkyPreset;
   }
 
   return {
     setSkyPreset,
+    setEcoMode,
     getActiveSkyPreset,
     setIslandTheme,
     getActiveIslandTheme,
@@ -5755,6 +5962,8 @@ export function createWorld(scene) {
     spawnBossDamageNumber,
     triggerMeteorUltimate,
     triggerFireworks,
+    syncNewYearWishes,
+    launchWishFireworks,
     triggerBossHit,
     triggerComboBeam,
     showChatBubble,

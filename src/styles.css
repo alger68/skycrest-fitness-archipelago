@@ -269,6 +269,9 @@ textarea {
     font-size: 9.5px;
     letter-spacing: -0.02em;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-right: 2px;
   }
 
   .hud-status-row .crystal-chip {
@@ -351,6 +354,12 @@ textarea {
 
 .hud-btn:active {
   transform: scale(0.95);
+}
+
+.hud-btn.active {
+  border-color: rgba(52, 211, 153, 0.72);
+  background: rgba(16, 185, 129, 0.24);
+  color: #a7f3d0;
 }
 
 .hud-btn.icon-only {
@@ -3192,4 +3201,70 @@ body.scenic-mode #hud-root .interactive {
 .card-preview-actions .btn {
   min-height: 40px;
   justify-content: center;
+}
+
+/* ==========================================================================
+   v17: 2027 New Year Wish Wall Card
+   ========================================================================== */
+.newyear-wish-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(145deg, rgba(30, 27, 75, 0.62), rgba(15, 23, 42, 0.72));
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.wish-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wish-input-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.wish-input-row .btn {
+  flex-shrink: 0;
+  min-height: 38px;
+}
+
+.wish-pill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.wish-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(253, 224, 71, 0.25);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.wish-pill-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.wish-pill-author {
+  font-weight: 800;
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.wish-pill-text {
+  color: #f8fafc;
+  word-break: break-word;
 }

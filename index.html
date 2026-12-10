@@ -73,6 +73,10 @@
               <span id="sound-icon">🔊</span>
               <span class="more-only-label">音效開關</span>
             </button>
+            <button id="btn-eco-mode" class="hud-btn icon-only" type="button" title="省電效能模式（關閉陰影與高倍率渲染）" aria-label="省電效能模式">
+              <span id="eco-icon">🌿</span>
+              <span class="more-only-label" id="eco-label">省電關</span>
+            </button>
             <button id="btn-guide" class="hud-btn icon-only" type="button" title="新手玩法教學" aria-label="新手玩法教學">
               <span>❓</span>
               <span class="more-only-label">玩法教學</span>
@@ -741,14 +745,14 @@
           </div>
         </div>
 
-        <!-- Christmas Holiday Special Edition Card -->
+        <!-- Christmas & New Year Holiday Special Edition Card -->
         <div id="holiday-event-card" class="card holiday-card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div class="section-label" style="margin:0;color:#fecaca;">🎄 聖誕倒數＆節後驚喜日曆（12/10～12/28）</div>
+            <div class="section-label" style="margin:0;color:#fecaca;">🎄 聖誕＆跨年倒數驚喜日曆（12/10～01/05）</div>
             <span id="holiday-gift-badge" class="mystery-status-pill ready">🎁 今日可領</span>
           </div>
           <div id="holiday-countdown-line" class="holiday-countdown-line">
-            ⏳ 載入今日驚喜中… 每天都能回來拆不同驚喜，一路玩到聖誕節後！
+            ⏳ 載入今日驚喜中… 每天都能回來拆不同驚喜，一路玩到 2027 元旦連假！
           </div>
           <div id="holiday-milestone-row" class="holiday-milestone-row"></div>
           <div id="holiday-advent-grid" class="holiday-advent-grid"></div>
@@ -757,8 +761,26 @@
             <button id="btn-claim-holiday-gift" class="btn btn-sm btn-cheer" type="button">🎁 拆今日驚喜盒</button>
           </div>
           <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
-            <button id="btn-equip-santa-set" class="btn btn-sm" type="button">🎅 一鍵換上聖誕套裝</button>
-            <button id="btn-visit-holiday-gift" class="btn btn-sm" type="button">📍 飛去聖誕樹下</button>
+            <button id="btn-equip-santa-set" class="btn btn-sm" type="button">🎅 換聖誕套裝</button>
+            <button id="btn-equip-newyear-set" class="btn btn-sm btn-nudge" type="button">🎆 換跨年套裝</button>
+          </div>
+          <button id="btn-visit-holiday-gift" class="btn btn-sm btn-block" type="button">📍 飛去生命巨樹＆節慶禮盒旁</button>
+        </div>
+
+        <!-- v17: 2027 Liver-Saving Wish Wall & Fireworks -->
+        <div id="newyear-wish-card" class="card newyear-wish-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div class="section-label" style="margin:0;color:#fde68a;">🎆 2027 護肝許願牆</div>
+            <span id="wish-count-badge" class="mystery-status-pill ready">0 個願望</span>
+          </div>
+          <div class="wish-input-row">
+            <input id="input-newyear-wish" class="input" type="text" maxlength="24" placeholder="許下 2027 願望（例：少加班天天跑 3K！）" />
+            <button id="btn-submit-wish" class="btn btn-sm btn-primary" type="button">✨ 許願</button>
+          </div>
+          <div id="newyear-wish-list" class="wish-pill-list"></div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+            <button id="btn-launch-wish-fireworks" class="btn btn-sm btn-nudge" type="button">🎆 施放許願煙火</button>
+            <button id="btn-wish-card" class="btn btn-sm btn-cheer" type="button">🖼️ 2027 許願卡</button>
           </div>
         </div>
 

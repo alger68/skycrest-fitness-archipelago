@@ -98,9 +98,9 @@ function computeFeaturedPhoto(workouts) {
   }
   return best;
 }
-export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura'];
-export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane'];
-export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat'];
+export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura', 'firework_cape'];
+export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane', 'sparkler_wand'];
+export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat', 'sunrise_crown'];
 export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas'];
 export const LUCKY_EXERCISES = ['伸展', '走路', '健走', '深蹲', '跑步', '游泳', '自行車', '有氧', '瑜珈', '重訓', '開合跳'];
 
@@ -237,6 +237,14 @@ export const HOLIDAY_ADVENT_DAYS = [
   { md: '12-26', label: '12/26', icon: '🎁', title: 'Boxing Day 節禮日驚喜盒', desc: '聖誕過完狂歡不停歇！節禮日再領加碼好運禮盒！', energy: 50, bossDamage: 65, petXp: 35, ultGain: 20, tier: 'grand' },
   { md: '12-27', label: '12/27', icon: '🔥', title: '節後甩油暖身祭', desc: '聖誕大餐後動起來代謝最快！輕有氧 15 分鐘就超有感！', energy: 35, bossDamage: 50, petXp: 30, ultGain: 15, tier: 'special' },
   { md: '12-28', label: '12/28', icon: '🥂', title: '聖誕後完賽大慶典', desc: '一路從倒數堅持到節後！把滿滿健康能量帶往跨年吧！', energy: 45, bossDamage: 60, petXp: 40, ultGain: 25, tier: 'grand' },
+  { md: '12-29', label: '12/29', icon: '🧹', title: '年末大掃除日', desc: '打掃房間也是運動！幫肝臟一起做年末大掃除！', energy: 40, bossDamage: 30, petXp: 25, ultGain: 12, tier: 'normal' },
+  { md: '12-30', label: '12/30', icon: '🍲', title: '尾牙暖身日', desc: '尾牙季開跑！先動起來存本錢，火鍋吃起來才安心！', energy: 40, bossDamage: 30, petXp: 25, ultGain: 12, tier: 'normal' },
+  { md: '12-31', label: '12/31', icon: '🎆', title: '跨年夜煙火大典', desc: '跨年夜限定！全隊齊放煙火、許下 2027 護肝願望，狂轟魔王！', energy: 120, bossDamage: 100, petXp: 55, ultGain: 35, tier: 'grand' },
+  { md: '01-01', label: '01/01', icon: '🌅', title: '元旦第一動', desc: '2027 第一打卡！新年新肝，開春元氣能量大爆發！', energy: 120, bossDamage: 100, petXp: 55, ultGain: 35, tier: 'grand' },
+  { md: '01-02', label: '01/02', icon: '🍗', title: '連假甩油日', desc: '跨年大餐的債今天開始還！做點有氧或快走代謝超快！', energy: 50, bossDamage: 40, petXp: 30, ultGain: 15, tier: 'special' },
+  { md: '01-03', label: '01/03', icon: '🧧', title: '尾牙抽獎日', desc: '尾牙抽獎靠運氣，健康靠自己！加碼獲得團隊士氣能量！', energy: 50, bossDamage: 40, petXp: 30, ultGain: 15, tier: 'special' },
+  { md: '01-04', label: '01/04', icon: '🛋️', title: '沙發逃脫日', desc: '連假最後一天，離開沙發就是勝利！伸展瑜珈最剛好！', energy: 50, bossDamage: 40, petXp: 30, ultGain: 15, tier: 'special' },
+  { md: '01-05', label: '01/05', icon: '💼', title: '開工收心日', desc: '開工第一天，用流汗把假期模式關掉，迎戰新年第一週！', energy: 60, bossDamage: 50, petXp: 35, ultGain: 18, tier: 'special' },
 ];
 
 export const HOLIDAY_MILESTONES = [
@@ -267,7 +275,8 @@ function resolveHolidayDayInfo(nowMs = Date.now()) {
   const daysUntilChristmas = Math.round((xmasUtc - todayUtc) / 86400000);
 
   let phase = 'bonus';
-  if (daysUntilChristmas > 1) phase = 'countdown';
+  if (['12-29', '12-30', '12-31', '01-01', '01-02', '01-03', '01-04', '01-05'].includes(todayMd)) phase = 'newyear';
+  else if (daysUntilChristmas > 1) phase = 'countdown';
   else if (daysUntilChristmas === 1) phase = 'eve';
   else if (daysUntilChristmas === 0) phase = 'christmas';
   else if (daysUntilChristmas >= -3) phase = 'afterparty';
@@ -477,6 +486,8 @@ const WEEKLY_BOSSES = [
     color: '#a855f7',
     weaknessExercise: '瑜珈',
     taunt: '「再滑五分鐘手機就睡？嘿嘿，明天還是別運動了吧！」',
+    lowHpTaunt: '「等一下，我先瞇五分鐘……就五分鐘……」',
+    defeatedLine: '「我認輸了……今晚十一點，我先睡為敬。」',
   },
   {
     id: 'boss_couch',
@@ -485,6 +496,8 @@ const WEEKLY_BOSSES = [
     color: '#f97316',
     weaknessExercise: '伸展',
     taunt: '「沙發這麼舒服，起身流汗太累了啦，乖乖坐著！」',
+    lowHpTaunt: '「不要拉我……沙發已經記住我的形狀了……」',
+    defeatedLine: '「好啦我起來了……沙發，我們冷靜一下。」',
   },
   {
     id: 'boss_boba',
@@ -493,6 +506,8 @@ const WEEKLY_BOSSES = [
     color: '#ec4899',
     weaknessExercise: '健走',
     taunt: '「今天這麼辛苦，來杯全糖珍奶犒賞自己，運動改天再說！」',
+    lowHpTaunt: '「全糖的我快不行了……改半糖可以嗎……」',
+    defeatedLine: '「輸給無糖茶了……下次我只點微糖。」',
   },
   {
     id: 'boss_overtime',
@@ -501,6 +516,8 @@ const WEEKLY_BOSSES = [
     color: '#ef4444',
     weaknessExercise: '重訓',
     taunt: '「事情還沒做完還敢去跑步？留下來跟我一起爆肝吧！」',
+    lowHpTaunt: '「我的待辦清單還沒做完……先放過我……」',
+    defeatedLine: '「工作永遠做不完，但我先下班了。」',
   },
   {
     id: 'boss_fried',
@@ -509,6 +526,8 @@ const WEEKLY_BOSSES = [
     color: '#f59e0b',
     weaknessExercise: '跑步',
     taunt: '「聞到炸雞配甜不辣的香味了嗎？今晚熱量就先不計了！」',
+    lowHpTaunt: '「九層塔都加了……再讓我撐一下……」',
+    defeatedLine: '「鹹酥雞認輸，明天改吃燙青菜。」',
   },
   {
     id: 'boss_procrastinate',
@@ -517,6 +536,8 @@ const WEEKLY_BOSSES = [
     color: '#06b6d4',
     weaknessExercise: '深蹲',
     taunt: '「才休一天沒關係啦…休三天也沒關係啦…明天一定開始！」',
+    lowHpTaunt: '「明天再打就好……啊，已經明天了……」',
+    defeatedLine: '「拖延輸了，今天的我說到做到。」',
   },
   {
     id: 'boss_gingerbread',
@@ -525,6 +546,28 @@ const WEEKLY_BOSSES = [
     color: '#dc2626',
     weaknessExercise: '有氧',
     taunt: '「聖誕節就是要吃大餐配甜點！快放下跑鞋來跟我一起發福吧！」',
+    lowHpTaunt: '「我的薑餅手臂快斷了……輕一點……」',
+    defeatedLine: '「薑餅人投降，聖誕快樂，明年見。」',
+  },
+  {
+    id: 'boss_yearend_toast',
+    name: '尾牙乾杯魔王',
+    title: '「再一杯就好」守護者',
+    color: '#E63946',
+    weaknessExercise: '跑步',
+    taunt: '「尾牙不乾杯，感情少一半！來啊，今晚誰都不准用茶代酒！」',
+    lowHpTaunt: '「等、等一下……我先去廁所喘口氣，馬上回來再戰……」',
+    defeatedLine: '「我輸了……但你們明天早上醒來時，一定會感謝沒喝太多的自己……」',
+  },
+  {
+    id: 'boss_sofa_beast',
+    name: '連假沙發巨獸',
+    title: '「再躺五分鐘」支配者',
+    color: '#7B5EA7',
+    weaknessExercise: '深蹲',
+    taunt: '「連假就是要躺好躺滿！離開沙發的人，都是對假期的背叛！」',
+    lowHpTaunt: '「不要拉我起來……我的背已經跟沙發長在一起了……」',
+    defeatedLine: '「可惡……你們竟然真的站起來了……沙發……我先睡了……」',
   },
 ];
 
@@ -830,6 +873,13 @@ function serializeWeeklyBoss(room, nowMs = Date.now()) {
 
   const bossDef = WEEKLY_BOSSES.find((b) => b.id === boss.id) || WEEKLY_BOSSES[0];
   const weaknessDiscovered = Boolean(boss.weaknessDiscovered);
+  const lowHpTaunt = bossDef?.lowHpTaunt || null;
+  const defeatedLine = bossDef?.defeatedLine || null;
+  const activeTaunt = defeated
+    ? defeatedLine || boss.taunt
+    : currentHp / maxHp <= 0.3 && lowHpTaunt
+      ? lowHpTaunt
+      : boss.taunt;
 
   return {
     weekKey: boss.weekKey,
@@ -838,6 +888,9 @@ function serializeWeeklyBoss(room, nowMs = Date.now()) {
     title: boss.title,
     color: boss.color,
     taunt: boss.taunt,
+    lowHpTaunt,
+    defeatedLine,
+    activeTaunt,
     maxHp,
     currentHp,
     totalDamage,
@@ -1433,6 +1486,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     featuredPhoto: computeFeaturedPhoto(workouts),
     todayHabits: serializeTodayHabits(room, nowMs),
     holidayAdvent: serializeHolidayAdvent(room, nowMs),
+    newYearWishes: Array.isArray(room.newYearWishes) ? room.newYearWishes.slice(0, 30) : [],
     bottles,
     unopenedBottleCount,
     dailyQuests: serializeDailyQuests(room, workouts, cheers, nowMs),
@@ -3300,6 +3354,73 @@ export async function fireTeamUltimate(code, memberId = '') {
         energyGained: 40,
         newlyUnlockedIsland,
         bossDamage,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+  );
+}
+
+export async function postNewYearWish(code, memberId = '', text = '') {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  const cleanText = String(text || '').trim().slice(0, 30);
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/wishes`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ memberId, text: cleanText }),
+    },
+    () => {
+      if (!cleanText) {
+        const err = new Error('許願內容不可空白');
+        err.status = 400;
+        throw err;
+      }
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const member = (room.members || []).find((m) => m.id === memberId) || null;
+      if (!member) {
+        const err = new Error('請先加入房間成為隊友再許願');
+        err.status = 400;
+        throw err;
+      }
+      if (!Array.isArray(room.newYearWishes)) room.newYearWishes = [];
+      const existingIdx = room.newYearWishes.findIndex((w) => w.memberId === member.id);
+      const isFirstWish = existingIdx < 0;
+      const wishEntry = {
+        id: existingIdx >= 0 ? room.newYearWishes[existingIdx].id : `wish_${randomHex(6)}`,
+        memberId: member.id,
+        memberName: member.name,
+        avatarColor: member.avatarColor || '#38bdf8',
+        avatarStyle: sanitizeAvatarStyle(member.avatarStyle),
+        text: cleanText,
+        createdAt: nowIso,
+      };
+      if (existingIdx >= 0) room.newYearWishes.splice(existingIdx, 1);
+      room.newYearWishes.unshift(wishEntry);
+      if (room.newYearWishes.length > 30) room.newYearWishes.length = 30;
+      let energyGained = 0;
+      if (isFirstWish) {
+        energyGained = 15;
+        room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
+        addUltimateGauge(room, 8);
+        const pet = ensureRoomPet(room, nowMs);
+        pet.xp = (Number(pet.xp) || 0) + 10;
+        pet.lastFedAt = nowIso;
+      }
+      room.updatedAt = nowIso;
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        isFirstWish,
+        energyGained,
+        wish: wishEntry,
         room: serializeRoom(room, nowMs),
       };
     }

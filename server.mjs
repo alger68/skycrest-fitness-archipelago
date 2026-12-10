@@ -150,9 +150,9 @@ function computeFeaturedPhoto(workouts) {
   }
   return best;
 }
-export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura'];
-export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane'];
-export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat'];
+export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura', 'firework_cape'];
+export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane', 'sparkler_wand'];
+export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat', 'sunrise_crown'];
 export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas'];
 
 export const LEGENDARY_GEAR_RULES = {
@@ -287,6 +287,15 @@ export const HOLIDAY_ADVENT_DAYS = [
   { md: '12-26', label: '12/26', icon: '🎁', title: 'Boxing Day 節禮日驚喜盒', desc: '聖誕過完狂歡不停歇！節禮日再領加碼好運禮盒！', energy: 50, bossDamage: 65, petXp: 35, ultGain: 20, tier: 'grand' },
   { md: '12-27', label: '12/27', icon: '🔥', title: '節後甩油暖身祭', desc: '聖誕大餐後動起來代謝最快！輕有氧 15 分鐘就超有感！', energy: 35, bossDamage: 50, petXp: 30, ultGain: 15, tier: 'special' },
   { md: '12-28', label: '12/28', icon: '🥂', title: '聖誕後完賽大慶典', desc: '一路從倒數堅持到節後！把滿滿健康能量帶往跨年吧！', energy: 45, bossDamage: 60, petXp: 40, ultGain: 25, tier: 'grand' },
+  // v17: New Year & Year-End Feast 8-Day Countdown (12/29 - 01/05)
+  { md: '12-29', label: '12/29', icon: '🧹', title: '年末大掃除日', desc: '打掃房間也是運動！幫肝臟一起做年末大掃除！', energy: 40, bossDamage: 30, petXp: 25, ultGain: 12, tier: 'normal' },
+  { md: '12-30', label: '12/30', icon: '🍲', title: '尾牙暖身日', desc: '尾牙季開跑！先動起來存本錢，火鍋吃起來才安心！', energy: 40, bossDamage: 30, petXp: 25, ultGain: 12, tier: 'normal' },
+  { md: '12-31', label: '12/31', icon: '🎆', title: '跨年夜煙火大典', desc: '跨年夜限定！全隊齊放煙火、許下 2027 護肝願望，狂轟魔王！', energy: 120, bossDamage: 100, petXp: 55, ultGain: 35, tier: 'grand' },
+  { md: '01-01', label: '01/01', icon: '🌅', title: '元旦第一動', desc: '2027 第一打卡！新年新肝，開春元氣能量大爆發！', energy: 120, bossDamage: 100, petXp: 55, ultGain: 35, tier: 'grand' },
+  { md: '01-02', label: '01/02', icon: '🍗', title: '連假甩油日', desc: '跨年大餐的債今天開始還！做點有氧或快走代謝超快！', energy: 50, bossDamage: 40, petXp: 30, ultGain: 15, tier: 'special' },
+  { md: '01-03', label: '01/03', icon: '🧧', title: '尾牙抽獎日', desc: '尾牙抽獎靠運氣，健康靠自己！加碼獲得團隊士氣能量！', energy: 50, bossDamage: 40, petXp: 30, ultGain: 15, tier: 'special' },
+  { md: '01-04', label: '01/04', icon: '🛋️', title: '沙發逃脫日', desc: '連假最後一天，離開沙發就是勝利！伸展瑜珈最剛好！', energy: 50, bossDamage: 40, petXp: 30, ultGain: 15, tier: 'special' },
+  { md: '01-05', label: '01/05', icon: '💼', title: '開工收心日', desc: '開工第一天，用流汗把假期模式關掉，迎戰新年第一週！', energy: 60, bossDamage: 50, petXp: 35, ultGain: 18, tier: 'special' },
 ];
 
 export const HOLIDAY_MILESTONES = [
@@ -317,7 +326,8 @@ function resolveHolidayDayInfo(nowMs = Date.now()) {
   const daysUntilChristmas = Math.round((xmasUtc - todayUtc) / 86400000);
 
   let phase = 'bonus';
-  if (daysUntilChristmas > 1) phase = 'countdown';
+  if (['12-29', '12-30', '12-31', '01-01', '01-02', '01-03', '01-04', '01-05'].includes(todayMd)) phase = 'newyear';
+  else if (daysUntilChristmas > 1) phase = 'countdown';
   else if (daysUntilChristmas === 1) phase = 'eve';
   else if (daysUntilChristmas === 0) phase = 'christmas';
   else if (daysUntilChristmas >= -3) phase = 'afterparty';
@@ -517,6 +527,8 @@ export const WEEKLY_BOSSES = [
     color: '#a855f7',
     weaknessExercise: '瑜珈',
     taunt: '「再滑五分鐘手機就睡？嘿嘿，明天還是別運動了吧！」',
+    lowHpTaunt: '「等一下，我先瞇五分鐘……就五分鐘……」',
+    defeatedLine: '「我認輸了……今晚十一點，我先睡為敬。」',
   },
   {
     id: 'boss_couch',
@@ -525,6 +537,8 @@ export const WEEKLY_BOSSES = [
     color: '#f97316',
     weaknessExercise: '伸展',
     taunt: '「沙發這麼舒服，起身流汗太累了啦，乖乖坐著！」',
+    lowHpTaunt: '「不要拉我……沙發已經記住我的形狀了……」',
+    defeatedLine: '「好啦我起來了……沙發，我們冷靜一下。」',
   },
   {
     id: 'boss_boba',
@@ -533,6 +547,8 @@ export const WEEKLY_BOSSES = [
     color: '#ec4899',
     weaknessExercise: '健走',
     taunt: '「今天這麼辛苦，來杯全糖珍奶犒賞自己，運動改天再說！」',
+    lowHpTaunt: '「全糖的我快不行了……改半糖可以嗎……」',
+    defeatedLine: '「輸給無糖茶了……下次我只點微糖。」',
   },
   {
     id: 'boss_overtime',
@@ -541,6 +557,8 @@ export const WEEKLY_BOSSES = [
     color: '#ef4444',
     weaknessExercise: '重訓',
     taunt: '「事情還沒做完還敢去跑步？留下來跟我一起爆肝吧！」',
+    lowHpTaunt: '「我的待辦清單還沒做完……先放過我……」',
+    defeatedLine: '「工作永遠做不完，但我先下班了。」',
   },
   {
     id: 'boss_fried',
@@ -549,6 +567,8 @@ export const WEEKLY_BOSSES = [
     color: '#f59e0b',
     weaknessExercise: '跑步',
     taunt: '「聞到炸雞配甜不辣的香味了嗎？今晚熱量就先不計了！」',
+    lowHpTaunt: '「九層塔都加了……再讓我撐一下……」',
+    defeatedLine: '「鹹酥雞認輸，明天改吃燙青菜。」',
   },
   {
     id: 'boss_procrastinate',
@@ -557,6 +577,8 @@ export const WEEKLY_BOSSES = [
     color: '#06b6d4',
     weaknessExercise: '深蹲',
     taunt: '「才休一天沒關係啦…休三天也沒關係啦…明天一定開始！」',
+    lowHpTaunt: '「明天再打就好……啊，已經明天了……」',
+    defeatedLine: '「拖延輸了，今天的我說到做到。」',
   },
   {
     id: 'boss_gingerbread',
@@ -565,6 +587,28 @@ export const WEEKLY_BOSSES = [
     color: '#dc2626',
     weaknessExercise: '有氧',
     taunt: '「聖誕節就是要吃大餐配甜點！快放下跑鞋來跟我一起發福吧！」',
+    lowHpTaunt: '「我的薑餅手臂快斷了……輕一點……」',
+    defeatedLine: '「薑餅人投降，聖誕快樂，明年見。」',
+  },
+  {
+    id: 'boss_yearend_toast',
+    name: '尾牙乾杯魔王',
+    title: '「再一杯就好」守護者',
+    color: '#E63946',
+    weaknessExercise: '跑步',
+    taunt: '「尾牙不乾杯，感情少一半！來啊，今晚誰都不准用茶代酒！」',
+    lowHpTaunt: '「等、等一下……我先去廁所喘口氣，馬上回來再戰……」',
+    defeatedLine: '「我輸了……但你們明天早上醒來時，一定會感謝沒喝太多的自己……」',
+  },
+  {
+    id: 'boss_sofa_beast',
+    name: '連假沙發巨獸',
+    title: '「再躺五分鐘」支配者',
+    color: '#7B5EA7',
+    weaknessExercise: '深蹲',
+    taunt: '「連假就是要躺好躺滿！離開沙發的人，都是對假期的背叛！」',
+    lowHpTaunt: '「不要拉我起來……我的背已經跟沙發長在一起了……」',
+    defeatedLine: '「可惡……你們竟然真的站起來了……沙發……我先睡了……」',
   },
 ];
 
@@ -897,6 +941,13 @@ function serializeWeeklyBoss(room, nowMs = Date.now()) {
 
   const bossDef = WEEKLY_BOSSES.find((b) => b.id === boss.id) || WEEKLY_BOSSES[0];
   const weaknessDiscovered = Boolean(boss.weaknessDiscovered);
+  const lowHpTaunt = bossDef?.lowHpTaunt || null;
+  const defeatedLine = bossDef?.defeatedLine || null;
+  const activeTaunt = defeated
+    ? defeatedLine || boss.taunt
+    : currentHp / maxHp <= 0.3 && lowHpTaunt
+      ? lowHpTaunt
+      : boss.taunt;
 
   return {
     weekKey: boss.weekKey,
@@ -905,6 +956,9 @@ function serializeWeeklyBoss(room, nowMs = Date.now()) {
     title: boss.title,
     color: boss.color,
     taunt: boss.taunt,
+    lowHpTaunt,
+    defeatedLine,
+    activeTaunt,
     maxHp,
     currentHp,
     totalDamage,
@@ -1092,6 +1146,78 @@ export const AUTO_MYSTERY_POOL = [
     ],
     hint: '提示：00 加上 15。',
     story: '暖風拂過肩頸！不需要大汗淋漓，每天願意伸展 15 分鐘就是勝利。',
+  },
+  {
+    title: '護肝密碼',
+    subtitle: '每 3 天自動解鎖 · 上班族護肝',
+    answer: '1500',
+    riddle: '它默默加班不喊累，重量卻是人體器官界的重量級選手。猜猜它有多重？',
+    clues: [
+      '成人肝臟平均重量約 1.5 公斤',
+      '1 公斤 = 1000 公克，換算成公克就是密碼',
+    ],
+    hint: '把 1.5 公斤換成公克，數字就出來了。',
+    story: '你的肝臟約 1500 公克，每天默默處理你吃喝的一切。少熬夜、多喝水，就是給它最好的加班費。',
+  },
+  {
+    title: '暖身密碼',
+    subtitle: '每 3 天自動解鎖 · 冬季保暖熱身',
+    answer: '1020',
+    riddle: '冬天運動前有兩個黃金數字：一個是熱身分鐘數，一個是每個伸展停留的秒數。把它們拼起來！',
+    clues: [
+      '冬季運動前建議熱身 10 分鐘，讓肌肉先醒來',
+      '每個伸展動作建議停留 20 秒，效果最好',
+    ],
+    hint: '前兩碼是分鐘，後兩碼是秒數。',
+    story: '10 分鐘熱身＋每式 20 秒伸展，是冬天不拉傷的黃金組合。身體暖了，運動才安全。',
+  },
+  {
+    title: '尾牙密碼',
+    subtitle: '每 3 天自動解鎖 · 尾牙聚餐不爆卡',
+    answer: '0600',
+    riddle: '尾牙桌上最甜蜜的陷阱，一杯下肚熱量驚人。猜猜這杯全糖珍奶有多少大卡？',
+    clues: [
+      '一杯 700ml 全糖珍珠奶茶熱量約 600 大卡',
+      '密碼是這個熱量數字，前面補一個 0 湊滿四位',
+    ],
+    hint: '想想你最愛的那杯手搖，熱量大概是三位數（前補 0）。',
+    story: '一杯全糖珍奶約 600 大卡，差不多是一餐的熱量。尾牙改無糖或微糖，開心吃也不爆卡。',
+  },
+  {
+    title: '伸展密碼',
+    subtitle: '每 3 天自動解鎖 · 新年伸展計畫',
+    answer: '0180',
+    riddle: '新年伸展計畫：6 個動作，每個停留 30 秒。全部做完要花幾秒？',
+    clues: [
+      '每個伸展動作停留 30 秒',
+      '總共 6 個動作，30 乘以 6 就是總秒數（前補 0）',
+    ],
+    hint: '做一個簡單的乘法：30 × 6，前面補 0 湊四位。',
+    story: '只要 180 秒、三分鐘，就能完成一套全身伸展。新的一年，從每天三分鐘開始。',
+  },
+  {
+    title: '心率密碼',
+    subtitle: '每 3 天自動解鎖 · 每日步數與心率',
+    answer: '0220',
+    riddle: '運動心率有個神奇公式：用一個固定數字減掉你的年齡，就是最大心率。這個固定數字是？',
+    clues: [
+      '最大心率公式：220 減年齡',
+      '密碼就是公式裡的那個固定數字，前面補 0',
+    ],
+    hint: '220 減年齡，是每個運動人都聽過的公式（前補 0）。',
+    story: '最大心率約為 220 減年齡，運動時維持在最大心率的 60–80%，是燃脂又安全的黃金區間。',
+  },
+  {
+    title: '睡眠密碼',
+    subtitle: '每 3 天自動解鎖 · 深層睡眠',
+    answer: '0090',
+    riddle: '睡眠像搭火車，一站一站有節奏。一個完整的睡眠週期是幾分鐘？',
+    clues: [
+      '一個完整睡眠週期約 90 分鐘，包含淺眠、深眠與做夢期',
+      '睡滿 4–5 個週期，起床最有精神（前面補兩個 0）',
+    ],
+    hint: '一個半小時，換算成分鐘就是答案（前面補兩個 0）。',
+    story: '睡眠以 90 分鐘為一個週期，睡 4–5 個週期（6–7.5 小時）並在週期結束時醒來，精神最好。',
   },
 ];
 
@@ -1642,6 +1768,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     featuredPhoto: computeFeaturedPhoto(workouts),
     todayHabits: serializeTodayHabits(room, nowMs),
     holidayAdvent: serializeHolidayAdvent(room, nowMs),
+    newYearWishes: Array.isArray(room.newYearWishes) ? room.newYearWishes.slice(0, 30) : [],
     bottles,
     unopenedBottleCount,
     dailyQuests: serializeDailyQuests(room, workouts, cheers, nowMs),
@@ -3148,6 +3275,72 @@ class RoomStore {
     };
   }
 
+  postNewYearWish(code, { memberId, text } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const cleanText = String(text || '').trim().slice(0, 30);
+    if (!cleanText) return { error: '許願內容不可空白', status: 400 };
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const member = (room.members || []).find((m) => m.id === memberId) || null;
+    if (!member) return { error: '請先加入房間成為隊友再許願', status: 400 };
+
+    if (!Array.isArray(room.newYearWishes)) room.newYearWishes = [];
+    const existingIdx = room.newYearWishes.findIndex((w) => w.memberId === member.id);
+    const isFirstWish = existingIdx < 0;
+    const wishEntry = {
+      id: existingIdx >= 0 ? room.newYearWishes[existingIdx].id : randomId('wish'),
+      memberId: member.id,
+      memberName: member.name,
+      avatarColor: member.avatarColor || '#38bdf8',
+      avatarStyle: sanitizeAvatarStyle(member.avatarStyle),
+      text: cleanText,
+      createdAt: nowIso,
+    };
+
+    if (existingIdx >= 0) {
+      room.newYearWishes.splice(existingIdx, 1);
+    }
+    room.newYearWishes.unshift(wishEntry);
+    if (room.newYearWishes.length > 30) {
+      room.newYearWishes.length = 30;
+    }
+
+    let energyGained = 0;
+    if (isFirstWish) {
+      energyGained = 15;
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
+      addUltimateGauge(room, 8);
+      const pet = ensureRoomPet(room, nowMs);
+      pet.xp = (Number(pet.xp) || 0) + 10;
+      pet.lastFedAt = nowIso;
+    }
+
+    if (!Array.isArray(room.messages)) room.messages = [];
+    room.messages.push({
+      id: randomId('msg'),
+      memberId: member.id,
+      memberName: member.name,
+      memberColor: member.avatarColor || '#fbbf24',
+      text: `🎆 ${member.name} 在 2027 護肝許願牆掛上願望：「${cleanText}」${energyGained > 0 ? `（+${energyGained} 能量）` : ''}`,
+      createdAt: nowIso,
+    });
+    if (room.messages.length > 200) room.messages = room.messages.slice(-200);
+
+    room.updatedAt = nowIso;
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      isFirstWish,
+      energyGained,
+      wish: wishEntry,
+      room: serializeRoom(room, nowMs),
+    };
+  }
+
   tossBottle(code, { memberId, message, isAnonymous = false } = {}) {
     const room = this.getRoom(code);
     if (!room) return { error: 'Room not found', status: 404 };
@@ -3636,6 +3829,19 @@ export function createAppServer({
           const code = decodeURIComponent(holidayGiftMatch[1]);
           const body = await readJsonBody(req);
           const result = store.claimHolidayGift(code, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const wishMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/wishes$/);
+        if (method === 'POST' && wishMatch) {
+          const code = decodeURIComponent(wishMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.postNewYearWish(code, body);
           if (result.error) {
             sendJson(res, result.status || 400, { error: result.error });
             return;

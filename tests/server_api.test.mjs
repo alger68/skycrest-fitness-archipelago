@@ -16,6 +16,7 @@ import {
   AVATAR_HEAD_GEAR,
   LEGENDARY_GEAR_RULES,
   CLASS_PASSIVES,
+  AUTO_MYSTERY_POOL,
 } from '../server.mjs';
 
 async function startIsolatedServer() {
@@ -115,10 +116,10 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(body.guardianPet && body.guardianPet.stage === 2, 'DEMO01 guardianPet should start at Stage 2');
     assert.equal(body.guardianPet.stageTitle, '🦊 元氣小狐');
 
-    // v13 + v14 + v16: Seeded avatarGear on DEMO01 & exported gear lists (incl. legendary + christmas)
-    assert.deepEqual(AVATAR_BACK_GEAR, ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura']);
-    assert.deepEqual(AVATAR_HAND_GEAR, ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane']);
-    assert.deepEqual(AVATAR_HEAD_GEAR, ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat']);
+    // v13 + v14 + v16 + v17: Seeded avatarGear on DEMO01 & exported gear lists (incl. legendary + christmas + new year)
+    assert.deepEqual(AVATAR_BACK_GEAR, ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura', 'firework_cape']);
+    assert.deepEqual(AVATAR_HAND_GEAR, ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane', 'sparkler_wand']);
+    assert.deepEqual(AVATAR_HEAD_GEAR, ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat', 'sunrise_crown']);
     assert.ok(LEGENDARY_GEAR_RULES && LEGENDARY_GEAR_RULES.phoenix_wings && LEGENDARY_GEAR_RULES.golden_drumstick && LEGENDARY_GEAR_RULES.star_tiara);
     for (const m of body.members) {
       assert.ok(m.avatarGear && AVATAR_BACK_GEAR.includes(m.avatarGear.back));
@@ -1238,7 +1239,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(gift1.body.gift && gift1.body.gift.title);
     assert.equal(gift1.body.room.todayHabits.teamHolidayGiftCount, 1);
     assert.ok(gift1.body.room.holidayAdvent, 'Room should expose holidayAdvent calendar');
-    assert.equal(gift1.body.room.holidayAdvent.calendar.length, 19);
+    assert.equal(gift1.body.room.holidayAdvent.calendar.length, 27);
     assert.equal(gift1.body.room.holidayAdvent.claimedByMember[memberId].length, 1);
     assert.ok(gift1.body.room.holidayAdvent.totalTeamGifts >= 1);
 
@@ -1261,5 +1262,79 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(gift2.status, 200);
     assert.equal(gift2.body.alreadyClaimed, true);
     assert.equal(gift2.body.energyGained, 0);
+  });
+
+  // 26. v17: New Year 8-day calendar, New Year gear, 2027 Wish Wall & New Year bosses
+  await t.test('v17 New Year edition supports new year gear, 2027 wish wall, and 8-day New Year calendar', async () => {
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ roomName: '跨年煙火房', memberName: '跨年水果', avatarStyle: 'knight' }),
+    });
+    assert.equal(createRes.status, 201);
+    const nyCode = createRes.body.room.code;
+    const memberId = createRes.body.member.id;
+
+    // Equip New Year 3-piece gear set
+    const gearRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${nyCode}/members/${memberId}/style`, {
+      method: 'POST',
+      body: JSON.stringify({
+        avatarStyle: 'knight',
+        avatarGear: { back: 'firework_cape', hand: 'sparkler_wand', head: 'sunrise_crown' },
+      }),
+    });
+    assert.equal(gearRes.status, 200);
+    assert.deepEqual(gearRes.body.member.avatarGear, {
+      back: 'firework_cape',
+      hand: 'sparkler_wand',
+      head: 'sunrise_crown',
+    });
+
+    // Post first 2027 wish (+15 energy)
+    const wish1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${nyCode}/wishes`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId, text: '2027 準時下班天天跑步！' }),
+    });
+    assert.equal(wish1.status, 200);
+    assert.equal(wish1.body.ok, true);
+    assert.equal(wish1.body.isFirstWish, true);
+    assert.equal(wish1.body.energyGained, 15);
+    assert.equal(wish1.body.room.newYearWishes.length, 1);
+    assert.equal(wish1.body.room.newYearWishes[0].text, '2027 準時下班天天跑步！');
+
+    // Update wish (idempotent energy = 0)
+    const wish2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${nyCode}/wishes`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId, text: '希望明年老闆少開會！' }),
+    });
+    assert.equal(wish2.status, 200);
+    assert.equal(wish2.body.isFirstWish, false);
+    assert.equal(wish2.body.energyGained, 0);
+    assert.equal(wish2.body.room.newYearWishes.length, 1);
+    assert.equal(wish2.body.room.newYearWishes[0].text, '希望明年老闆少開會！');
+
+    // Verify 12/31 & 01/01 grand days exist in calendar
+    const cal = wish2.body.room.holidayAdvent.calendar;
+    assert.ok(cal.some((d) => d.md === '12-31' && d.tier === 'grand'));
+    assert.ok(cal.some((d) => d.md === '01-01' && d.tier === 'grand'));
+    assert.ok(cal.some((d) => d.md === '01-05'));
+  });
+
+  // 27. Track 3: All bosses have 3-stage taunts & AUTO_MYSTERY_POOL expanded to 14 unique 4-digit puzzles
+  await t.test('Track 3 all WEEKLY_BOSSES have lowHpTaunt/defeatedLine and AUTO_MYSTERY_POOL has 14+ unique 4-digit answers', async () => {
+    assert.ok(WEEKLY_BOSSES.length >= 9);
+    for (const boss of WEEKLY_BOSSES) {
+      assert.ok(boss.taunt && boss.taunt.length >= 8, `${boss.id} should have taunt`);
+      assert.ok(boss.lowHpTaunt && boss.lowHpTaunt.length >= 8, `${boss.id} should have lowHpTaunt`);
+      assert.ok(boss.defeatedLine && boss.defeatedLine.length >= 8, `${boss.id} should have defeatedLine`);
+    }
+
+    assert.ok(AUTO_MYSTERY_POOL.length >= 14, `Expected >= 14 rotating mysteries, got ${AUTO_MYSTERY_POOL.length}`);
+    const seenAnswers = new Set();
+    for (const q of AUTO_MYSTERY_POOL) {
+      assert.match(q.answer, /^\d{4}$/, `${q.title} answer must be 4 digits`);
+      assert.equal(seenAnswers.has(q.answer), false, `Duplicate answer ${q.answer}`);
+      seenAnswers.add(q.answer);
+      assert.ok(Array.isArray(q.clues) && q.clues.length === 2 && q.clues[0] && q.clues[1], `${q.title} should have 2 clues`);
+    }
   });
 });
