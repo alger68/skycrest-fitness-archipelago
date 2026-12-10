@@ -943,17 +943,33 @@ function renderWorkoutSocialHtml(w, me) {
   `;
 }
 
+function isTypingInside(el) {
+  if (!el || typeof document === 'undefined') return false;
+  const active = document.activeElement;
+  if (!active || !el.contains(active)) return false;
+  const tag = active.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+function buildWorkoutSocialSig(w, me) {
+  const reactions = w.reactions || {};
+  const reactSig = PHOTO_REACT_EMOJIS.map((emoji) => {
+    const arr = Array.isArray(reactions[emoji]) ? reactions[emoji] : [];
+    const mine = me?.id && arr.includes(me.id) ? 1 : 0;
+    return `${arr.length}:${mine}`;
+  }).join(',');
+  const comments = w.comments || [];
+  const lastComment = comments[comments.length - 1];
+  const lastCommentKey = lastComment
+    ? `${lastComment.id || ''}:${lastComment.memberName || ''}:${lastComment.text || ''}`
+    : '';
+  const deletable = canDeleteWorkout(w, me) ? 1 : 0;
+  return `${w.id}|${deletable}|${reactSig}|${comments.length}|${lastCommentKey}`;
+}
+
 function renderPhotoWall(room) {
   const gridEl = $('photo-wall-grid');
   if (!gridEl) return;
-
-  // Preserve any typed comment drafts
-  const draftComments = {};
-  gridEl.querySelectorAll('[data-comment-input]').forEach((inp) => {
-    if (inp.value) draftComments[inp.dataset.commentInput] = inp.value;
-  });
-
-  gridEl.innerHTML = '';
 
   const me = getActiveMember();
   const memberById = new Map((room.members || []).map((m) => [m.id, m.name]));
@@ -968,9 +984,27 @@ function renderPhotoWall(room) {
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
     .slice(0, 36);
 
+  const renderSig = `${state.selectedWeek || 'all'}|${me?.id || ''}|${photoWorkouts
+    .map((w) => buildWorkoutSocialSig(w, me))
+    .join(';')}`;
+
+  // Skip rebuild when unchanged or while user is typing in a photo comment box
+  if (gridEl.dataset.renderSig === renderSig || isTypingInside(gridEl)) {
+    return;
+  }
+
+  // Preserve any typed comment drafts
+  const draftComments = {};
+  gridEl.querySelectorAll('[data-comment-input]').forEach((inp) => {
+    if (inp.value) draftComments[inp.dataset.commentInput] = inp.value;
+  });
+
+  gridEl.innerHTML = '';
+
   if (photoWorkouts.length === 0) {
     gridEl.innerHTML =
       '<div class="feed-item">此週別還沒有運動打卡照，點擊「＋ 記錄運動」上傳照片賺 +25 能量與 +2 線索！</div>';
+    gridEl.dataset.renderSig = renderSig;
     return;
   }
 
@@ -1003,6 +1037,7 @@ function renderPhotoWall(room) {
     }
     gridEl.appendChild(card);
   }
+  gridEl.dataset.renderSig = renderSig;
 }
 
 function renderLightboxSocial() {
@@ -1014,7 +1049,18 @@ function renderLightboxSocial() {
     return;
   }
   const me = getActiveMember();
+  const lbSig = buildWorkoutSocialSig(w, me);
+  if (panel.dataset.renderSig === lbSig || isTypingInside(panel)) {
+    return;
+  }
+  const prevInput = panel.querySelector('[data-comment-input]');
+  const draft = prevInput ? prevInput.value : '';
   panel.innerHTML = renderWorkoutSocialHtml(w, me);
+  panel.dataset.renderSig = lbSig;
+  if (draft) {
+    const nextInput = panel.querySelector('[data-comment-input]');
+    if (nextInput) nextInput.value = draft;
+  }
 }
 
 async function handleDeleteWorkout(workoutId) {
@@ -1067,7 +1113,10 @@ function closePhotoLightbox() {
   lb.classList.add('hidden');
   $('lightbox-img').removeAttribute('src');
   const panel = $('lightbox-social');
-  if (panel) panel.innerHTML = '';
+  if (panel) {
+    panel.innerHTML = '';
+    delete panel.dataset.renderSig;
+  }
 }
 
 async function shareWorkoutPhoto(workoutId) {
@@ -1127,6 +1176,10 @@ async function handleWorkoutReact(workoutId, { emoji, comment }) {
       emoji,
       comment,
     });
+    const gridEl = $('photo-wall-grid');
+    if (gridEl) delete gridEl.dataset.renderSig;
+    const lbPanel = $('lightbox-social');
+    if (lbPanel) delete lbPanel.dataset.renderSig;
     applyRoomData(res);
     audio.playCheer();
     if (res.bossDamage?.damage > 0) {
@@ -2738,39 +2791,44 @@ function renderChatSheet(scrollToBottom = false) {
 
   const me = getActiveMember();
   const msgs = state.room.messages || [];
-  listEl.innerHTML = '';
+  const lastMsg = msgs[msgs.length - 1];
+  const chatSig = `${me?.id || ''}|${msgs.length}|${lastMsg?.id || ''}`;
+  if (listEl.dataset.chatSig !== chatSig) {
+    listEl.innerHTML = '';
 
-  if (msgs.length === 0) {
-    listEl.innerHTML =
-      '<div class="feed-item">島嶼聊天室還很安靜，發第一句話讓 3D 角色頭頂冒出對話泡泡吧！</div>';
-  } else {
-    for (const msg of msgs) {
-      const isMine = Boolean(me && msg.memberId === me.id);
-      const styleMeta = getStyleMeta(msg.avatarStyle);
-      const timeStr = formatChatTime(msg.createdAt);
-      const replyHtml = msg.replyToName
-        ? `<span class="chat-reply-tag">@${escapeHtml(msg.replyToName)}</span>`
-        : '';
+    if (msgs.length === 0) {
+      listEl.innerHTML =
+        '<div class="feed-item">島嶼聊天室還很安靜，發第一句話讓 3D 角色頭頂冒出對話泡泡吧！</div>';
+    } else {
+      for (const msg of msgs) {
+        const isMine = Boolean(me && msg.memberId === me.id);
+        const styleMeta = getStyleMeta(msg.avatarStyle);
+        const timeStr = formatChatTime(msg.createdAt);
+        const replyHtml = msg.replyToName
+          ? `<span class="chat-reply-tag">@${escapeHtml(msg.replyToName)}</span>`
+          : '';
 
-      const item = document.createElement('div');
-      item.className = `chat-msg ${isMine ? 'mine' : ''}`;
-      item.innerHTML = `
-        <div class="chat-msg-head">
-          <span class="chat-msg-author">
-            <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(msg.avatarColor || '#38bdf8')};"></span>
-            <span>${styleMeta.icon} ${escapeHtml(msg.memberName || '同伴')}</span>
-          </span>
-          <span class="chat-msg-time">${escapeHtml(timeStr)}</span>
-        </div>
-        <div class="chat-msg-text">${replyHtml}${escapeHtml(msg.text)}</div>
-        ${
-          !isMine
-            ? `<div class="chat-msg-actions"><button type="button" class="chat-reply-btn" data-reply-member="${escapeHtml(msg.memberId)}" data-reply-name="${escapeHtml(msg.memberName || '同伴')}">↩ 回覆</button></div>`
-            : ''
-        }
-      `;
-      listEl.appendChild(item);
+        const item = document.createElement('div');
+        item.className = `chat-msg ${isMine ? 'mine' : ''}`;
+        item.innerHTML = `
+          <div class="chat-msg-head">
+            <span class="chat-msg-author">
+              <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(msg.avatarColor || '#38bdf8')};"></span>
+              <span>${styleMeta.icon} ${escapeHtml(msg.memberName || '同伴')}</span>
+            </span>
+            <span class="chat-msg-time">${escapeHtml(timeStr)}</span>
+          </div>
+          <div class="chat-msg-text">${replyHtml}${escapeHtml(msg.text)}</div>
+          ${
+            !isMine
+              ? `<div class="chat-msg-actions"><button type="button" class="chat-reply-btn" data-reply-member="${escapeHtml(msg.memberId)}" data-reply-name="${escapeHtml(msg.memberName || '同伴')}">↩ 回覆</button></div>`
+              : ''
+          }
+        `;
+        listEl.appendChild(item);
+      }
     }
+    listEl.dataset.chatSig = chatSig;
   }
 
   // Reply banner
@@ -3341,10 +3399,13 @@ function bindEvents() {
       return;
     }
     try {
-      const res = await updateMemberStyle(state.roomCode, me.id, me.avatarStyle || 'explorer', {
-        head: 'santa_hat',
-        back: 'gift_sack',
-        hand: 'candy_cane',
+      const res = await updateMemberStyle(state.roomCode, me.id, {
+        avatarStyle: me.avatarStyle || 'explorer',
+        avatarGear: {
+          head: 'santa_hat',
+          back: 'gift_sack',
+          hand: 'candy_cane',
+        },
       });
       applyRoomData(res);
       audio.playCrystal();
@@ -3873,14 +3934,22 @@ function bindEvents() {
       }
       const reactBtn = e.target.closest('[data-react-workout]');
       if (reactBtn) {
+        e.stopPropagation();
         handleWorkoutReact(reactBtn.dataset.reactWorkout, {
           emoji: reactBtn.dataset.reactEmoji,
         });
         return;
       }
 
+      const commentInput = e.target.closest('[data-comment-input]');
+      if (commentInput) {
+        e.stopPropagation();
+        return;
+      }
+
       const sendBtn = e.target.closest('[data-comment-send]');
       if (sendBtn) {
+        e.stopPropagation();
         const wid = sendBtn.dataset.commentSend;
         const inp = container.querySelector(`[data-comment-input="${CSS.escape(wid)}"]`);
         const text = (inp?.value || '').trim();
@@ -3888,7 +3957,10 @@ function bindEvents() {
           showToast('請先輸入鼓勵留言', 'warn');
           return;
         }
-        if (inp) inp.value = '';
+        if (inp) {
+          inp.value = '';
+          inp.blur();
+        }
         handleWorkoutReact(wid, { comment: text });
         return;
       }
@@ -3904,10 +3976,12 @@ function bindEvents() {
       const inp = e.target.closest('[data-comment-input]');
       if (!inp) return;
       e.preventDefault();
+      e.stopPropagation();
       const wid = inp.dataset.commentInput;
       const text = inp.value.trim();
       if (!text) return;
       inp.value = '';
+      inp.blur();
       handleWorkoutReact(wid, { comment: text });
     });
   }
@@ -4483,10 +4557,16 @@ function bindEvents() {
     }
   });
 
-  // Window Resize
+  // Window Resize (skip WebGL reallocation when mobile virtual keyboard opens on height-only resize)
+  let lastWinWidth = window.innerWidth;
   window.addEventListener('resize', () => {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
+    const activeTag = document.activeElement?.tagName;
+    if ((activeTag === 'INPUT' || activeTag === 'TEXTAREA') && w === lastWinWidth) {
+      return;
+    }
+    lastWinWidth = w;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
