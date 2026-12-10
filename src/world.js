@@ -2564,6 +2564,43 @@ export function createWorld(scene) {
       boxGold.rotation.z = -0.25;
       sackGroup.add(sackBody, sackNeck, boxGreen, boxGold);
       bodyGroup.add(sackGroup);
+    } else if (avatarGear.back === 'snowflake_aura') {
+      // Christmas Aurora Snowflake Halo behind avatar (glowing ice-blue & gold rings + 6 crystals)
+      const snowAuraGroup = new THREE.Group();
+      snowAuraGroup.position.set(0, 1.4, -0.52);
+      const outerIceRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.24, 0.055, 6, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const innerGoldRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.86, 0.04, 6, 18),
+        new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      snowAuraGroup.add(outerIceRing, innerGoldRing);
+      const flakeGeo = new THREE.OctahedronGeometry(0.18, 0);
+      const flakeMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i / 6) * Math.PI * 2;
+        const fl = new THREE.Mesh(flakeGeo, flakeMat);
+        fl.scale.set(0.85, 1.35, 0.45);
+        fl.rotation.z = a;
+        fl.position.set(Math.cos(a) * 1.24, Math.sin(a) * 1.24, 0.06);
+        snowAuraGroup.add(fl);
+      }
+      bodyGroup.add(snowAuraGroup);
+      styleExtras.backAura = snowAuraGroup;
     }
 
     // --- Mix-and-Match 3D Hand Gear (star_staff, sun_blade, gold_dumbbells, lantern) ---

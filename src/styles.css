@@ -2664,3 +2664,109 @@ body.scenic-mode #hud-root .interactive {
   background: linear-gradient(145deg, rgba(127, 29, 29, 0.45), rgba(20, 83, 45, 0.42));
   border: 1px solid rgba(253, 224, 71, 0.42);
 }
+
+.holiday-countdown-line {
+  font-size: 12px;
+  color: #fef9c3;
+  line-height: 1.48;
+  background: rgba(15, 23, 42, 0.36);
+  border: 1px solid rgba(253, 224, 71, 0.25);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.holiday-milestone-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.milestone-pill {
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  padding: 5px 4px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.milestone-pill.done {
+  background: rgba(22, 163, 74, 0.35);
+  border-color: rgba(74, 222, 128, 0.65);
+  color: #bbf7d0;
+}
+
+.holiday-advent-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.advent-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px;
+  min-height: 54px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.48);
+  color: #f8fafc;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.advent-cell:active {
+  transform: scale(0.95);
+}
+
+.advent-cell .adv-date {
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  line-height: 1;
+}
+
+.advent-cell .adv-ico {
+  font-size: 17px;
+  line-height: 1.1;
+}
+
+.advent-cell .adv-tag {
+  font-size: 9px;
+  font-weight: 700;
+  color: #fde68a;
+  line-height: 1;
+}
+
+.advent-cell.grand {
+  border-color: rgba(251, 191, 36, 0.6);
+  background: linear-gradient(145deg, rgba(180, 83, 9, 0.35), rgba(153, 27, 27, 0.35));
+}
+
+.advent-cell.special {
+  border-color: rgba(125, 211, 252, 0.45);
+}
+
+.advent-cell.today {
+  border: 2px solid #fde047;
+  background: linear-gradient(145deg, rgba(220, 38, 38, 0.65), rgba(21, 128, 61, 0.6));
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.45);
+}
+
+.advent-cell.claimed {
+  background: rgba(21, 128, 61, 0.45);
+  border-color: rgba(74, 222, 128, 0.65);
+}
+
+.advent-cell.locked {
+  opacity: 0.7;
+}

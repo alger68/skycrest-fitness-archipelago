@@ -728,15 +728,17 @@
         <!-- Christmas Holiday Special Edition Card -->
         <div id="holiday-event-card" class="card holiday-card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div class="section-label" style="margin:0;color:#fecaca;">🎄 聖誕節限定特別版</div>
+            <div class="section-label" style="margin:0;color:#fecaca;">🎄 聖誕倒數＆節後驚喜日曆（12/10～12/28）</div>
             <span id="holiday-gift-badge" class="mystery-status-pill ready">🎁 今日可領</span>
           </div>
-          <div style="font-size:12px;color:#fef2f2;line-height:1.5;">
-            全島降下 3D 雪花、生命巨樹點亮聖誕星光、聖誕老人雪橇巡航、搭配《Jingle Bells》鈴鐺音樂！還可免費穿戴 <b>🎅 聖誕帽／🎁 禮物袋／🍬 拐杖糖</b>！
+          <div id="holiday-countdown-line" class="holiday-countdown-line">
+            ⏳ 載入今日驚喜中… 每天都能回來拆不同驚喜，一路玩到聖誕節後！
           </div>
+          <div id="holiday-milestone-row" class="holiday-milestone-row"></div>
+          <div id="holiday-advent-grid" class="holiday-advent-grid"></div>
           <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
             <button id="btn-enable-christmas" class="btn btn-sm btn-primary" type="button">🎄 切換聖誕雪夜</button>
-            <button id="btn-claim-holiday-gift" class="btn btn-sm btn-cheer" type="button">🎁 拆樹下禮盒 (+15)</button>
+            <button id="btn-claim-holiday-gift" class="btn btn-sm btn-cheer" type="button">🎁 拆今日驚喜盒</button>
           </div>
           <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
             <button id="btn-equip-santa-set" class="btn btn-sm" type="button">🎅 一鍵換上聖誕套裝</button>

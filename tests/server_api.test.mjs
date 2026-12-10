@@ -116,7 +116,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(body.guardianPet.stageTitle, '🦊 元氣小狐');
 
     // v13 + v14 + v16: Seeded avatarGear on DEMO01 & exported gear lists (incl. legendary + christmas)
-    assert.deepEqual(AVATAR_BACK_GEAR, ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack']);
+    assert.deepEqual(AVATAR_BACK_GEAR, ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura']);
     assert.deepEqual(AVATAR_HAND_GEAR, ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane']);
     assert.deepEqual(AVATAR_HEAD_GEAR, ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat']);
     assert.ok(LEGENDARY_GEAR_RULES && LEGENDARY_GEAR_RULES.phoenix_wings && LEGENDARY_GEAR_RULES.golden_drumstick && LEGENDARY_GEAR_RULES.star_tiara);
@@ -1234,9 +1234,24 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.equal(gift1.status, 200);
     assert.equal(gift1.body.ok, true);
     assert.equal(gift1.body.alreadyClaimed, false);
-    assert.equal(gift1.body.energyGained, 15);
+    assert.ok(gift1.body.energyGained >= 15, 'Advent gift should award >= 15 energy');
     assert.ok(gift1.body.gift && gift1.body.gift.title);
     assert.equal(gift1.body.room.todayHabits.teamHolidayGiftCount, 1);
+    assert.ok(gift1.body.room.holidayAdvent, 'Room should expose holidayAdvent calendar');
+    assert.equal(gift1.body.room.holidayAdvent.calendar.length, 19);
+    assert.equal(gift1.body.room.holidayAdvent.claimedByMember[memberId].length, 1);
+    assert.ok(gift1.body.room.holidayAdvent.totalTeamGifts >= 1);
+
+    // Equip snowflake_aura back gear
+    const auraRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${xmasCode}/members/${memberId}/style`, {
+      method: 'POST',
+      body: JSON.stringify({
+        avatarStyle: 'explorer',
+        avatarGear: { head: 'santa_hat', back: 'snowflake_aura', hand: 'candy_cane' },
+      }),
+    });
+    assert.equal(auraRes.status, 200);
+    assert.equal(auraRes.body.member.avatarGear.back, 'snowflake_aura');
 
     // Duplicate claim same day returns alreadyClaimed: true
     const gift2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${xmasCode}/holiday-gift`, {

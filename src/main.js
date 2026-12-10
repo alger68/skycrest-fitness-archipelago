@@ -86,6 +86,7 @@ const GEAR_BACK_LIST = [
   { id: 'cyber_wings', label: '⚡ 霓虹星翼' },
   { id: 'sakura_aura', label: '🌸 櫻花光環' },
   { id: 'gift_sack', label: '🎁 聖誕禮物袋' },
+  { id: 'snowflake_aura', label: '❄️ 極光雪花光環' },
   { id: 'phoenix_wings', label: '🔥 鳳凰烈焰翼', legendary: true },
 ];
 
@@ -672,6 +673,41 @@ function renderTopHud() {
     $('boss-hud-fill').style.width = `${hpPct.toFixed(1)}%`;
     $('boss-hud-name').textContent = defeated ? `🏆 ${boss.name}` : `👾 ${boss.name}`;
     $('boss-hud-hp').textContent = defeated ? '本週魔王已擊敗！' : `${curHp}/${maxHp} HP`;
+  }
+
+  renderHolidayBanner(room);
+}
+
+function formatHolidayCountdownShort(adv) {
+  if (!adv) return '🎄 聖誕驚喜季';
+  const d = Number(adv.daysUntilChristmas);
+  if (d > 1) return `⏳ 距聖誕還有 ${d} 天`;
+  if (d === 1) return '🌟 明天就是聖誕節！平安夜';
+  if (d === 0) return '🎅 今天是聖誕節！領超級大禮包';
+  if (d >= -3) return `🎉 聖誕後第 ${Math.abs(d)} 天慶典`;
+  return '🎄 聖誕驚喜季';
+}
+
+function renderHolidayBanner(room) {
+  const xmasBannerText = $('holiday-banner-text');
+  if (!xmasBannerText || !room) return;
+  const me = getActiveMember();
+  const isXmas = room.islandTheme === 'christmas';
+  const adv = room.holidayAdvent || {};
+  const habits = room.todayHabits || {};
+  const myHolidayGift = Boolean(
+    me && (habits.holidayGiftByMember?.[me.id] || (adv.claimedByMember?.[me.id] || []).includes(adv.todayKey))
+  );
+  const todayGift = adv.todayGift || { icon: '🎁', title: '今日聖誕驚喜', energy: 15 };
+  const cdText = formatHolidayCountdownShort(adv);
+
+  if (!isXmas) {
+    xmasBannerText.textContent = `${cdText} · 點擊開啟飄雪與「${todayGift.icon} ${todayGift.title}」`;
+  } else if (!myHolidayGift) {
+    xmasBannerText.textContent = `${cdText} · 點此拆今日「${todayGift.icon} ${todayGift.title}」(+${todayGift.energy})`;
+  } else {
+    const myDays = me ? (adv.claimedByMember?.[me.id] || []).length : 0;
+    xmasBannerText.textContent = `🎄 今日已拆「${todayGift.icon}」· 已累積 ${myDays} 天（全隊 ${adv.totalTeamGifts || habits.teamHolidayGiftCount || 0} 份）`;
   }
 }
 
@@ -2641,28 +2677,92 @@ function renderQuestsAndPet() {
     sleepBtn.textContent = mySlept ? '✅ 已領早睡印章' : '🌙 領印章 (+15)';
   }
 
-  // Christmas Holiday Special Edition UI state
+  // Christmas Holiday Special Edition & 19-Day Advent Calendar UI state
   const isXmas = room.islandTheme === 'christmas';
-  const myHolidayGift = Boolean(me && habits.holidayGiftByMember?.[me.id]);
-  const xmasBannerText = $('holiday-banner-text');
-  if (xmasBannerText) {
-    if (!isXmas) {
-      xmasBannerText.textContent = '🎄 聖誕特別版 · 一鍵開啟飄雪與樹下禮盒';
-    } else if (!myHolidayGift) {
-      xmasBannerText.textContent = '🎁 聖誕雪夜進行中 · 點此拆今日樹下禮盒 (+15)';
-    } else {
-      xmasBannerText.textContent = `🎄 聖誕快樂！今日已拆禮盒（全隊 ${habits.teamHolidayGiftCount || 0} 份）`;
-    }
+  const adv = room.holidayAdvent || {};
+  const myDates = me && Array.isArray(adv.claimedByMember?.[me.id]) ? adv.claimedByMember[me.id] : [];
+  const todayKey = adv.todayKey || '';
+  const todayMd = adv.todayMd || '';
+  const myHolidayGift = Boolean(me && (habits.holidayGiftByMember?.[me.id] || (todayKey && myDates.includes(todayKey))));
+  const todayGift = adv.todayGift || { label: '今日', icon: '🎁', title: '聖誕驚喜盒', desc: '拆開驚喜！', energy: 15, bossDamage: 20 };
+
+  renderHolidayBanner(room);
+
+  const countdownEl = $('holiday-countdown-line');
+  if (countdownEl) {
+    const d = Number(adv.daysUntilChristmas);
+    let phaseLabel = '🎄 聖誕驚喜季進行中';
+    if (d > 1) phaseLabel = `⏳ 距離聖誕節還有 <b>${d} 天</b>（持續慶祝到 12/28 節後！）`;
+    else if (d === 1) phaseLabel = '🌟 <b>平安夜倒數！</b>明天 12/25 有聖誕老人超級大禮包！';
+    else if (d === 0) phaseLabel = '🎅 <b>Merry Christmas！</b>今天是聖誕節超級大禮包日！';
+    else if (d >= -3) phaseLabel = `🎉 <b>聖誕節後加碼慶典（第 ${Math.abs(d)} 天）！</b>節後也要開心動起來！`;
+    countdownEl.innerHTML = `
+      <div>${phaseLabel}</div>
+      <div style="margin-top:4px;color:#fef2f2;">
+        今日（${escapeHtml(todayGift.label || '今天')}）：<b>${escapeHtml(todayGift.icon)} ${escapeHtml(todayGift.title)}</b>（+${todayGift.energy} 能量 · ${todayGift.bossDamage} 傷害）
+      </div>
+    `;
   }
+
+  const msRow = $('holiday-milestone-row');
+  if (msRow) {
+    const milestones = Array.isArray(adv.milestones)
+      ? adv.milestones
+      : [
+          { days: 3, icon: '🔔', title: '3天獎勵', bonusEnergy: 30 },
+          { days: 7, icon: '❄️', title: '7天獎勵', bonusEnergy: 60 },
+          { days: 12, icon: '🎅', title: '12天獎勵', bonusEnergy: 100 },
+        ];
+    const myMs = me && Array.isArray(adv.milestonesClaimed?.[me.id]) ? adv.milestonesClaimed[me.id] : [];
+    msRow.innerHTML = milestones
+      .map((ms) => {
+        const done = myDates.length >= ms.days || myMs.includes(ms.days);
+        return `<div class="milestone-pill ${done ? 'done' : ''}" title="${escapeHtml(ms.title)}：累積拆滿 ${ms.days} 天額外 +${ms.bonusEnergy} 能量">${done ? '✅' : ms.icon} 滿${ms.days}天 +${ms.bonusEnergy}</div>`;
+      })
+      .join('');
+  }
+
+  const advGrid = $('holiday-advent-grid');
+  if (advGrid) {
+    const cal = Array.isArray(adv.calendar) ? adv.calendar : [];
+    const claimedMds = new Set(myDates.map((dt) => String(dt).slice(5)));
+    advGrid.innerHTML = cal
+      .map((item) => {
+        const isClaimed = claimedMds.has(item.md);
+        const isToday = item.md === todayMd;
+        const isFuture = todayMd && item.md > todayMd;
+        const cls = [
+          'advent-cell',
+          item.tier || 'normal',
+          isToday ? 'today' : '',
+          isClaimed ? 'claimed' : '',
+          !isToday && !isClaimed && isFuture ? 'locked' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        const tag = isClaimed ? '已拆✓' : isToday ? '今日!' : item.tier === 'grand' ? '大獎★' : `+${item.energy}`;
+        return `
+          <button type="button" class="${cls}" data-advent-md="${escapeHtml(item.md)}" title="${escapeHtml(item.label)} ${escapeHtml(item.title)}">
+            <span class="adv-date">${escapeHtml(item.label)}</span>
+            <span class="adv-ico">${isClaimed ? '✅' : escapeHtml(item.icon)}</span>
+            <span class="adv-tag">${escapeHtml(tag)}</span>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
   const giftBadge = $('holiday-gift-badge');
   if (giftBadge) {
-    giftBadge.textContent = myHolidayGift ? '✅ 今日已拆' : '🎁 今日可領';
+    giftBadge.textContent = myHolidayGift ? `✅ 已拆 ${myDates.length} 天` : '🎁 今日可領';
     giftBadge.className = `mystery-status-pill ${myHolidayGift ? 'locked' : 'ready'}`;
   }
   const giftBtn = $('btn-claim-holiday-gift');
   if (giftBtn) {
     giftBtn.disabled = myHolidayGift;
-    giftBtn.textContent = myHolidayGift ? '✅ 今日已領聖誕祝福' : '🎁 拆樹下禮盒 (+15)';
+    giftBtn.textContent = myHolidayGift
+      ? `✅ 今日已拆（已集 ${myDates.length} 天）`
+      : `🎁 拆 ${todayGift.label || '今日'} 禮盒 (+${todayGift.energy})`;
   }
   const xmasToggleBtn = $('btn-enable-christmas');
   if (xmasToggleBtn) {
@@ -3356,11 +3456,17 @@ async function handleClaimHolidayGift() {
     }
     audio.playCrystal();
     world.triggerFireworks?.();
+    if (res.gift?.tier === 'grand' || res.milestoneUnlocked) {
+      setTimeout(() => world.triggerFireworks?.(), 550);
+    }
     if (res.bossDamage) {
       world.spawnBossDamageNumber?.(res.bossDamage, 'crit');
     }
     const g = res.gift || { icon: '🎁', title: '聖誕護肝祝福', desc: '祝你聖誕快樂！' };
-    showToast(`🎁 拆開禮盒獲得「${g.icon} ${g.title}」（+${res.energyGained} 能量）！${g.desc}`, 'success');
+    const msMsg = res.milestoneUnlocked
+      ? ` 🏆 並達成累積 ${res.milestoneUnlocked.days} 天「${res.milestoneUnlocked.icon} ${res.milestoneUnlocked.title}」額外 +${res.milestoneUnlocked.bonusEnergy} 能量！`
+      : '';
+    showToast(`🎁 [${g.label || '今日'}] 獲得「${g.icon} ${g.title}」（+${res.energyGained} 能量）！${g.desc}${msMsg}`, 'success');
   } catch (err) {
     showToast(`領取聖誕禮盒失敗：${err.message}`, 'warn');
   }
@@ -3392,6 +3498,36 @@ function bindEvents() {
     closeSheets(true);
   });
   $('btn-claim-holiday-gift')?.addEventListener('click', handleClaimHolidayGift);
+  $('holiday-advent-grid')?.addEventListener('click', (e) => {
+    const cell = e.target.closest('[data-advent-md]');
+    if (!cell) return;
+    const md = cell.dataset.adventMd;
+    const adv = state.room?.holidayAdvent;
+    const cal = Array.isArray(adv?.calendar) ? adv.calendar : [];
+    const item = cal.find((x) => x.md === md);
+    if (!item) return;
+
+    const me = getActiveMember();
+    const myDates = me && Array.isArray(adv?.claimedByMember?.[me.id]) ? adv.claimedByMember[me.id] : [];
+    const isClaimed = myDates.some((dt) => String(dt).slice(5) === md);
+    const todayMd = adv?.todayMd || '';
+
+    if (md === todayMd) {
+      if (isClaimed) {
+        showToast(`✅ 今日（${item.label}）已領取「${item.icon} ${item.title}」：${item.desc}`);
+      } else {
+        handleClaimHolidayGift();
+      }
+      return;
+    }
+    if (isClaimed) {
+      showToast(`✅ ${item.label} 已拆開「${item.icon} ${item.title}」（+${item.energy} 能量）：${item.desc}`);
+    } else if (todayMd && md > todayMd) {
+      showToast(`🤫 ${item.label} 驚喜預告：「${item.icon} ${item.title}」（+${item.energy} 能量）！當天記得回來拆喔！`);
+    } else {
+      showToast(`🎄 ${item.label}（${item.icon} ${item.title}）已過期～明天記得回來拆新禮盒，累積滿 3/7/12 天一樣領大獎！`);
+    }
+  });
   $('btn-equip-santa-set')?.addEventListener('click', async () => {
     const me = getActiveMember();
     if (!me) {

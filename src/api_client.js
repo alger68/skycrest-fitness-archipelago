@@ -98,7 +98,7 @@ function computeFeaturedPhoto(workouts) {
   }
   return best;
 }
-export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack'];
+export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura'];
 export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane'];
 export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat'];
 export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas'];
@@ -215,6 +215,93 @@ function getTaipeiDateKey(date = new Date()) {
   const m = String(t.getUTCMonth() + 1).padStart(2, '0');
   const day = String(t.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+export const HOLIDAY_ADVENT_DAYS = [
+  { md: '12-10', label: '12/10', icon: '☕', title: '暖心薑茶祝福', desc: '聖誕倒數起跑！喝杯熱開水暖身、伸展一下肩膀吧！', energy: 15, bossDamage: 20, petXp: 15, ultGain: 8, tier: 'normal' },
+  { md: '12-11', label: '12/11', icon: '🛷', title: '雪橇加速星塵', desc: '踏出穩健的一步，今天散步或慢跑特別輕盈！', energy: 18, bossDamage: 22, petXp: 15, ultGain: 8, tier: 'normal' },
+  { md: '12-12', label: '12/12', icon: '🎊', title: '雙十二活力加碼', desc: '12/12 限定雙倍熱情！跟水果幫隊友互按鼓勵能量爆棚！', energy: 25, bossDamage: 35, petXp: 20, ultGain: 12, tier: 'special' },
+  { md: '12-13', label: '12/13', icon: '🧣', title: '紅圍巾保暖護符', desc: '天冷也要保護好脖子與腰椎，做完運動記得拉筋！', energy: 18, bossDamage: 24, petXp: 15, ultGain: 8, tier: 'normal' },
+  { md: '12-14', label: '12/14', icon: '🍪', title: '手工燕麥能量餅', desc: '補充優質碳水與蛋白質，晚上拒絕高糖宵夜誘惑！', energy: 20, bossDamage: 25, petXp: 18, ultGain: 9, tier: 'normal' },
+  { md: '12-15', label: '12/15', icon: '🔔', title: '聖誕鈴鐺幸運音', desc: '打開背景音樂聽聽《Jingle Bells》，心情跟肝膽一起放鬆！', energy: 20, bossDamage: 25, petXp: 18, ultGain: 9, tier: 'normal' },
+  { md: '12-16', label: '12/16', icon: '🕯️', title: '冬夜燭光許願瓶', desc: '寫一個健康的週末小願望，放進海邊漂流瓶送給夥伴吧！', energy: 22, bossDamage: 28, petXp: 20, ultGain: 10, tier: 'normal' },
+  { md: '12-17', label: '12/17', icon: '🦌', title: '魯道夫領航衝刺', desc: '紅鼻子馴鹿帶隊加速！今天深蹲或開合跳格外帶勁！', energy: 22, bossDamage: 30, petXp: 20, ultGain: 10, tier: 'normal' },
+  { md: '12-18', label: '12/18', icon: '🧤', title: '雪地健走手套禮', desc: '出門多走一站、多爬兩層樓梯，每天一點點最長久！', energy: 22, bossDamage: 30, petXp: 20, ultGain: 10, tier: 'normal' },
+  { md: '12-19', label: '12/19', icon: '🍬', title: '薄荷拐杖糖補給', desc: '甜蜜不爆熱量！幫身邊還沒上線的同伴送個愛心加油！', energy: 24, bossDamage: 32, petXp: 22, ultGain: 12, tier: 'normal' },
+  { md: '12-20', label: '12/20', icon: '🎶', title: '週末聖歌合唱夜', desc: '週末晚上 23 點前上床睡覺，就是送給肝臟最棒的歌！', energy: 26, bossDamage: 36, petXp: 24, ultGain: 12, tier: 'special' },
+  { md: '12-21', label: '12/21', icon: '❄️', title: '冬至極光雪花祭', desc: '冬至長夜極光降臨！暖暖喝溫水、守護獸元氣大增！', energy: 30, bossDamage: 45, petXp: 30, ultGain: 15, tier: 'special' },
+  { md: '12-22', label: '12/22', icon: '🎀', title: '紅絲帶團結徽章', desc: '倒數最後三天！兩位同伴 30 分鐘內接力打卡就觸發合擊！', energy: 25, bossDamage: 35, petXp: 22, ultGain: 12, tier: 'normal' },
+  { md: '12-23', label: '12/23', icon: '🧦', title: '壁爐毛線聖誕襪', desc: '把聖誕襪掛在生命巨樹旁，明天平安夜有星光大禮等著你！', energy: 28, bossDamage: 40, petXp: 25, ultGain: 14, tier: 'normal' },
+  { md: '12-24', label: '12/24', icon: '🌟', title: '平安夜奇蹟星光禮盒', desc: '平安夜快樂！願水果幫每位夥伴都平安健康、一覺好眠！', energy: 45, bossDamage: 60, petXp: 35, ultGain: 20, tier: 'grand' },
+  { md: '12-25', label: '12/25', icon: '🎅', title: '聖誕老人超級大禮包', desc: 'Merry Christmas！聖誕老人親送巨額能量＆魔王重擊大禮！', energy: 80, bossDamage: 120, petXp: 50, ultGain: 35, tier: 'grand' },
+  { md: '12-26', label: '12/26', icon: '🎁', title: 'Boxing Day 節禮日驚喜盒', desc: '聖誕過完狂歡不停歇！節禮日再領加碼好運禮盒！', energy: 50, bossDamage: 65, petXp: 35, ultGain: 20, tier: 'grand' },
+  { md: '12-27', label: '12/27', icon: '🔥', title: '節後甩油暖身祭', desc: '聖誕大餐後動起來代謝最快！輕有氧 15 分鐘就超有感！', energy: 35, bossDamage: 50, petXp: 30, ultGain: 15, tier: 'special' },
+  { md: '12-28', label: '12/28', icon: '🥂', title: '聖誕後完賽大慶典', desc: '一路從倒數堅持到節後！把滿滿健康能量帶往跨年吧！', energy: 45, bossDamage: 60, petXp: 40, ultGain: 25, tier: 'grand' },
+];
+
+export const HOLIDAY_MILESTONES = [
+  { days: 3, icon: '🔔', title: '聖誕小精靈', bonusEnergy: 30, bonusUlt: 10 },
+  { days: 7, icon: '❄️', title: '極光雪花使者', bonusEnergy: 60, bonusUlt: 15 },
+  { days: 12, icon: '🎅', title: '聖誕護肝傳說', bonusEnergy: 100, bonusUlt: 30 },
+];
+
+function ensureHolidayAdvent(room) {
+  if (!room.holidayAdvent || typeof room.holidayAdvent !== 'object') {
+    room.holidayAdvent = { claimedByMember: {}, milestonesClaimed: {} };
+  }
+  if (!room.holidayAdvent.claimedByMember || typeof room.holidayAdvent.claimedByMember !== 'object') {
+    room.holidayAdvent.claimedByMember = {};
+  }
+  if (!room.holidayAdvent.milestonesClaimed || typeof room.holidayAdvent.milestonesClaimed !== 'object') {
+    room.holidayAdvent.milestonesClaimed = {};
+  }
+  return room.holidayAdvent;
+}
+
+function resolveHolidayDayInfo(nowMs = Date.now()) {
+  const todayKey = getTaipeiDateKey(new Date(nowMs));
+  const [yStr, mStr, dStr] = todayKey.split('-');
+  const todayMd = `${mStr}-${dStr}`;
+  const xmasUtc = Date.UTC(Number(yStr), 11, 25);
+  const todayUtc = Date.UTC(Number(yStr), Number(mStr) - 1, Number(dStr));
+  const daysUntilChristmas = Math.round((xmasUtc - todayUtc) / 86400000);
+
+  let phase = 'bonus';
+  if (daysUntilChristmas > 1) phase = 'countdown';
+  else if (daysUntilChristmas === 1) phase = 'eve';
+  else if (daysUntilChristmas === 0) phase = 'christmas';
+  else if (daysUntilChristmas >= -3) phase = 'afterparty';
+
+  let todayGift = HOLIDAY_ADVENT_DAYS.find((d) => d.md === todayMd);
+  if (!todayGift) {
+    const hash = Math.abs(Number(yStr) * 372 + Number(mStr) * 31 + Number(dStr));
+    todayGift = HOLIDAY_ADVENT_DAYS[hash % HOLIDAY_ADVENT_DAYS.length];
+  }
+  return { todayKey, todayMd, daysUntilChristmas, phase, todayGift };
+}
+
+function serializeHolidayAdvent(room, nowMs = Date.now()) {
+  const adv = ensureHolidayAdvent(room);
+  const info = resolveHolidayDayInfo(nowMs);
+  const claimedByMember = {};
+  let totalTeamGifts = 0;
+  for (const [mId, dates] of Object.entries(adv.claimedByMember)) {
+    const clean = Array.isArray(dates) ? [...new Set(dates.map((s) => String(s)))] : [];
+    claimedByMember[mId] = clean;
+    totalTeamGifts += clean.length;
+  }
+  const milestonesClaimed = {};
+  for (const [mId, arr] of Object.entries(adv.milestonesClaimed)) {
+    milestonesClaimed[mId] = Array.isArray(arr) ? arr.map(Number).filter(Number.isFinite) : [];
+  }
+  return {
+    ...info,
+    milestones: HOLIDAY_MILESTONES,
+    calendar: HOLIDAY_ADVENT_DAYS,
+    claimedByMember,
+    milestonesClaimed,
+    totalTeamGifts,
+  };
 }
 
 function ensureRoomPet(room, nowMs = Date.now()) {
@@ -1345,6 +1432,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     classPassives: CLASS_PASSIVES,
     featuredPhoto: computeFeaturedPhoto(workouts),
     todayHabits: serializeTodayHabits(room, nowMs),
+    holidayAdvent: serializeHolidayAdvent(room, nowMs),
     bottles,
     unopenedBottleCount,
     dailyQuests: serializeDailyQuests(room, workouts, cheers, nowMs),
@@ -2967,32 +3055,56 @@ export async function claimHolidayGift(code, memberId = '') {
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       const { today } = ensureTodayHabits(room, nowMs);
+      const adv = ensureHolidayAdvent(room);
+      const { todayKey, todayGift } = resolveHolidayDayInfo(nowMs);
       const actorId = String(memberId || 'guest').trim() || 'guest';
       const member = (room.members || []).find((m) => m.id === actorId) || null;
       const actorName = member ? member.name : '島嶼旅人';
-      if (today.holidayGiftByMember[actorId]) {
+      const prevMemberDates = Array.isArray(adv.claimedByMember[actorId])
+        ? adv.claimedByMember[actorId]
+        : [];
+      if (today.holidayGiftByMember[actorId] || prevMemberDates.includes(todayKey)) {
         return {
           ok: true,
           alreadyClaimed: true,
           energyGained: 0,
           gift: null,
+          milestoneUnlocked: null,
           room: serializeRoom(room, nowMs),
         };
       }
-      const picked = { title: '暖心薑茶祝福', icon: '☕', desc: '聖誕夜也要早點睡、多喝溫水保護肝膽！' };
+      const picked = todayGift;
       today.holidayGiftByMember[actorId] = nowIso;
-      room.teamEnergy = (Number(room.teamEnergy) || 0) + 15;
-      addUltimateGauge(room, 8);
+      adv.claimedByMember[actorId] = [...new Set([...prevMemberDates, todayKey])];
+      const totalDaysClaimed = adv.claimedByMember[actorId].length;
+      const prevMilestones = Array.isArray(adv.milestonesClaimed[actorId])
+        ? adv.milestonesClaimed[actorId]
+        : [];
+      let milestoneUnlocked = null;
+      for (const ms of HOLIDAY_MILESTONES) {
+        if (totalDaysClaimed >= ms.days && !prevMilestones.includes(ms.days)) {
+          milestoneUnlocked = ms;
+          adv.milestonesClaimed[actorId] = [...prevMilestones, ms.days];
+          break;
+        }
+      }
+      const energyGained = picked.energy + (milestoneUnlocked ? milestoneUnlocked.bonusEnergy : 0);
+      const ultGain = picked.ultGain + (milestoneUnlocked ? milestoneUnlocked.bonusUlt : 0);
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
+      addUltimateGauge(room, ultGain);
       const pet = ensureRoomPet(room, nowMs);
-      pet.xp = (Number(pet.xp) || 0) + 15;
+      pet.xp = (Number(pet.xp) || 0) + picked.petXp;
       pet.lastFedAt = nowIso;
       if (!Array.isArray(room.messages)) room.messages = [];
+      const msSuffix = milestoneUnlocked
+        ? ` 🏆 並達成累積 ${milestoneUnlocked.days} 天「${milestoneUnlocked.icon} ${milestoneUnlocked.title}」加碼 +${milestoneUnlocked.bonusEnergy} 能量！`
+        : '';
       room.messages.push({
         id: `msg_${Date.now()}`,
         memberId: member ? member.id : actorId,
         memberName: actorName,
         memberColor: member ? member.color : '#ef4444',
-        text: `🎄 拆開聖誕樹下的禮盒獲得「${picked.icon} ${picked.title}」（+15 能量）！${picked.desc}`,
+        text: `🎄 [${picked.label}] 拆開聖誕驚喜盒獲得「${picked.icon} ${picked.title}」（+${energyGained} 能量）！${picked.desc}${msSuffix}`,
         createdAt: nowIso,
       });
       room.updatedAt = nowIso;
@@ -3000,8 +3112,10 @@ export async function claimHolidayGift(code, memberId = '') {
       return {
         ok: true,
         alreadyClaimed: false,
-        energyGained: 15,
-        bossDamage: 20,
+        energyGained,
+        bossDamage: picked.bossDamage,
+        totalDaysClaimed,
+        milestoneUnlocked,
         gift: picked,
         room: serializeRoom(room, nowMs),
       };
