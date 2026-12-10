@@ -824,7 +824,8 @@ function renderTeamSheet() {
         <button type="button" class="btn btn-sm" data-focus-btn="${escapeHtml(m.id)}">📍 看 3D 頭像</button>
         ${
           !isMe
-            ? `<button type="button" class="btn btn-sm btn-cheer" data-cheer-btn="${escapeHtml(m.id)}">👏 拉他一把 / 送鼓勵</button>`
+            ? `<button type="button" class="btn btn-sm btn-cheer" data-cheer-btn="${escapeHtml(m.id)}">👏 送鼓勵</button>
+               <button type="button" class="btn btn-sm btn-nudge" data-nudge-btn="${escapeHtml(m.id)}">📣 催促梗圖</button>`
             : ''
         }
         ${
@@ -1258,6 +1259,250 @@ function drawRoundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+const CARD_FONT = '-apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+
+const PALETTE_NORMAL = {
+  bgTop: '#244b7a',
+  bgBottom: '#0b152a',
+  card: 'rgba(13, 27, 48, 0.84)',
+  cardBorder: 'rgba(255, 255, 255, 0.18)',
+  accent: '#FFD166',
+  danger: '#FF6B6B',
+  safe: '#4ADE80',
+  textMain: '#FFFFFF',
+  textSub: '#A8C5E0',
+  snow: null,
+};
+
+const PALETTE_XMAS = {
+  bgTop: '#0F3D2E',
+  bgBottom: '#5C1A1A',
+  card: 'rgba(20, 40, 30, 0.86)',
+  cardBorder: 'rgba(255, 215, 130, 0.38)',
+  accent: '#FFD700',
+  danger: '#FF5252',
+  safe: '#69F0AE',
+  textMain: '#FFF8E7',
+  textSub: '#C8E6C9',
+  snow: '#FFFFFF',
+};
+
+const DANGER_ZONE_LINES = [
+  '{name} 正在請客危險區邊緣試探，飲料錢先準備好',
+  '本週墊底：{name}，珍奶基金默默累積中',
+  '{name} 的肝在抗議，錢包在顫抖',
+  '危險區居民 {name}，再不動就要請全隊喝飲料啦',
+  '{name} 距離請客只差一次偷懶',
+];
+
+const NAG_LINES_INACTIVE = [
+  '{name}，你的守護獸已經 {days} 天沒吃飯了，牠看我的眼神都不對了',
+  '報告 {name}：你的肝已連續 {days} 天加班，申請外派運動紓壓',
+  '{name} 你再不出現，{days} 天的灰塵都要幫你打卡了',
+  '緊急通知：{name} 的運動鞋 {days} 天沒出門，正在籌組抗議',
+  '{name}，{days} 天了！沙發跟你說它需要一點個人空間',
+];
+
+const NAG_LINES_BOTTOM = [
+  '{name} 本週墊底中，珍奶基金已默默為你留位',
+  '求救訊號：{name} 的進度條需要人工呼吸，來動一下吧',
+  '{name}，墊底不可怕，可怕的是下週還墊底還要請客',
+  '全隊注意：{name} 正在請客危險區熱身，誰去拉他一把',
+  '{name} 的肝發出求救：只要 10 分鐘，我就原諒你',
+];
+
+const CLOSING_VICTORY = [
+  '本週魔王已討伐，肝臟全員獲救！',
+  '爆肝魔王倒下，今晚可以安心吃宵夜了',
+  '全隊勝利！下週魔王已經在瑟瑟發抖',
+];
+
+const CLOSING_ONGOING = [
+  '魔王還剩一口氣，全隊再補一刀！',
+  '討伐進行中，你的 10 分鐘就是關鍵一擊',
+  '肝膽保衛戰未完待續，明天見！',
+];
+
+function formatCardDate(now = new Date()) {
+  const days = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}.${m}.${d} ${days[now.getDay()]}`;
+}
+
+function drawWrappedText(ctx, text, cx, startY, maxWidth, lineHeight, maxLines = 3, strokeWidth = 0) {
+  const chars = Array.from(String(text || ''));
+  const lines = [];
+  let current = '';
+  for (let i = 0; i < chars.length; i += 1) {
+    const test = current + chars[i];
+    if (ctx.measureText(test).width > maxWidth && current) {
+      lines.push(current);
+      current = chars[i];
+      if (lines.length === maxLines - 1) {
+        const rest = current + chars.slice(i + 1).join('');
+        let clipped = rest;
+        while (clipped.length > 1 && ctx.measureText(`${clipped}…`).width > maxWidth) {
+          clipped = clipped.slice(0, -1);
+        }
+        lines.push(clipped.length < rest.length ? `${clipped}…` : clipped);
+        current = '';
+        break;
+      }
+    } else {
+      current = test;
+    }
+  }
+  if (current) lines.push(current);
+
+  const totalH = (lines.length - 1) * lineHeight;
+  const baseTop = startY - totalH / 2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  lines.forEach((line, idx) => {
+    const ly = baseTop + idx * lineHeight;
+    if (strokeWidth > 0) {
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = strokeWidth;
+      ctx.strokeText(line, cx, ly);
+    }
+    ctx.fillText(line, cx, ly);
+  });
+}
+
+function createHazardPattern(ctx, stripeW = 18) {
+  const p = document.createElement('canvas');
+  p.width = stripeW * 2;
+  p.height = stripeW * 2;
+  const pctx = p.getContext('2d');
+  if (!pctx) return null;
+  pctx.fillStyle = '#141824';
+  pctx.fillRect(0, 0, p.width, p.height);
+  pctx.strokeStyle = '#FFD166';
+  pctx.lineWidth = stripeW * 0.85;
+  for (let offset = -p.width; offset <= p.width * 2; offset += stripeW * 2) {
+    pctx.beginPath();
+    pctx.moveTo(offset, 0);
+    pctx.lineTo(offset + p.height, p.height);
+    pctx.stroke();
+  }
+  return ctx.createPattern(p, 'repeat');
+}
+
+function drawImageCover(ctx, src, dx, dy, dw, dh) {
+  const sw = src?.width || 0;
+  const sh = src?.height || 0;
+  if (!sw || !sh) return false;
+  const targetRatio = dw / dh;
+  const srcRatio = sw / sh;
+  let sx = 0;
+  let sy = 0;
+  let cropW = sw;
+  let cropH = sh;
+  if (srcRatio > targetRatio) {
+    cropW = sh * targetRatio;
+    sx = (sw - cropW) / 2;
+  } else {
+    cropH = sw / targetRatio;
+    sy = (sh - cropH) / 2;
+  }
+  ctx.drawImage(src, sx, sy, cropW, cropH, dx, dy, dw, dh);
+  return true;
+}
+
+function captureLive3DHero() {
+  try {
+    renderer.render(scene, camera);
+    return renderer.domElement;
+  } catch {
+    return null;
+  }
+}
+
+function computeInactiveDays(member) {
+  const ts = member?.lastWorkoutAt ? Date.parse(member.lastWorkoutAt) : NaN;
+  if (Number.isFinite(ts)) {
+    const diffDays = Math.floor((Date.now() - ts) / 86400000);
+    if (diffDays >= 1) return diffDays;
+  }
+  return member?.isStuck || member?.autoStuck || member?.isManualStuck ? 3 : 1;
+}
+
+async function shareOrDownloadCanvas(canvas, filename, shareTitle, successToast) {
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) {
+    showToast('無法生成圖片，請再試一次', 'warn');
+    return;
+  }
+  const file = new File([blob], filename, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ title: shareTitle, files: [file] });
+      showToast(successToast, 'success');
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  showToast('💾 圖片已下載！可直接傳到 LINE 群組', 'success');
+}
+
+const cardPreviewState = {
+  seed: 0,
+  title: '🖼️ 分享圖片預覽',
+  filename: 'skycrest-card.png',
+  shareTitle: '天際健身群島',
+  renderFn: null,
+  canvas: null,
+  objectUrl: null,
+};
+
+function closeCardPreviewModal() {
+  $('card-preview-modal')?.classList.add('hidden');
+  if (cardPreviewState.objectUrl) {
+    URL.revokeObjectURL(cardPreviewState.objectUrl);
+    cardPreviewState.objectUrl = null;
+  }
+  cardPreviewState.renderFn = null;
+  cardPreviewState.canvas = null;
+}
+
+async function refreshCardPreviewCanvas() {
+  if (!cardPreviewState.renderFn) return;
+  const canvas = cardPreviewState.renderFn(cardPreviewState.seed);
+  if (!canvas) return;
+  cardPreviewState.canvas = canvas;
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return;
+  if (cardPreviewState.objectUrl) {
+    URL.revokeObjectURL(cardPreviewState.objectUrl);
+  }
+  const url = URL.createObjectURL(blob);
+  cardPreviewState.objectUrl = url;
+  const img = $('card-preview-img');
+  if (img) img.src = url;
+}
+
+async function openCardPreviewModal({ title, filename, shareTitle, renderFn }) {
+  cardPreviewState.seed = Math.floor(Math.random() * 100);
+  cardPreviewState.title = title;
+  cardPreviewState.filename = filename;
+  cardPreviewState.shareTitle = shareTitle;
+  cardPreviewState.renderFn = renderFn;
+  if ($('card-preview-title')) $('card-preview-title').textContent = title;
+  await refreshCardPreviewCanvas();
+  $('card-preview-modal')?.classList.remove('hidden');
+}
+
 async function generateAndSharePassportCard() {
   const room = state.room;
   const me = getActiveMember();
@@ -1415,10 +1660,9 @@ async function generateAndSharePassportCard() {
   showToast('🪪 已下載個人「搶救肝膽護照」PNG！', 'success');
 }
 
-async function generateAndSharePosterCard() {
+function renderPosterCanvas(seed = 0) {
   const room = state.room;
-  if (!room) return;
-  audio.playUiTap();
+  if (!room) return null;
 
   const W = 720;
   const H = 1280;
@@ -1426,224 +1670,451 @@ async function generateAndSharePosterCard() {
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d');
-  const fontBase = '-apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif';
+  const isXmas = room.islandTheme === 'christmas' || new Date().getMonth() === 11;
+  const pal = isXmas ? PALETTE_XMAS : PALETTE_NORMAL;
 
-  // Aurora night gradient background
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#071024');
-  bg.addColorStop(0.45, '#132448');
-  bg.addColorStop(0.8, '#1d1b44');
-  bg.addColorStop(1, '#081326');
+  // Background gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, pal.bgTop);
+  bg.addColorStop(0.42, pal.bgBottom);
+  bg.addColorStop(1, '#070c18');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle aurora glow orbs
-  const orb1 = ctx.createRadialGradient(140, 220, 10, 140, 220, 260);
-  orb1.addColorStop(0, 'rgba(56, 189, 248, 0.25)');
-  orb1.addColorStop(1, 'rgba(56, 189, 248, 0)');
-  ctx.fillStyle = orb1;
-  ctx.fillRect(0, 0, W, H);
-
-  const orb2 = ctx.createRadialGradient(600, 960, 10, 600, 960, 300);
-  orb2.addColorStop(0, 'rgba(52, 211, 153, 0.22)');
-  orb2.addColorStop(1, 'rgba(52, 211, 153, 0)');
-  ctx.fillStyle = orb2;
-  ctx.fillRect(0, 0, W, H);
-
-  // Starlight dots
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-  for (let i = 0; i < 42; i += 1) {
+  // Festive snow dots or sky stars in top band
+  ctx.fillStyle = pal.snow || 'rgba(255, 255, 255, 0.55)';
+  for (let i = 0; i < 38; i += 1) {
     const sx = (i * 173 + 47) % W;
-    const sy = (i * 251 + 29) % 420;
-    const sr = (i % 3) + 1;
+    const sy = (i * 197 + 19) % 240;
+    const sr = isXmas ? (i % 3) + 1.5 : (i % 2) + 1;
+    ctx.globalAlpha = isXmas ? 0.38 : 0.48;
     ctx.beginPath();
     ctx.arc(sx, sy, sr, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.globalAlpha = 1;
 
-  // Outer frame
-  drawRoundRect(ctx, 28, 28, W - 56, H - 56, 34);
-  ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+  // Outer poster frame
+  drawRoundRect(ctx, 20, 20, W - 40, H - 40, 30);
+  ctx.strokeStyle = pal.cardBorder;
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Header
-  const now = new Date();
-  const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(
-    now.getDate()
-  ).padStart(2, '0')}`;
-  ctx.fillStyle = '#fde68a';
-  ctx.font = `700 22px ${fontBase}`;
-  ctx.textAlign = 'center';
-  ctx.fillText('🏝️ 搶救肝膽大作戰 · 天際健身群島', W / 2, 96);
-
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = `900 42px ${fontBase}`;
-  ctx.fillText(room.name || room.code, W / 2, 154, W - 110);
-
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = `600 20px ${fontBase}`;
-  ctx.fillText(`${dateStr}  ·  房間代碼 ${room.code}`, W / 2, 194);
-
-  // Weekly Boss Card
-  const boss = room.weeklyBoss;
-  drawRoundRect(ctx, 52, 228, W - 104, 210, 24);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-  ctx.fill();
-  ctx.strokeStyle = boss?.defeated ? 'rgba(251, 191, 36, 0.65)' : 'rgba(244, 63, 94, 0.55)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
+  // 1. Top Title Band (Y: 0–116)
   ctx.textAlign = 'left';
-  ctx.fillStyle = boss?.defeated ? '#fde68a' : '#fda4af';
-  ctx.font = `800 22px ${fontBase}`;
-  ctx.fillText(boss?.defeated ? '🏆 本週魔王已討伐！' : '👾 本週爆肝魔王討伐戰', 80, 272);
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = pal.accent;
+  ctx.font = `800 20px ${CARD_FONT}`;
+  ctx.fillText(isXmas ? '🎄 搶救肝膽大作戰 · 聖誕特別季' : '🏝️ 搶救肝膽大作戰 · 天際健身群島', 46, 62);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `900 34px ${fontBase}`;
-  ctx.fillText(boss?.name || '每週魔王', 80, 318);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = pal.textMain;
+  ctx.font = `900 34px ${CARD_FONT}`;
+  ctx.fillText(room.name || room.code, 46, 102, 410);
+  ctx.restore();
+
+  // Right date capsule
+  drawRoundRect(ctx, W - 238, 48, 192, 44, 22);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
+  ctx.fill();
+  ctx.strokeStyle = pal.cardBorder;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = pal.textMain;
+  ctx.font = `700 18px ${CARD_FONT}`;
+  ctx.fillText(formatCardDate(), W - 142, 76);
+
+  // 2. Live 3D WebGL Hero Snapshot (Y: 120–558)
+  const heroX = 40;
+  const heroY = 120;
+  const heroW = W - 80;
+  const heroH = 438;
+  ctx.save();
+  drawRoundRect(ctx, heroX, heroY, heroW, heroH, 26);
+  ctx.clip();
+  const webglCanvas = captureLive3DHero();
+  if (!drawImageCover(ctx, webglCanvas, heroX, heroY, heroW, heroH)) {
+    const fallbackGrad = ctx.createLinearGradient(0, heroY, 0, heroY + heroH);
+    fallbackGrad.addColorStop(0, '#38bdf8');
+    fallbackGrad.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = fallbackGrad;
+    ctx.fillRect(heroX, heroY, heroW, heroH);
+  }
+  const blend = ctx.createLinearGradient(0, heroY + heroH - 96, 0, heroY + heroH);
+  blend.addColorStop(0, 'rgba(7, 12, 24, 0)');
+  blend.addColorStop(1, 'rgba(7, 12, 24, 0.92)');
+  ctx.fillStyle = blend;
+  ctx.fillRect(heroX, heroY + heroH - 96, heroW, 96);
+  ctx.restore();
+
+  drawRoundRect(ctx, heroX, heroY, heroW, heroH, 26);
+  ctx.strokeStyle = pal.cardBorder;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Top-left team energy overlay chip
+  drawRoundRect(ctx, heroX + 14, heroY + 14, 290, 40, 20);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.accent;
+  ctx.font = `800 18px ${CARD_FONT}`;
+  ctx.fillText(`⚡ ${room.teamEnergy || 0} 能量 · 🏝️ ${room.unlockedIslands || 1}/4 島`, heroX + 30, heroY + 40);
+
+  // Bottom-right MVP Crown Badge
+  const boss = room.weeklyBoss;
+  const mvp = [...(boss?.damageByMember || [])].sort((a, b) => (b.damage || 0) - (a.damage || 0))[0];
+  if (mvp && mvp.damage > 0) {
+    drawRoundRect(ctx, heroX + heroW - 256, heroY + heroH - 54, 242, 40, 20);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.textAlign = 'right';
+    ctx.fillStyle = pal.accent;
+    ctx.font = `800 17px ${CARD_FONT}`;
+    ctx.fillText(`👑 MVP ${String(mvp.memberName || '').slice(0, 6)} (${mvp.damage})`, heroX + heroW - 28, heroY + heroH - 28);
+  }
+
+  // 3. Weekly Boss Card (Y: 572–718)
+  const bossY = 572;
+  drawRoundRect(ctx, 40, bossY, W - 80, 146, 22);
+  ctx.fillStyle = pal.card;
+  ctx.fill();
+  ctx.strokeStyle = boss?.defeated ? pal.safe : 'rgba(255, 107, 107, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
   const maxHp = Math.max(1, boss?.maxHp || 1);
   const curHp = Math.max(0, boss?.currentHp ?? 0);
   const hpRatio = boss?.defeated ? 1 : Math.max(0, Math.min(1, curHp / maxHp));
-  drawRoundRect(ctx, 80, 342, W - 160, 22, 11);
+  const dmgPct = boss?.defeated ? 100 : Math.max(0, Math.min(100, Math.round((1 - curHp / maxHp) * 100)));
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = boss?.defeated ? pal.safe : pal.danger;
+  ctx.font = `800 18px ${CARD_FONT}`;
+  ctx.fillText(boss?.defeated ? '🏆 本週魔王討伐成功' : '👾 本週爆肝魔王討伐戰', 64, bossY + 34);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = pal.accent;
+  ctx.font = `900 22px ${CARD_FONT}`;
+  ctx.fillText(boss?.defeated ? '100% 擊破!' : `已討伐 ${dmgPct}%`, W - 64, bossY + 36);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.textMain;
+  ctx.font = `900 28px ${CARD_FONT}`;
+  ctx.fillText(boss?.name || '每週爆肝魔王', 64, bossY + 72, W - 260);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = pal.textSub;
+  ctx.font = `700 17px ${CARD_FONT}`;
+  ctx.fillText(boss?.defeated ? `總輸出 ${boss.totalDamage || maxHp}` : `${curHp} / ${maxHp} HP`, W - 64, bossY + 72);
+
+  // 26px tall boss HP bar
+  drawRoundRect(ctx, 64, bossY + 92, W - 128, 26, 13);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
   ctx.fill();
-  drawRoundRect(ctx, 80, 342, Math.max(22, (W - 160) * hpRatio), 22, 11);
-  const hpGrad = ctx.createLinearGradient(80, 0, W - 80, 0);
+  drawRoundRect(ctx, 64, bossY + 92, Math.max(26, (W - 128) * hpRatio), 26, 13);
+  const hpGrad = ctx.createLinearGradient(64, 0, W - 64, 0);
   hpGrad.addColorStop(0, boss?.defeated ? '#34d399' : '#f43f5e');
   hpGrad.addColorStop(1, boss?.defeated ? '#fbbf24' : '#a855f7');
   ctx.fillStyle = hpGrad;
   ctx.fill();
 
-  const mvp = [...(boss?.damageByMember || [])].sort((a, b) => (b.damage || 0) - (a.damage || 0))[0];
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = `700 20px ${fontBase}`;
-  ctx.fillText(
-    boss?.defeated ? `討伐完成！總輸出 ${boss.totalDamage || maxHp}` : `剩餘血量 ${curHp} / ${maxHp} HP`,
-    80,
-    396
-  );
-  if (mvp && mvp.damage > 0) {
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillText(`👑 MVP：${mvp.memberName} (${mvp.damage})`, W - 80, 396);
-  }
-
-  // 4 Stat Tiles (2x2)
-  const habits = room.todayHabits || {};
-  const pet = room.guardianPet || {};
-  const stats = [
-    { label: '⚡ 團隊總能量', val: `${room.teamEnergy || 0}` },
-    { label: '🏝️ 解鎖浮空島', val: `${room.unlockedIslands || 1} / 4 座` },
-    { label: '🦊 護肝守護獸', val: pet.stageTitle || '元氣小狐' },
-    { label: '💧 今日護肝儀式', val: `${habits.teamWaterTotal || 0}杯水 · ${habits.teamSleepCount || 0}早睡` },
-  ];
-  stats.forEach((st, idx) => {
-    const col = idx % 2;
-    const row = Math.floor(idx / 2);
-    const tx = 52 + col * ((W - 120) / 2 + 16);
-    const ty = 464 + row * 116;
-    const tw = (W - 120) / 2;
-    drawRoundRect(ctx, tx, ty, tw, 100, 20);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = `700 18px ${fontBase}`;
-    ctx.fillText(st.label, tx + 20, ty + 36);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = `900 26px ${fontBase}`;
-    ctx.fillText(st.val, tx + 20, ty + 76, tw - 36);
-  });
-
-  // Top 3 Teammates
+  // 4. Top 3 Teammates (Y: 732–958)
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#7dd3fc';
-  ctx.font = `800 22px ${fontBase}`;
-  ctx.fillText('👥 本週護肝小隊進度榜', 56, 738);
+  ctx.fillStyle = pal.textSub;
+  ctx.font = `800 19px ${CARD_FONT}`;
+  ctx.fillText('👥 本週護肝小隊 Top 3', 44, 752);
 
-  const topMembers = [...(room.members || [])]
+  const members = [...(room.members || [])];
+  const topMembers = [...members]
     .sort((a, b) => (b.weeklyMinutes || 0) - (a.weeklyMinutes || 0))
     .slice(0, 3);
+  const rankIcons = ['🥇', '🥈', '🥉'];
   topMembers.forEach((m, idx) => {
-    const my = 762 + idx * 124;
-    drawRoundRect(ctx, 52, my, W - 104, 106, 20);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+    const my = 766 + idx * 66;
+    drawRoundRect(ctx, 40, my, W - 80, 58, 16);
+    ctx.fillStyle = idx === 0 ? 'rgba(251, 191, 36, 0.14)' : pal.card;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = idx === 0 ? pal.accent : pal.cardBorder;
+    ctx.lineWidth = idx === 0 ? 2 : 1.2;
     ctx.stroke();
 
     const styleMeta = getStyleMeta(m.avatarStyle);
-    const badgeStr = (m.badges || [])
-      .slice(0, 3)
-      .map((b) => b.icon)
-      .join(' ');
+    ctx.fillStyle = m.avatarColor || '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(82, my + 29, 14, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 24px ${fontBase}`;
-    ctx.fillText(`${styleMeta.icon} ${m.name} ${badgeStr}`, 78, my + 40, W - 260);
+    ctx.fillStyle = pal.textMain;
+    ctx.font = `800 20px ${CARD_FONT}`;
+    ctx.fillText(`${rankIcons[idx]} ${styleMeta.icon} ${String(m.name || '').slice(0, 8)}`, 108, my + 36, 260);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = `800 21px ${fontBase}`;
-    ctx.fillText(`🔥 ${m.streakDays || 0} 天 · ${m.weeklyMinutes || 0}/${m.weeklyGoalMins || 120} 分`, W - 78, my + 40);
-
-    const pct = Math.min(1, (m.weeklyMinutes || 0) / Math.max(1, m.weeklyGoalMins || 120));
-    drawRoundRect(ctx, 78, my + 64, W - 156, 16, 8);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.fill();
-    drawRoundRect(ctx, 78, my + 64, Math.max(16, (W - 156) * pct), 16, 8);
-    const mGrad = ctx.createLinearGradient(78, 0, W - 78, 0);
-    mGrad.addColorStop(0, '#38bdf8');
-    mGrad.addColorStop(1, '#34d399');
-    ctx.fillStyle = mGrad;
-    ctx.fill();
+    ctx.fillStyle = idx === 0 ? pal.accent : pal.safe;
+    ctx.font = `800 19px ${CARD_FONT}`;
+    ctx.fillText(`🔥${m.streakDays || 0}天 · ${m.weeklyMinutes || 0}/${m.weeklyGoalMins || 120}分`, W - 60, my + 36);
   });
 
-  // Footer
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = `700 20px ${fontBase}`;
-  ctx.fillText('「每一滴真實的汗水，都在喚醒沉睡的巨樹。」', W / 2, 1174);
-  ctx.fillStyle = '#7dd3fc';
-  ctx.font = `600 18px ${fontBase}`;
-  ctx.fillText(getShareableUrl(), W / 2, 1214, W - 100);
+  // 5. Treat Danger Zone Card (Y: 972–1080)
+  const dangerCandidate = [...members].sort((a, b) => {
+    const aScore = (a.weeklyMinutes || 0) - (a.isStuck || a.autoStuck || a.isManualStuck ? 30 : 0);
+    const bScore = (b.weeklyMinutes || 0) - (b.isStuck || b.autoStuck || b.isManualStuck ? 30 : 0);
+    return aScore - bScore;
+  })[0];
 
-  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
-  if (!blob) {
-    showToast('無法生成戰報圖片', 'warn');
+  const dangerY = 972;
+  const dangerH = 108;
+  const hazardPat = createHazardPattern(ctx, 14);
+  drawRoundRect(ctx, 40, dangerY, W - 80, dangerH, 20);
+  if (hazardPat) {
+    ctx.fillStyle = hazardPat;
+    ctx.fill();
+  }
+  drawRoundRect(ctx, 48, dangerY + 8, W - 96, dangerH - 16, 14);
+  ctx.fillStyle = 'rgba(20, 24, 36, 0.92)';
+  ctx.fill();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#FFD166';
+  ctx.font = `900 19px ${CARD_FONT}`;
+  ctx.fillText('⚠️ 請客危險區警報', 68, dangerY + 38);
+
+  const dangerTemplate = DANGER_ZONE_LINES[seed % DANGER_ZONE_LINES.length];
+  const dangerText = dangerTemplate.replace('{name}', dangerCandidate?.name || '神秘隊友');
+  ctx.fillStyle = '#FFE4E6';
+  ctx.font = `800 22px ${CARD_FONT}`;
+  drawWrappedText(ctx, dangerText, W / 2, dangerY + 72, W - 140, 26, 2, 0);
+
+  // 6. Randomized Closing Quote (Y: 1094–1186)
+  const closingPool = boss?.defeated ? CLOSING_VICTORY : CLOSING_ONGOING;
+  const closingQuote = closingPool[seed % closingPool.length];
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = pal.accent;
+  ctx.font = `900 27px ${CARD_FONT}`;
+  drawWrappedText(ctx, `「${closingQuote}」`, W / 2, 1140, W - 84, 36, 2, 0);
+  ctx.restore();
+
+  // 7. Bottom CTA Bar (Y: 1192–1250)
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = pal.textSub;
+  ctx.font = `700 17px ${CARD_FONT}`;
+  ctx.fillText(`房間代碼 ${room.code}  ·  ${getShareableUrl()}`, W / 2, 1228, W - 80);
+
+  return c;
+}
+
+async function generateAndSharePosterCard() {
+  const room = state.room;
+  if (!room) return;
+  audio.playUiTap();
+  await openCardPreviewModal({
+    title: '🖼️ 9:16 團隊戰報海報',
+    filename: `skycrest-report-${room.code}.png`,
+    shareTitle: `天際健身群島戰報 — ${room.name || room.code}`,
+    renderFn: renderPosterCanvas,
+  });
+}
+
+function renderNudgeCanvas(member, seed = 0) {
+  const room = state.room;
+  const me = getActiveMember();
+  if (!room || !member) return null;
+
+  const W = 900;
+  const H = 900;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  // Dark canvas + 36px 45° yellow-black hazard border pattern
+  ctx.fillStyle = '#141824';
+  ctx.fillRect(0, 0, W, H);
+  const hazardPat = createHazardPattern(ctx, 20);
+  if (hazardPat) {
+    ctx.fillStyle = hazardPat;
+    ctx.fillRect(0, 0, W, H);
+  }
+  drawRoundRect(ctx, 36, 36, W - 72, H - 72, 26);
+  ctx.fillStyle = '#141824';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Subtle radial spotlight behind target portrait
+  const spot = ctx.createRadialGradient(W / 2, 310, 20, W / 2, 310, 320);
+  spot.addColorStop(0, 'rgba(244, 63, 94, 0.24)');
+  spot.addColorStop(0.6, 'rgba(251, 191, 36, 0.08)');
+  spot.addColorStop(1, 'rgba(20, 24, 36, 0)');
+  ctx.fillStyle = spot;
+  ctx.fillRect(36, 36, W - 72, H - 72);
+
+  // Rotated red stamp badge: 偷懶通緝令
+  ctx.save();
+  ctx.translate(215, 130);
+  ctx.rotate((-8 * Math.PI) / 180);
+  drawRoundRect(ctx, -142, -38, 284, 76, 14);
+  ctx.fillStyle = 'rgba(225, 29, 72, 0.2)';
+  ctx.fill();
+  ctx.strokeStyle = '#FF5252';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FF6B6B';
+  ctx.font = `900 36px ${CARD_FONT}`;
+  ctx.fillText('🚨 偷懶通緝令', 0, 2);
+  ctx.restore();
+
+  // Room pill top-right
+  drawRoundRect(ctx, W - 290, 74, 224, 46, 23);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#CBD5E1';
+  ctx.font = `700 20px ${CARD_FONT}`;
+  ctx.fillText(`${room.name || room.code}`, W - 178, 98, 200);
+
+  // Center circular target portrait (diameter 290px)
+  const cx = W / 2;
+  const cy = 310;
+  const radius = 145;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.clip();
+  const webglCanvas = captureLive3DHero();
+  if (drawImageCover(ctx, webglCanvas, cx - radius, cy - radius, radius * 2, radius * 2)) {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  } else {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  }
+  ctx.fillStyle = member.avatarColor || '#38bdf8';
+  ctx.globalAlpha = 0.88;
+  ctx.beginPath();
+  ctx.arc(cx, cy - 12, 86, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = '#FFD166';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+
+  const styleMeta = getStyleMeta(member.avatarStyle);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 84px ${CARD_FONT}`;
+  ctx.fillText(styleMeta.icon || '🏃', cx, cy - 14);
+
+  // Name & inactive pill overlapping bottom of circle
+  const inactiveDays = computeInactiveDays(member);
+  const isInactive = inactiveDays >= 3 || Boolean(member.isStuck || member.autoStuck || member.isManualStuck);
+  drawRoundRect(ctx, cx - 150, cy + 92, 300, 52, 26);
+  ctx.fillStyle = '#0f172a';
+  ctx.fill();
+  ctx.strokeStyle = isInactive ? '#FF5252' : '#FFD166';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `900 26px ${CARD_FONT}`;
+  ctx.fillText(
+    `${String(member.name || '同伴').slice(0, 7)} · ${isInactive ? `${inactiveDays}天未動` : `本週${member.weeklyMinutes || 0}分`}`,
+    cx,
+    cy + 119,
+    272
+  );
+
+  // Guardian Pet mood bubble
+  const petMood =
+    inactiveDays >= 7
+      ? '🦊 守護獸已離家出走（開玩笑的，快回來！）'
+      : inactiveDays >= 5
+        ? '🦊 守護獸已經餓扁了！快來餵能量'
+        : inactiveDays >= 3
+          ? '🦊 守護獸肚子咕嚕叫，有點餓囉'
+          : '🦊 守護獸在等你一起衝進度！';
+  drawRoundRect(ctx, cx - 280, 488, 560, 48, 24);
+  ctx.fillStyle = 'rgba(255, 209, 102, 0.14)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.42)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#FDE68A';
+  ctx.font = `800 22px ${CARD_FONT}`;
+  ctx.fillText(petMood, cx, 513, 520);
+
+  // Giant bold meme headline
+  const pool = isInactive ? NAG_LINES_INACTIVE : NAG_LINES_BOTTOM;
+  const rawLine = pool[seed % pool.length];
+  const headline = rawLine
+    .replace(/\{name\}/g, String(member.name || '同伴').slice(0, 8))
+    .replace(/\{days\}/g, String(inactiveDays));
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#070b14';
+  ctx.font = `900 48px ${CARD_FONT}`;
+  drawWrappedText(ctx, headline, cx, 672, W - 150, 62, 3, 10);
+
+  // Footer
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = `700 20px ${CARD_FONT}`;
+  const senderName = me?.name ? `${me.name}` : '護肝小隊';
+  ctx.fillText(`來自 ${senderName} 的關心 · 天際健身群島 · ${formatCardDate()}`, cx, H - 64, W - 140);
+
+  return c;
+}
+
+function pickNudgeTargetMember(preferredId = null) {
+  const members = [...(state.room?.members || [])];
+  if (!members.length) return null;
+  if (preferredId) {
+    const exact = members.find((m) => m.id === preferredId);
+    if (exact) return exact;
+  }
+  const me = getActiveMember();
+  const others = members.filter((m) => !me || m.id !== me.id);
+  const candidates = others.length ? others : members;
+  candidates.sort((a, b) => {
+    const aStuck = a.isStuck || a.autoStuck || a.isManualStuck ? 1 : 0;
+    const bStuck = b.isStuck || b.autoStuck || b.isManualStuck ? 1 : 0;
+    if (aStuck !== bStuck) return bStuck - aStuck;
+    return (a.weeklyMinutes || 0) - (b.weeklyMinutes || 0);
+  });
+  return candidates[0] || null;
+}
+
+async function generateAndShareNudgeCard(memberId = null) {
+  const room = state.room;
+  const target = pickNudgeTargetMember(memberId);
+  if (!room || !target) {
+    showToast('目前沒有可催促的隊友', 'warn');
     return;
   }
-
-  const file = new File([blob], `skycrest-report-${room.code}.png`, { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({
-        title: `天際健身群島戰報 — ${room.name || room.code}`,
-        files: [file],
-      });
-      showToast('🖼️ 9:16 精美戰報圖已分享！', 'success');
-      return;
-    } catch (err) {
-      if (err?.name === 'AbortError') return;
-    }
-  }
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `skycrest-report-${room.code}.png`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-  showToast('🖼️ 已下載 9:16 精美戰報圖，快傳到 LINE / IG 限動！', 'success');
+  audio.playUiTap();
+  await openCardPreviewModal({
+    title: `📣 催促梗圖 — ${target.name}`,
+    filename: `skycrest-nudge-${target.name || 'friend'}.png`,
+    shareTitle: `天際健身群島催促通知 — ${target.name}`,
+    renderFn: (seed) => renderNudgeCanvas(target, seed),
+  });
 }
 
 function buildShareReportText() {
@@ -3600,7 +4071,27 @@ function bindEvents() {
   $('btn-boss-attack')?.addEventListener('click', () => openSheet('workout'));
   $('btn-boss-poster')?.addEventListener('click', generateAndSharePosterCard);
   $('btn-poster-card')?.addEventListener('click', generateAndSharePosterCard);
+  $('btn-nudge-card')?.addEventListener('click', () => generateAndShareNudgeCard());
   $('btn-passport-card')?.addEventListener('click', generateAndSharePassportCard);
+  $('btn-card-close')?.addEventListener('click', closeCardPreviewModal);
+  $('card-preview-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('card-preview-modal')) closeCardPreviewModal();
+  });
+  $('btn-card-reroll')?.addEventListener('click', async () => {
+    audio.playUiTap();
+    cardPreviewState.seed += 1;
+    await refreshCardPreviewCanvas();
+  });
+  $('btn-card-share')?.addEventListener('click', async () => {
+    if (!cardPreviewState.canvas) return;
+    audio.playUiTap();
+    await shareOrDownloadCanvas(
+      cardPreviewState.canvas,
+      cardPreviewState.filename,
+      cardPreviewState.shareTitle,
+      '📤 圖片已準備好分享到 LINE 群組！'
+    );
+  });
 
   $('btn-fire-ultimate')?.addEventListener('click', async () => {
     const me = getActiveMember();
@@ -4014,6 +4505,11 @@ function bindEvents() {
     const cheerBtn = e.target.closest('[data-cheer-btn]');
     if (cheerBtn) {
       openCheerComposer(cheerBtn.dataset.cheerBtn);
+      return;
+    }
+    const nudgeBtn = e.target.closest('[data-nudge-btn]');
+    if (nudgeBtn) {
+      generateAndShareNudgeCard(nudgeBtn.dataset.nudgeBtn);
       return;
     }
     const focusTarget = e.target.closest('[data-focus-btn], [data-focus-member]');
