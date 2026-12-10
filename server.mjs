@@ -150,10 +150,10 @@ function computeFeaturedPhoto(workouts) {
   }
   return best;
 }
-export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings'];
-export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick'];
-export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara'];
-export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
+export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack'];
+export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane'];
+export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat'];
+export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas'];
 
 export const LEGENDARY_GEAR_RULES = {
   phoenix_wings: {
@@ -213,11 +213,12 @@ function ensureTodayHabits(room, nowMs = Date.now()) {
     room.dailyHabits = {};
   }
   if (!room.dailyHabits[dateKey] || typeof room.dailyHabits[dateKey] !== 'object') {
-    room.dailyHabits[dateKey] = { waterByMember: {}, sleepByMember: {} };
+    room.dailyHabits[dateKey] = { waterByMember: {}, sleepByMember: {}, holidayGiftByMember: {} };
   }
   const today = room.dailyHabits[dateKey];
   if (!today.waterByMember || typeof today.waterByMember !== 'object') today.waterByMember = {};
   if (!today.sleepByMember || typeof today.sleepByMember !== 'object') today.sleepByMember = {};
+  if (!today.holidayGiftByMember || typeof today.holidayGiftByMember !== 'object') today.holidayGiftByMember = {};
   return { dateKey, today };
 }
 
@@ -225,14 +226,18 @@ function serializeTodayHabits(room, nowMs = Date.now()) {
   const { dateKey, today } = ensureTodayHabits(room, nowMs);
   const waterByMember = { ...today.waterByMember };
   const sleepByMember = { ...today.sleepByMember };
+  const holidayGiftByMember = { ...today.holidayGiftByMember };
   const teamWaterTotal = Object.values(waterByMember).reduce((s, n) => s + (Number(n) || 0), 0);
   const teamSleepCount = Object.values(sleepByMember).filter(Boolean).length;
+  const teamHolidayGiftCount = Object.values(holidayGiftByMember).filter(Boolean).length;
   return {
     dateKey,
     waterByMember,
     sleepByMember,
+    holidayGiftByMember,
     teamWaterTotal,
     teamSleepCount,
+    teamHolidayGiftCount,
   };
 }
 
@@ -465,6 +470,14 @@ export const WEEKLY_BOSSES = [
     color: '#06b6d4',
     weaknessExercise: '深蹲',
     taunt: '「才休一天沒關係啦…休三天也沒關係啦…明天一定開始！」',
+  },
+  {
+    id: 'boss_gingerbread',
+    name: '暴走薑餅人王',
+    title: '聖誕大餐與熱可可的甜蜜考驗',
+    color: '#dc2626',
+    weaknessExercise: '有氧',
+    taunt: '「聖誕節就是要吃大餐配甜點！快放下跑鞋來跟我一起發福吧！」',
   },
 ];
 
@@ -2946,6 +2959,88 @@ class RoomStore {
     };
   }
 
+  claimHolidayGift(code, { memberId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const { today } = ensureTodayHabits(room, nowMs);
+    const actorId = String(memberId || 'guest').trim() || 'guest';
+    const member = (room.members || []).find((m) => m.id === actorId) || null;
+    const actorName = member ? member.name : '島嶼旅人';
+
+    if (today.holidayGiftByMember[actorId]) {
+      return {
+        ok: true,
+        alreadyClaimed: true,
+        energyGained: 0,
+        gift: null,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+
+    const HOLIDAY_GIFTS = [
+      { title: '暖心薑茶祝福', icon: '☕', desc: '聖誕夜也要早點睡、多喝溫水保護肝膽！' },
+      { title: '雪橇加速星塵', icon: '🛷', desc: '願你每次踏出步伐都輕盈有活力！' },
+      { title: '聖誕鈴鐺好運', icon: '🔔', desc: '今天動一動，整週神清氣爽不爆肝！' },
+      { title: '拐杖糖甜蜜能量', icon: '🍬', desc: '跟水果幫夥伴一起運動是最棒的聖誕禮物！' },
+      { title: '極光許願水晶', icon: '🌟', desc: '今年最棒的投資，就是健康的身體與好夥伴！' },
+    ];
+    const picked = HOLIDAY_GIFTS[Math.floor(Math.random() * HOLIDAY_GIFTS.length)];
+
+    today.holidayGiftByMember[actorId] = nowIso;
+    const energyGained = 15;
+    room.teamEnergy = (Number(room.teamEnergy) || 0) + energyGained;
+    addUltimateGauge(room, 8);
+    const pet = ensureRoomPet(room, nowMs);
+    pet.xp = (Number(pet.xp) || 0) + 15;
+    pet.lastFedAt = nowIso;
+
+    ensureWeeklyBoss(room, nowMs);
+    let bossDamage = 0;
+    if (room.weeklyBoss && !room.weeklyBoss.defeated) {
+      bossDamage = 20;
+      room.weeklyBoss.totalDamage = (Number(room.weeklyBoss.totalDamage) || 0) + bossDamage;
+      if (member) {
+        if (!room.weeklyBoss.damageMap) room.weeklyBoss.damageMap = {};
+        const prev = room.weeklyBoss.damageMap[member.id] || { name: member.name, color: member.color, damage: 0, hits: 0 };
+        prev.damage += bossDamage;
+        prev.hits += 1;
+        room.weeklyBoss.damageMap[member.id] = prev;
+      }
+      if (room.weeklyBoss.totalDamage >= room.weeklyBoss.maxHp) {
+        room.weeklyBoss.defeated = true;
+        room.weeklyBoss.defeatedAt = nowIso;
+      }
+    }
+
+    if (!Array.isArray(room.messages)) room.messages = [];
+    room.messages.push({
+      id: randomId('msg'),
+      memberId: member ? member.id : actorId,
+      memberName: actorName,
+      memberColor: member ? member.color : '#ef4444',
+      text: `🎄 拆開聖誕樹下的禮盒獲得「${picked.icon} ${picked.title}」（+${energyGained} 能量）！${picked.desc}`,
+      createdAt: nowIso,
+    });
+    if (room.messages.length > 200) {
+      room.messages = room.messages.slice(-200);
+    }
+
+    room.updatedAt = nowIso;
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      alreadyClaimed: false,
+      energyGained,
+      bossDamage,
+      gift: picked,
+      room: serializeRoom(room, nowMs),
+    };
+  }
+
   tossBottle(code, { memberId, message, isAnonymous = false } = {}) {
     const room = this.getRoom(code);
     if (!room) return { error: 'Room not found', status: 404 };
@@ -3421,6 +3516,19 @@ export function createAppServer({
           const code = decodeURIComponent(habitSleepMatch[1]);
           const body = await readJsonBody(req);
           const result = store.claimSleepStamp(code, body);
+          if (result.error) {
+            sendJson(res, result.status || 400, { error: result.error });
+            return;
+          }
+          sendJson(res, 200, result);
+          return;
+        }
+
+        const holidayGiftMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/holiday-gift$/);
+        if (method === 'POST' && holidayGiftMatch) {
+          const code = decodeURIComponent(holidayGiftMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.claimHolidayGift(code, body);
           if (result.error) {
             sendJson(res, result.status || 400, { error: result.error });
             return;

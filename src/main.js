@@ -30,6 +30,7 @@ import {
   LEGENDARY_GEAR_RULES,
   logWaterCup,
   claimSleepStamp,
+  claimHolidayGift,
   tossBottle,
   openBottle,
   CLASS_PASSIVES,
@@ -84,6 +85,7 @@ const GEAR_BACK_LIST = [
   { id: 'royal_cape', label: '🧣 皇家披風' },
   { id: 'cyber_wings', label: '⚡ 霓虹星翼' },
   { id: 'sakura_aura', label: '🌸 櫻花光環' },
+  { id: 'gift_sack', label: '🎁 聖誕禮物袋' },
   { id: 'phoenix_wings', label: '🔥 鳳凰烈焰翼', legendary: true },
 ];
 
@@ -93,6 +95,7 @@ const GEAR_HAND_LIST = [
   { id: 'sun_blade', label: '⚔️ 烈陽聖劍' },
   { id: 'gold_dumbbells', label: '🏋️ 黃金雙啞鈴' },
   { id: 'lantern', label: '🏮 秘境提燈' },
+  { id: 'candy_cane', label: '🍬 巨型拐杖糖' },
   { id: 'golden_drumstick', label: '🍗 黃金雞腿法杖', legendary: true },
 ];
 
@@ -102,6 +105,7 @@ const GEAR_HEAD_LIST = [
   { id: 'star_halo', label: '😇 聖光頭環' },
   { id: 'flower_wreath', label: '💐 精靈花冠' },
   { id: 'cyber_visor', label: '🕶️ 未來光鏡' },
+  { id: 'santa_hat', label: '🎅 聖誕老人帽' },
   { id: 'star_tiara', label: '🌟 星海傳說皇冠', legendary: true },
 ];
 
@@ -114,6 +118,7 @@ const ISLAND_THEME_LIST = [
   { id: 'sakura', icon: '🌸', label: '櫻花溫泉鄉', sub: '粉紅花海・落櫻紛飛' },
   { id: 'glacier', icon: '❄️', label: '極光雪境', sub: '銀白冰原・雪花飄落' },
   { id: 'oasis', icon: '🏜️', label: '黃金沙漠綠洲', sub: '金色沙丘・翠綠湖泊' },
+  { id: 'christmas', icon: '🎄', label: '聖誕雪夜', sub: '3D飄雪・星樹・雪橇' },
 ];
 
 const TREE_STAGES = [
@@ -443,7 +448,7 @@ function applySkyPreset(presetName, silent = false) {
   const meta = SKY_META[applied] || SKY_META.daylight;
   $('sky-icon').textContent = meta.icon;
   $('sky-label').textContent = meta.label;
-  audio.setBgmMood(applied);
+  audio.setBgmMood(state.room?.islandTheme === 'christmas' ? 'christmas' : applied);
   if (!silent) {
     audio.playUiTap();
     showToast(`${meta.icon} 已切換天色：${meta.label}`);
@@ -2583,6 +2588,37 @@ function renderQuestsAndPet() {
     sleepBtn.textContent = mySlept ? '✅ 已領早睡印章' : '🌙 領印章 (+15)';
   }
 
+  // Christmas Holiday Special Edition UI state
+  const isXmas = room.islandTheme === 'christmas';
+  const myHolidayGift = Boolean(me && habits.holidayGiftByMember?.[me.id]);
+  const xmasBannerText = $('holiday-banner-text');
+  if (xmasBannerText) {
+    if (!isXmas) {
+      xmasBannerText.textContent = '🎄 聖誕特別版 · 一鍵開啟飄雪與樹下禮盒';
+    } else if (!myHolidayGift) {
+      xmasBannerText.textContent = '🎁 聖誕雪夜進行中 · 點此拆今日樹下禮盒 (+15)';
+    } else {
+      xmasBannerText.textContent = `🎄 聖誕快樂！今日已拆禮盒（全隊 ${habits.teamHolidayGiftCount || 0} 份）`;
+    }
+  }
+  const giftBadge = $('holiday-gift-badge');
+  if (giftBadge) {
+    giftBadge.textContent = myHolidayGift ? '✅ 今日已拆' : '🎁 今日可領';
+    giftBadge.className = `mystery-status-pill ${myHolidayGift ? 'locked' : 'ready'}`;
+  }
+  const giftBtn = $('btn-claim-holiday-gift');
+  if (giftBtn) {
+    giftBtn.disabled = myHolidayGift;
+    giftBtn.textContent = myHolidayGift ? '✅ 今日已領聖誕祝福' : '🎁 拆樹下禮盒 (+15)';
+  }
+  const xmasToggleBtn = $('btn-enable-christmas');
+  if (xmasToggleBtn) {
+    xmasToggleBtn.textContent = isXmas ? '✨ 已開啟聖誕雪夜' : '🎄 切換聖誕雪夜';
+  }
+  if (isXmas) {
+    audio.setBgmMood('christmas');
+  }
+
   // Beach Drift Bottles
   const bottles = Array.isArray(room.bottles) ? room.bottles : [];
   const unopenedCount = Number(room.unopenedBottleCount || 0);
@@ -3086,6 +3122,7 @@ canvas.addEventListener('pointerup', (e) => {
   const facilityInteractables = world.getFacilityInteractables ? world.getFacilityInteractables() : [];
   const bottleInteractables = world.getBottleInteractables ? world.getBottleInteractables() : [];
   const billboardInteractables = world.getBillboardInteractables ? world.getBillboardInteractables() : [];
+  const holidayGiftInteractables = world.getHolidayGiftInteractables ? world.getHolidayGiftInteractables() : [];
   const hits = raycaster.intersectObjects(
     [
       ...memberInteractables,
@@ -3096,6 +3133,7 @@ canvas.addEventListener('pointerup', (e) => {
       ...facilityInteractables,
       ...bottleInteractables,
       ...billboardInteractables,
+      ...holidayGiftInteractables,
     ],
     true
   );
@@ -3110,6 +3148,7 @@ canvas.addEventListener('pointerup', (e) => {
   let facilityId = null;
   let hitBottle = false;
   let hitBillboard = false;
+  let hitHolidayGift = false;
   while (obj) {
     if (obj.userData?.type === 'member' && obj.userData.memberId) {
       memberId = obj.userData.memberId;
@@ -3141,6 +3180,10 @@ canvas.addEventListener('pointerup', (e) => {
     }
     if (obj.userData?.type === 'billboard') {
       hitBillboard = true;
+      break;
+    }
+    if (obj.userData?.type === 'holiday_gift') {
+      hitHolidayGift = true;
       break;
     }
     obj = obj.parent;
@@ -3219,8 +3262,51 @@ canvas.addEventListener('pointerup', (e) => {
       openSheet('team');
       showToast('📸 上傳運動照並互相按讚留言，就會登上 3D 榮譽打卡看板！');
     }
+  } else if (hitHolidayGift) {
+    handleClaimHolidayGift();
   }
 });
+
+async function handleEnableChristmasMode() {
+  try {
+    world.setIslandTheme?.('christmas');
+    applySkyPreset('starlight', true);
+    audio.setBgmMood('christmas');
+    audio.playCrystal();
+    const res = await updateIslandTheme(state.roomCode, 'christmas', state.activeMemberId || '');
+    applyRoomData(res);
+    world.triggerFireworks?.();
+    showToast('🎄 已開啟聖誕雪夜特別版！飄雪、星光聖誕樹、雪橇與《Jingle Bells》已啟動！', 'success');
+  } catch (err) {
+    showToast(`切換聖誕主題失敗：${err.message}`, 'warn');
+  }
+}
+
+async function handleClaimHolidayGift() {
+  const me = getActiveMember();
+  if (!me) {
+    showToast('請先加入房間才能拆聖誕禮盒喔！', 'warn');
+    openSheet('room');
+    return;
+  }
+  try {
+    const res = await claimHolidayGift(state.roomCode, me.id);
+    applyRoomData(res);
+    if (res.alreadyClaimed) {
+      showToast('🎄 你今天已經拆過聖誕樹下的禮盒囉，明天再來領新祝福！');
+      return;
+    }
+    audio.playCrystal();
+    world.triggerFireworks?.();
+    if (res.bossDamage) {
+      world.spawnBossDamageNumber?.(res.bossDamage, 'crit');
+    }
+    const g = res.gift || { icon: '🎁', title: '聖誕護肝祝福', desc: '祝你聖誕快樂！' };
+    showToast(`🎁 拆開禮盒獲得「${g.icon} ${g.title}」（+${res.energyGained} 能量）！${g.desc}`, 'success');
+  } catch (err) {
+    showToast(`領取聖誕禮盒失敗：${err.message}`, 'warn');
+  }
+}
 
 // ============================================================================
 // Event Bindings
@@ -3235,6 +3321,53 @@ function bindEvents() {
     openSheet('boss');
   });
   $('btn-quests-hud')?.addEventListener('click', () => openSheet('quests'));
+  $('btn-holiday-banner')?.addEventListener('click', () => {
+    if (state.room?.islandTheme !== 'christmas') {
+      handleEnableChristmasMode();
+    } else {
+      state.bossTab = 'quests';
+      openSheet('boss');
+    }
+  });
+  $('btn-enable-christmas')?.addEventListener('click', () => {
+    handleEnableChristmasMode();
+    closeSheets(true);
+  });
+  $('btn-claim-holiday-gift')?.addEventListener('click', handleClaimHolidayGift);
+  $('btn-equip-santa-set')?.addEventListener('click', async () => {
+    const me = getActiveMember();
+    if (!me) {
+      openSheet('room');
+      return;
+    }
+    try {
+      const res = await updateMemberStyle(state.roomCode, me.id, me.avatarStyle || 'explorer', {
+        head: 'santa_hat',
+        back: 'gift_sack',
+        hand: 'candy_cane',
+      });
+      applyRoomData(res);
+      audio.playCrystal();
+      world.triggerAvatarCelebrate?.(me.id);
+      closeSheets(true);
+      showToast('🎅 已一鍵換上「聖誕老人帽＋禮物大袋＋巨型拐杖糖」！', 'success');
+    } catch (err) {
+      showToast(`換裝失敗：${err.message}`, 'warn');
+    }
+  });
+  $('btn-visit-holiday-gift')?.addEventListener('click', () => {
+    if (state.room?.islandTheme !== 'christmas') {
+      handleEnableChristmasMode();
+    }
+    const pos = world.getHolidayGiftPosition?.();
+    if (pos) {
+      player.focusOnPosition(pos);
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    closeSheets(true);
+    showToast('🎄 已飛到星光聖誕樹下！直接點選 3D 禮物盒就能拆禮物喔！');
+  });
   $('tab-boss-raid')?.addEventListener('click', () => switchBossTab('raid'));
   $('tab-boss-quests')?.addEventListener('click', () => switchBossTab('quests'));
   $('btn-boss-attack')?.addEventListener('click', () => openSheet('workout'));
@@ -3470,6 +3603,7 @@ function bindEvents() {
     const themeId = btn.dataset.islandTheme;
     const meta = ISLAND_THEME_LIST.find((t) => t.id === themeId) || ISLAND_THEME_LIST[0];
     world.setIslandTheme?.(themeId);
+    audio.setBgmMood(themeId === 'christmas' ? 'christmas' : state.skyPreset);
     audio.playCrystal();
     try {
       const res = await updateIslandTheme(state.roomCode, themeId, state.activeMemberId || '');

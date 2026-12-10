@@ -11,7 +11,7 @@ import {
 } from './terrain_math.js';
 
 export const SKY_PRESETS = ['daylight', 'sunset', 'starlight'];
-export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
+export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas'];
 
 const THEME_CONFIGS = {
   emerald: {
@@ -60,6 +60,18 @@ const THEME_CONFIGS = {
     oceanDeep: 0x0f766e,
     motesA: 0xfcd34d,
     motesB: 0xfdba74,
+  },
+  christmas: {
+    terrain: [0x0f2c4c, 0xdbeafe, 0xf8fafc, 0xf1f5f9, 0xe2eef8, 0xcbdcf0, 0x94b8db, 0xffffff],
+    skyIslandDeck: 0xf8fafc,
+    skyIslandEmissive: 0x1e3a5f,
+    pineFoliage: 0x15803d,
+    treeCanopy: [0x15803d, 0x16a34a, 0xfef08a],
+    treeEmissive: [0x064e3b, 0x14532d, 0x854d0e],
+    oceanShallow: 0x38bdf8,
+    oceanDeep: 0x0f2557,
+    motesA: 0xfde047,
+    motesB: 0xfca5a5,
   },
 };
 
@@ -2522,6 +2534,36 @@ export function createWorld(scene) {
         return pivot;
       };
       styleExtras.backWings = [makePhoenixWing(-1), makePhoenixWing(1)];
+    } else if (avatarGear.back === 'gift_sack') {
+      // Christmas Holiday Santa Gift Sack overflowing with wrapped presents
+      const sackGroup = new THREE.Group();
+      sackGroup.position.set(0, 1.15, -0.58);
+      const sackMat = new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        emissive: 0x450a0a,
+        emissiveIntensity: 0.25,
+        roughness: 0.65,
+        flatShading: true,
+      });
+      const sackBody = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 1), sackMat);
+      sackBody.scale.set(1.05, 1.18, 0.85);
+      const sackNeck = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.06, 6, 12), goldMat);
+      sackNeck.rotation.x = Math.PI / 2;
+      sackNeck.position.y = 0.52;
+      const boxGreen = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.32, 0.32),
+        new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.45, flatShading: true })
+      );
+      boxGreen.position.set(-0.18, 0.72, -0.04);
+      boxGreen.rotation.z = 0.22;
+      const boxGold = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26, 0.26, 0.26),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.35, roughness: 0.35, flatShading: true })
+      );
+      boxGold.position.set(0.18, 0.68, 0.02);
+      boxGold.rotation.z = -0.25;
+      sackGroup.add(sackBody, sackNeck, boxGreen, boxGold);
+      bodyGroup.add(sackGroup);
     }
 
     // --- Mix-and-Match 3D Hand Gear (star_staff, sun_blade, gold_dumbbells, lantern) ---
@@ -2651,6 +2693,43 @@ export function createWorld(scene) {
       drumGroup.add(boneShaft, knobL, knobR, meat, drumHalo);
       rightArm.add(drumGroup);
       styleExtras.staffCrystal = drumHalo;
+    } else if (avatarGear.hand === 'candy_cane') {
+      // Christmas Holiday Giant Glowing Candy Cane Staff
+      const caneGroup = new THREE.Group();
+      caneGroup.position.set(0.14, -0.14, 0.24);
+      caneGroup.rotation.x = 0.24;
+      const redCaneMat = new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        emissive: 0x991b1b,
+        emissiveIntensity: 0.45,
+        roughness: 0.3,
+        flatShading: true,
+      });
+      const whiteCaneMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xe2e8f0,
+        emissiveIntensity: 0.25,
+        roughness: 0.25,
+        flatShading: true,
+      });
+      for (let s = 0; s < 6; s += 1) {
+        const seg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.075, 0.075, 0.34, 8),
+          s % 2 === 0 ? redCaneMat : whiteCaneMat
+        );
+        seg.position.y = -0.25 + s * 0.34;
+        caneGroup.add(seg);
+      }
+      const hookArc = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.075, 8, 16, Math.PI),
+        redCaneMat
+      );
+      hookArc.position.set(0, 1.62, 0.24);
+      hookArc.rotation.y = Math.PI / 2;
+      const bow = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), goldMat);
+      bow.position.set(0, 1.38, 0.08);
+      caneGroup.add(hookArc, bow);
+      rightArm.add(caneGroup);
     }
 
     // --- Mix-and-Match 3D Head Gear (gold_crown, star_halo, flower_wreath, cyber_visor) ---
@@ -2751,6 +2830,21 @@ export function createWorld(scene) {
       gemR.position.set(0.28, 0.12, 0.36);
       tiaraGroup.add(gemL, gemR);
       bodyGroup.add(tiaraGroup);
+    } else if (avatarGear.head === 'santa_hat') {
+      // Christmas Holiday Classic Red & White Santa Hat with Fluffy Pom-Pom
+      const santaGroup = new THREE.Group();
+      santaGroup.position.y = 2.34;
+      const furMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe2e8f0, emissiveIntensity: 0.2, roughness: 0.85, flatShading: true });
+      const hatRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.3, roughness: 0.65, flatShading: true });
+      const brim = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.13, 8, 16), furMat);
+      brim.rotation.x = Math.PI / 2;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.92, 10), hatRedMat);
+      cone.position.set(0, 0.45, -0.06);
+      cone.rotation.x = -0.26;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), furMat);
+      pom.position.set(0, 0.9, -0.22);
+      santaGroup.add(brim, cone, pom);
+      bodyGroup.add(santaGroup);
     }
 
     // Status ring around feet/waist
@@ -3809,6 +3903,229 @@ export function createWorld(scene) {
     child.userData = { type: 'billboard' };
   });
 
+  // --- Christmas Holiday Special Edition 3D Scene (Snowfall, Star Tree, Clickable Gifts, Flying Santa Sleigh, Snowman) ---
+  const christmasDecorGroup = new THREE.Group();
+  christmasDecorGroup.name = 'ChristmasHolidayDecor';
+  christmasDecorGroup.visible = false;
+  root.add(christmasDecorGroup);
+
+  // 1) Giant Tree Star Topper & Twinkling Holiday Ornaments
+  const xmasTreeOverlay = new THREE.Group();
+  xmasTreeOverlay.position.set(TREE_SITE.x, treeSiteY, TREE_SITE.z);
+  christmasDecorGroup.add(xmasTreeOverlay);
+
+  const starTopMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.5,
+    roughness: 0.15,
+    metalness: 0.6,
+    flatShading: true,
+  });
+  const xmasTreeStar = new THREE.Group();
+  xmasTreeStar.position.set(0, 18.6, 0);
+  const starOctA = new THREE.Mesh(new THREE.OctahedronGeometry(1.45, 0), starTopMat);
+  starOctA.scale.set(1, 1.35, 0.45);
+  const starOctB = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), starTopMat);
+  starOctB.rotation.z = Math.PI / 4;
+  starOctB.scale.set(1.2, 1.2, 0.4);
+  const starHaloRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.1, 0.1, 8, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  xmasTreeStar.add(starOctA, starOctB, starHaloRing);
+  xmasTreeOverlay.add(xmasTreeStar);
+
+  const ornamentColors = [0xef4444, 0xfde047, 0x22c55e, 0x38bdf8, 0xf472b6, 0xf97316];
+  const ornamentGeo = new THREE.SphereGeometry(0.48, 8, 8);
+  const xmasOrnaments = [];
+  for (let i = 0; i < 18; i += 1) {
+    const a = (i / 18) * Math.PI * 2 * 2;
+    const h = 10.6 + (i / 18) * 5.6;
+    const rad = 5.4 - (i / 18) * 2.4;
+    const oMat = new THREE.MeshStandardMaterial({
+      color: ornamentColors[i % ornamentColors.length],
+      emissive: ornamentColors[i % ornamentColors.length],
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+    });
+    const orb = new THREE.Mesh(ornamentGeo, oMat);
+    orb.position.set(Math.cos(a) * rad, h, Math.sin(a) * rad);
+    xmasTreeOverlay.add(orb);
+    xmasOrnaments.push({ mesh: orb, mat: oMat, phase: i * 0.65 });
+  }
+
+  // 2) Clickable Daily Christmas Gift Boxes beneath the Giant Tree
+  const HOLIDAY_GIFT_POS = new THREE.Vector3(TREE_SITE.x - 4.2, treeSiteY + 0.55, TREE_SITE.z + 4.4);
+  const holidayGiftGroup = new THREE.Group();
+  holidayGiftGroup.name = 'ChristmasGiftBox';
+  holidayGiftGroup.position.copy(HOLIDAY_GIFT_POS);
+  christmasDecorGroup.add(holidayGiftGroup);
+
+  const giftRibbonMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.45,
+    roughness: 0.3,
+    metalness: 0.5,
+  });
+  const makeGiftBox = (size, boxColor, x, z, rotY) => {
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(size, size, size),
+      new THREE.MeshStandardMaterial({ color: boxColor, roughness: 0.42, flatShading: true })
+    );
+    box.position.y = size * 0.5;
+    box.castShadow = true;
+    const ribA = new THREE.Mesh(new THREE.BoxGeometry(size * 1.05, size * 1.04, size * 0.2), giftRibbonMat);
+    ribA.position.y = size * 0.5;
+    const ribB = new THREE.Mesh(new THREE.BoxGeometry(size * 0.2, size * 1.04, size * 1.05), giftRibbonMat);
+    ribB.position.y = size * 0.5;
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(size * 0.22, size * 0.06, 6, 12), giftRibbonMat);
+    bow.position.y = size + size * 0.1;
+    g.add(box, ribA, ribB, bow);
+    g.position.set(x, 0, z);
+    g.rotation.y = rotY;
+    return g;
+  };
+  holidayGiftGroup.add(
+    makeGiftBox(1.55, 0xdc2626, 0, 0, 0.25),
+    makeGiftBox(1.15, 0x16a34a, 1.35, 0.45, -0.35),
+    makeGiftBox(0.95, 0x2563eb, -1.15, 0.65, 0.5)
+  );
+  const giftHaloRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.25, 0.09, 6, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  giftHaloRing.rotation.x = Math.PI / 2;
+  giftHaloRing.position.y = 0.25;
+  holidayGiftGroup.add(giftHaloRing);
+  const giftHitMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(2.6, 8, 8),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  giftHitMesh.position.y = 1.0;
+  holidayGiftGroup.add(giftHitMesh);
+  holidayGiftGroup.userData = { type: 'holiday_gift' };
+  holidayGiftGroup.traverse((child) => {
+    child.userData = { type: 'holiday_gift' };
+  });
+
+  // 3) Cheerful 3D Snowman & Candy Canes near Main Plaza
+  const snowmanX = -10;
+  const snowmanZ = 14;
+  const snowmanY = Math.max(getTerrainHeight(snowmanX, snowmanZ), WATER_LEVEL + 0.8);
+  const snowmanGroup = new THREE.Group();
+  snowmanGroup.position.set(snowmanX, snowmanY, snowmanZ);
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8, flatShading: true });
+  const smBase = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 10), snowMat);
+  smBase.position.y = 0.95;
+  const smMid = new THREE.Mesh(new THREE.SphereGeometry(0.82, 10, 10), snowMat);
+  smMid.position.y = 2.35;
+  const smHead = new THREE.Mesh(new THREE.SphereGeometry(0.58, 10, 10), snowMat);
+  smHead.position.y = 3.45;
+  const smScarf = new THREE.Mesh(
+    new THREE.TorusGeometry(0.56, 0.14, 6, 14),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.6 })
+  );
+  smScarf.rotation.x = Math.PI / 2;
+  smScarf.position.y = 2.98;
+  const smNose = new THREE.Mesh(
+    new THREE.ConeGeometry(0.12, 0.55, 6),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 })
+  );
+  smNose.rotation.x = Math.PI / 2;
+  smNose.position.set(0, 3.45, 0.62);
+  const smHatBrim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.68, 0.68, 0.1, 10),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+  );
+  smHatBrim.position.y = 3.96;
+  const smHatTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.45, 0.65, 10),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+  );
+  smHatTop.position.y = 4.32;
+  snowmanGroup.add(smBase, smMid, smHead, smScarf, smNose, smHatBrim, smHatTop);
+  christmasDecorGroup.add(snowmanGroup);
+
+  // 4) Flying 3D Santa Sleigh & Glowing Reindeer Orbiting the Archipelago
+  const santaSleighGroup = new THREE.Group();
+  const sleighRedMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    emissive: 0x7f1d1d,
+    emissiveIntensity: 0.45,
+    roughness: 0.4,
+    flatShading: true,
+  });
+  const sleighGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.65,
+    roughness: 0.25,
+    metalness: 0.7,
+  });
+  const sleighBody = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 3.8), sleighRedMat);
+  const runnerL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 4.8), sleighGoldMat);
+  runnerL.position.set(-1.15, -0.82, 0.2);
+  const runnerR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 4.8), sleighGoldMat);
+  runnerR.position.set(1.15, -0.82, 0.2);
+  const santaBag = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 }));
+  santaBag.position.set(0, 0.85, -0.75);
+  const santaBody = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 8), sleighRedMat);
+  santaBody.position.set(0, 1.05, 0.65);
+  const santaHead = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffedd5 }));
+  santaHead.position.set(0, 1.85, 0.65);
+  const deerMat = new THREE.MeshStandardMaterial({ color: 0x92400e, emissive: 0x451a03, emissiveIntensity: 0.35, flatShading: true });
+  const deerBody = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 1.85), deerMat);
+  deerBody.position.set(0, 0.1, 4.2);
+  const deerHead = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.75), deerMat);
+  deerHead.position.set(0, 0.82, 5.15);
+  const rudolphNose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xff2244 })
+  );
+  rudolphNose.position.set(0, 0.82, 5.62);
+  santaSleighGroup.add(sleighBody, runnerL, runnerR, santaBag, santaBody, santaHead, deerBody, deerHead, rudolphNose);
+  santaSleighGroup.scale.setScalar(1.35);
+  christmasDecorGroup.add(santaSleighGroup);
+
+  // 5) Gentle 3D Falling Snowfall Particle System (420 snowflakes)
+  const SNOW_COUNT = 420;
+  const snowPositions = new Float32Array(SNOW_COUNT * 3);
+  const snowSpeeds = new Float32Array(SNOW_COUNT);
+  const snowPhases = new Float32Array(SNOW_COUNT);
+  for (let i = 0; i < SNOW_COUNT; i += 1) {
+    snowPositions[i * 3] = (Math.random() - 0.5) * 140;
+    snowPositions[i * 3 + 1] = Math.random() * 68;
+    snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 140;
+    snowSpeeds[i] = 2.6 + Math.random() * 3.4;
+    snowPhases[i] = Math.random() * Math.PI * 2;
+  }
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+  const snowMatPoints = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 0.95,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+  });
+  const snowPoints = new THREE.Points(snowGeo, snowMatPoints);
+  christmasDecorGroup.add(snowPoints);
+
   let featuredPhotoKey = '';
 
   function syncFeaturedBillboard(featured) {
@@ -4183,6 +4500,9 @@ export function createWorld(scene) {
     }
     mAttr.needsUpdate = true;
 
+    // 6. Toggle Christmas Holiday 3D decorations & snowfall
+    christmasDecorGroup.visible = validTheme === 'christmas';
+
     return activeIslandTheme;
   }
 
@@ -4515,6 +4835,40 @@ export function createWorld(scene) {
       bottleVisual.rotation.y += safeDt * 0.55;
       bottleSparkleRing.rotation.z += safeDt * 1.4;
       bottleSparkleRing.scale.setScalar(0.92 + Math.sin(t * 3.0) * 0.12);
+    }
+
+    // 5a-3b. Animate Christmas Holiday Scene (Snowfall, Star Topper, Ornaments, Gift Box, Santa Sleigh)
+    if (christmasDecorGroup.visible) {
+      xmasTreeStar.rotation.y += safeDt * 1.1;
+      starHaloRing.scale.setScalar(0.92 + Math.sin(t * 2.8) * 0.14);
+      for (let i = 0; i < xmasOrnaments.length; i += 1) {
+        const o = xmasOrnaments[i];
+        o.mat.emissiveIntensity = 0.55 + (Math.sin(t * 3.2 + o.phase) * 0.5 + 0.5) * 1.15;
+      }
+      giftHaloRing.rotation.z += safeDt * 1.2;
+      giftHaloRing.scale.setScalar(0.94 + Math.sin(t * 2.6) * 0.1);
+      holidayGiftGroup.position.y = HOLIDAY_GIFT_POS.y + Math.sin(t * 2.2) * 0.12;
+
+      const sleighAngle = t * 0.24;
+      const sRad = 48;
+      const sx = Math.cos(sleighAngle) * sRad;
+      const sz = Math.sin(sleighAngle) * sRad;
+      const sy = 33 + Math.sin(t * 1.2) * 2.8;
+      santaSleighGroup.position.set(sx, sy, sz);
+      santaSleighGroup.rotation.y = -sleighAngle;
+      santaSleighGroup.rotation.z = Math.sin(t * 1.6) * 0.08;
+
+      const sPos = snowGeo.attributes.position;
+      for (let i = 0; i < SNOW_COUNT; i += 1) {
+        let syPos = sPos.getY(i) - snowSpeeds[i] * safeDt;
+        const sxPos = sPos.getX(i) + Math.sin(t * 0.9 + snowPhases[i]) * safeDt * 1.3;
+        const szPos = sPos.getZ(i) + Math.cos(t * 0.7 + snowPhases[i]) * safeDt * 1.1;
+        if (syPos < WATER_LEVEL - 1) {
+          syPos = 66 + Math.random() * 6;
+        }
+        sPos.setXYZ(i, sxPos, syPos, szPos);
+      }
+      sPos.needsUpdate = true;
     }
 
     // 5a-4. Miracle Weather: Shooting Stars (starlight preset or boss defeated)
@@ -5057,6 +5411,14 @@ export function createWorld(scene) {
     return photoBillboardGroup.position.clone();
   }
 
+  function getHolidayGiftInteractables() {
+    return christmasDecorGroup.visible ? [holidayGiftGroup] : [];
+  }
+
+  function getHolidayGiftPosition() {
+    return holidayGiftGroup.position.clone();
+  }
+
   function spawnBossDamageNumber(amount, kind = 'normal') {
     if (typeof document === 'undefined') return;
     const dmg = Math.max(1, Math.round(Number(amount) || 0));
@@ -5243,6 +5605,8 @@ export function createWorld(scene) {
     getBottlePosition,
     getBillboardInteractables,
     getBillboardPosition,
+    getHolidayGiftInteractables,
+    getHolidayGiftPosition,
     spawnBossDamageNumber,
     triggerMeteorUltimate,
     triggerFireworks,

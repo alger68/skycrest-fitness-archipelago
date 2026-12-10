@@ -99,6 +99,11 @@
           <span id="quests-dot" class="journal-dot hidden"></span>
         </button>
       </div>
+      <div class="holiday-hud-row">
+        <button id="btn-holiday-banner" class="hud-btn holiday-hud-pill" type="button" title="聖誕節限定特別版">
+          <span id="holiday-banner-text">🎄 聖誕特別版 · 一鍵開啟飄雪與樹下禮盒</span>
+        </button>
+      </div>
     </div>
 
     <!-- Bottom Area -->
@@ -720,6 +725,25 @@
           </div>
         </div>
 
+        <!-- Christmas Holiday Special Edition Card -->
+        <div id="holiday-event-card" class="card holiday-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div class="section-label" style="margin:0;color:#fecaca;">🎄 聖誕節限定特別版</div>
+            <span id="holiday-gift-badge" class="mystery-status-pill ready">🎁 今日可領</span>
+          </div>
+          <div style="font-size:12px;color:#fef2f2;line-height:1.5;">
+            全島降下 3D 雪花、生命巨樹點亮聖誕星光、聖誕老人雪橇巡航、搭配《Jingle Bells》鈴鐺音樂！還可免費穿戴 <b>🎅 聖誕帽／🎁 禮物袋／🍬 拐杖糖</b>！
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+            <button id="btn-enable-christmas" class="btn btn-sm btn-primary" type="button">🎄 切換聖誕雪夜</button>
+            <button id="btn-claim-holiday-gift" class="btn btn-sm btn-cheer" type="button">🎁 拆樹下禮盒 (+15)</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+            <button id="btn-equip-santa-set" class="btn btn-sm" type="button">🎅 一鍵換上聖誕套裝</button>
+            <button id="btn-visit-holiday-gift" class="btn btn-sm" type="button">📍 飛去聖誕樹下</button>
+          </div>
+        </div>
+
         <!-- Daily Liver-Saving Habits: Water & Early Sleep -->
         <div id="habits-card" class="card habits-card">
           <div class="section-label" style="margin:0;">💧 護肝日常儀式（喝水澆巨樹 ＋ 早睡印章）</div>
@@ -814,6 +838,8 @@
       </div>
 
       <div id="chat-stickers" class="chip-row chat-stickers">
+        <button type="button" class="chip" data-sticker="🎄 聖誕快樂！一起動起來！">🎄 聖誕快樂！</button>
+        <button type="button" class="chip" data-sticker="🎁 聖誕禮物送到，護肝加油！">🎁 聖誕加油！</button>
         <button type="button" class="chip" data-sticker="💪 今天動起來！">💪 今天動起來！</button>
         <button type="button" class="chip" data-sticker="🏃 剛動完超爽！">🏃 剛動完超爽！</button>
         <button type="button" class="chip" data-sticker="🆘 快來救我卡關！">🆘 快來救我卡關！</button>

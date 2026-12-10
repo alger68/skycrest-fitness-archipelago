@@ -98,10 +98,10 @@ function computeFeaturedPhoto(workouts) {
   }
   return best;
 }
-export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings'];
-export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick'];
-export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara'];
-export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis'];
+export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack'];
+export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane'];
+export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat'];
+export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas'];
 export const LUCKY_EXERCISES = ['伸展', '走路', '健走', '深蹲', '跑步', '游泳', '自行車', '有氧', '瑜珈', '重訓', '開合跳'];
 
 export const LEGENDARY_GEAR_RULES = {
@@ -164,11 +164,12 @@ function ensureTodayHabits(room, nowMs = Date.now()) {
     room.dailyHabits = {};
   }
   if (!room.dailyHabits[dateKey] || typeof room.dailyHabits[dateKey] !== 'object') {
-    room.dailyHabits[dateKey] = { waterByMember: {}, sleepByMember: {} };
+    room.dailyHabits[dateKey] = { waterByMember: {}, sleepByMember: {}, holidayGiftByMember: {} };
   }
   const today = room.dailyHabits[dateKey];
   if (!today.waterByMember || typeof today.waterByMember !== 'object') today.waterByMember = {};
   if (!today.sleepByMember || typeof today.sleepByMember !== 'object') today.sleepByMember = {};
+  if (!today.holidayGiftByMember || typeof today.holidayGiftByMember !== 'object') today.holidayGiftByMember = {};
   return { dateKey, today };
 }
 
@@ -176,14 +177,18 @@ function serializeTodayHabits(room, nowMs = Date.now()) {
   const { dateKey, today } = ensureTodayHabits(room, nowMs);
   const waterByMember = { ...today.waterByMember };
   const sleepByMember = { ...today.sleepByMember };
+  const holidayGiftByMember = { ...today.holidayGiftByMember };
   const teamWaterTotal = Object.values(waterByMember).reduce((s, n) => s + (Number(n) || 0), 0);
   const teamSleepCount = Object.values(sleepByMember).filter(Boolean).length;
+  const teamHolidayGiftCount = Object.values(holidayGiftByMember).filter(Boolean).length;
   return {
     dateKey,
     waterByMember,
     sleepByMember,
+    holidayGiftByMember,
     teamWaterTotal,
     teamSleepCount,
+    teamHolidayGiftCount,
   };
 }
 
@@ -425,6 +430,14 @@ const WEEKLY_BOSSES = [
     color: '#06b6d4',
     weaknessExercise: '深蹲',
     taunt: '「才休一天沒關係啦…休三天也沒關係啦…明天一定開始！」',
+  },
+  {
+    id: 'boss_gingerbread',
+    name: '暴走薑餅人王',
+    title: '聖誕大餐與熱可可的甜蜜考驗',
+    color: '#dc2626',
+    weaknessExercise: '有氧',
+    taunt: '「聖誕節就是要吃大餐配甜點！快放下跑鞋來跟我一起發福吧！」',
   },
 ];
 
@@ -2929,6 +2942,67 @@ export async function claimSleepStamp(code, memberId = '') {
         ok: true,
         alreadyClaimed: false,
         energyGained: 15,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+  );
+}
+
+export async function claimHolidayGift(code, memberId = '') {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/holiday-gift`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ memberId }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const { today } = ensureTodayHabits(room, nowMs);
+      const actorId = String(memberId || 'guest').trim() || 'guest';
+      const member = (room.members || []).find((m) => m.id === actorId) || null;
+      const actorName = member ? member.name : '島嶼旅人';
+      if (today.holidayGiftByMember[actorId]) {
+        return {
+          ok: true,
+          alreadyClaimed: true,
+          energyGained: 0,
+          gift: null,
+          room: serializeRoom(room, nowMs),
+        };
+      }
+      const picked = { title: '暖心薑茶祝福', icon: '☕', desc: '聖誕夜也要早點睡、多喝溫水保護肝膽！' };
+      today.holidayGiftByMember[actorId] = nowIso;
+      room.teamEnergy = (Number(room.teamEnergy) || 0) + 15;
+      addUltimateGauge(room, 8);
+      const pet = ensureRoomPet(room, nowMs);
+      pet.xp = (Number(pet.xp) || 0) + 15;
+      pet.lastFedAt = nowIso;
+      if (!Array.isArray(room.messages)) room.messages = [];
+      room.messages.push({
+        id: `msg_${Date.now()}`,
+        memberId: member ? member.id : actorId,
+        memberName: actorName,
+        memberColor: member ? member.color : '#ef4444',
+        text: `🎄 拆開聖誕樹下的禮盒獲得「${picked.icon} ${picked.title}」（+15 能量）！${picked.desc}`,
+        createdAt: nowIso,
+      });
+      room.updatedAt = nowIso;
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        alreadyClaimed: false,
+        energyGained: 15,
+        bossDamage: 20,
+        gift: picked,
         room: serializeRoom(room, nowMs),
       };
     }

@@ -106,8 +106,8 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(ming.badges.some((b) => b.id === 'captain'), 'DEMO01 admin 阿明 should have captain badge');
     assert.ok(ming.badges.some((b) => b.id === 'mvp'), 'DEMO01 top damage dealer 阿明 should have mvp badge');
 
-    // v10: Island theme default on DEMO01
-    assert.deepEqual(ISLAND_THEMES, ['emerald', 'sakura', 'glacier', 'oasis']);
+    // v10 + v16: Island theme default on DEMO01 (incl. christmas)
+    assert.deepEqual(ISLAND_THEMES, ['emerald', 'sakura', 'glacier', 'oasis', 'christmas']);
     assert.equal(body.islandTheme, 'emerald', 'DEMO01 should default islandTheme to emerald');
 
     // v11: Daily Quests & Guardian Spirit Pet on DEMO01
@@ -115,10 +115,10 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(body.guardianPet && body.guardianPet.stage === 2, 'DEMO01 guardianPet should start at Stage 2');
     assert.equal(body.guardianPet.stageTitle, '🦊 元氣小狐');
 
-    // v13 + v14: Seeded avatarGear on DEMO01 & exported gear lists (incl. legendary)
-    assert.deepEqual(AVATAR_BACK_GEAR, ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings']);
-    assert.deepEqual(AVATAR_HAND_GEAR, ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick']);
-    assert.deepEqual(AVATAR_HEAD_GEAR, ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara']);
+    // v13 + v14 + v16: Seeded avatarGear on DEMO01 & exported gear lists (incl. legendary + christmas)
+    assert.deepEqual(AVATAR_BACK_GEAR, ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack']);
+    assert.deepEqual(AVATAR_HAND_GEAR, ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane']);
+    assert.deepEqual(AVATAR_HEAD_GEAR, ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat']);
     assert.ok(LEGENDARY_GEAR_RULES && LEGENDARY_GEAR_RULES.phoenix_wings && LEGENDARY_GEAR_RULES.golden_drumstick && LEGENDARY_GEAR_RULES.star_tiara);
     for (const m of body.members) {
       assert.ok(m.avatarGear && AVATAR_BACK_GEAR.includes(m.avatarGear.back));
@@ -1191,5 +1191,60 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       ultRes.body.room.messages.some((m) => typeof m.text === 'string' && m.text.includes('天際流星破')),
       'Ultimate strike should append a chat announcement'
     );
+  });
+
+  // 25. v16: Christmas Holiday Special Edition (theme, free Santa gear, daily gift box)
+  await t.test('v16 Christmas edition supports christmas theme, santa gear set, and daily holiday gift claim', async () => {
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ roomName: '聖誕測試房', memberName: '聖誕水果', avatarStyle: 'explorer' }),
+    });
+    assert.equal(createRes.status, 201);
+    const xmasCode = createRes.body.room.code;
+    const memberId = createRes.body.member.id;
+
+    // Switch to christmas theme
+    const themeRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${xmasCode}/theme`, {
+      method: 'POST',
+      body: JSON.stringify({ islandTheme: 'christmas', memberId }),
+    });
+    assert.equal(themeRes.status, 200);
+    assert.equal(themeRes.body.islandTheme, 'christmas');
+
+    // Equip Christmas limited gear (free holiday unlock)
+    const gearRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${xmasCode}/members/${memberId}/style`, {
+      method: 'POST',
+      body: JSON.stringify({
+        avatarStyle: 'explorer',
+        avatarGear: { head: 'santa_hat', back: 'gift_sack', hand: 'candy_cane' },
+      }),
+    });
+    assert.equal(gearRes.status, 200);
+    assert.deepEqual(gearRes.body.member.avatarGear, {
+      head: 'santa_hat',
+      back: 'gift_sack',
+      hand: 'candy_cane',
+    });
+
+    // Claim daily Christmas gift box
+    const gift1 = await jsonRequest(ctx.baseUrl, `/api/rooms/${xmasCode}/holiday-gift`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId }),
+    });
+    assert.equal(gift1.status, 200);
+    assert.equal(gift1.body.ok, true);
+    assert.equal(gift1.body.alreadyClaimed, false);
+    assert.equal(gift1.body.energyGained, 15);
+    assert.ok(gift1.body.gift && gift1.body.gift.title);
+    assert.equal(gift1.body.room.todayHabits.teamHolidayGiftCount, 1);
+
+    // Duplicate claim same day returns alreadyClaimed: true
+    const gift2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${xmasCode}/holiday-gift`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId }),
+    });
+    assert.equal(gift2.status, 200);
+    assert.equal(gift2.body.alreadyClaimed, true);
+    assert.equal(gift2.body.energyGained, 0);
   });
 });
