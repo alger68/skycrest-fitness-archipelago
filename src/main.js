@@ -62,7 +62,56 @@ const CAM_EX_LABELS = {
   squat: '深蹲',
   jumping_jack: '開合跳',
   arm_raise: '雙手上舉',
+  neck_stretch: '肩頸伸展',
+  march: '原地踏步',
 };
+
+const ISLAND_EASTER_LINES = {
+  pet: [
+    '主人～今天喝水了沒？我盯著你喔，杯子拿起來',
+    '加班加到狐狸都心疼，起來伸個懶腰好不好',
+    '摸摸我可以，熬夜不行，這是護肝守護狐的規矩',
+    '你的肝在偷偷跟我告狀，說它想下班休息了',
+    '今天運動了嗎？沒有的話我就要開始碎碎念了',
+    '乖，喝口水再繼續拚，我陪你一起守護肝臟',
+  ],
+  boss: [
+    '哼，就憑你們也想打敗我？先去睡飽再來吧',
+    '來啊，今晚陪我一起熬夜加班，保證超刺激',
+    '沙發那麼舒服，幹嘛跟我過不去，躺下吧',
+    '我才沒有在怕，你們的連勝遲早會斷在我手上',
+    '手搖全糖加珍珠，不來一杯對得起自己嗎',
+    '打我之前先問問你的肝，它說它想投降了',
+  ],
+  facility: [
+    '營火燒得正旺，今晚的疲勞就先放這裡烤一烤',
+    '溫泉泡下去，加班的怨氣都跟著蒸氣飄走了',
+    '秘境小歇站：社畜專屬，躺五分鐘不算偷懶',
+    '在這裡深呼吸，明天的會議我們明天再煩惱',
+    '星空這麼美，不打卡紀錄一下對得起這片夜嗎',
+    '休息是為了走更遠的路，肝臟表示非常同意',
+  ],
+  teammate: [
+    '嗨！今天也準時上島，你的連勝我幫你盯著',
+    '剛才那組深蹲超帥，我在旁邊都看呆了',
+    '下班一起伸展十分鐘，肩頸僵硬退散退散',
+    '你今天打魔王的傷害爆表，全隊都靠你了',
+    '走啦走啦，喝水時間到，我陪你一起去裝水',
+    '這週你超拚的，頒獎典禮我先幫你留個位子',
+  ],
+};
+
+const lastEasterIdx = {};
+function pickEasterLine(category) {
+  const pool = ISLAND_EASTER_LINES[category] || ISLAND_EASTER_LINES.pet;
+  if (!pool.length) return '';
+  let idx = Math.floor(Math.random() * pool.length);
+  if (pool.length > 1 && idx === lastEasterIdx[category]) {
+    idx = (idx + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
+  }
+  lastEasterIdx[category] = idx;
+  return pool[idx];
+}
 
 const CHEER_COLORS = {
   '💪': '#38bdf8',
@@ -766,9 +815,41 @@ function renderHolidayBanner(room) {
 // ============================================================================
 // Sheet 1: Team Progress & Stuck Board
 // ============================================================================
+function renderWeeklyAwards(room) {
+  const card = $('weekly-awards-card');
+  const grid = $('weekly-awards-grid');
+  if (!card || !grid) return;
+
+  const awards = Array.isArray(room?.weeklyAwards) ? room.weeklyAwards : [];
+  if (awards.length === 0) {
+    card.classList.add('hidden');
+    grid.innerHTML = '';
+    return;
+  }
+
+  card.classList.remove('hidden');
+  grid.innerHTML = awards
+    .map(
+      (a) => `
+      <div class="award-tile" title="${escapeHtml(a.subtitle || '')}">
+        <div class="award-tile-top">
+          <span class="award-tile-title">${escapeHtml(a.icon || '🏆')} ${escapeHtml(a.title || '')}</span>
+          <span class="award-tile-metric">${escapeHtml(a.metricText || '')}</span>
+        </div>
+        <div class="award-tile-winner">
+          <span class="award-winner-dot" style="background:${escapeHtml(a.winnerColor || '#38bdf8')};"></span>
+          <span>${escapeHtml(a.winnerName || '夥伴')}</span>
+        </div>
+        <div class="award-tile-quote">${escapeHtml(a.quote || '')}</div>
+      </div>`
+    )
+    .join('');
+}
+
 function renderTeamSheet() {
   const room = state.room;
   if (!room) return;
+  renderWeeklyAwards(room);
   const me = getActiveMember();
 
   // My status card
@@ -1226,7 +1307,7 @@ async function shareWorkoutPhoto(workoutId) {
 
     if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({
-        title: '天際健身群島 · 運動打卡照',
+        title: '上島啦 · 運動打卡照',
         text: shareText,
         files: [file],
       });
@@ -1502,7 +1583,7 @@ const cardPreviewState = {
   seed: 0,
   title: '🖼️ 分享圖片預覽',
   filename: 'skycrest-card.png',
-  shareTitle: '天際健身群島',
+  shareTitle: '上島啦',
   renderFn: null,
   canvas: null,
   objectUrl: null,
@@ -1747,7 +1828,7 @@ function renderPosterCanvas(seed = 0) {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = pal.accent;
   ctx.font = `800 20px ${CARD_FONT}`;
-  ctx.fillText(isXmas ? '🎄 搶救肝膽大作戰 · 聖誕特別季' : '🏝️ 搶救肝膽大作戰 · 天際健身群島', 46, 62);
+  ctx.fillText(isXmas ? '🎄 上島啦 · 聖誕跨年特別季' : '🏝️ 上島啦 · 搶救肝膽大作戰', 46, 62);
 
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
@@ -1874,6 +1955,11 @@ function renderPosterCanvas(seed = 0) {
   ctx.fillText('👥 本週護肝小隊 Top 3', 44, 752);
 
   const members = [...(room.members || [])];
+  const awardsList = Array.isArray(room.weeklyAwards) ? room.weeklyAwards : [];
+  const awardByWinner = {};
+  for (const a of awardsList) {
+    if (a?.winnerId && !awardByWinner[a.winnerId]) awardByWinner[a.winnerId] = a;
+  }
   const topMembers = [...members]
     .sort((a, b) => (b.weeklyMinutes || 0) - (a.weeklyMinutes || 0))
     .slice(0, 3);
@@ -1893,14 +1979,19 @@ function renderPosterCanvas(seed = 0) {
     ctx.arc(82, my + 29, 14, 0, Math.PI * 2);
     ctx.fill();
 
+    const winAward = awardByWinner[m.id];
+    const nameLabel = winAward
+      ? `${rankIcons[idx]} ${styleMeta.icon} ${String(m.name || '').slice(0, 6)} · ${winAward.icon}${winAward.title}`
+      : `${rankIcons[idx]} ${styleMeta.icon} ${String(m.name || '').slice(0, 8)}`;
+
     ctx.textAlign = 'left';
     ctx.fillStyle = pal.textMain;
-    ctx.font = `800 20px ${CARD_FONT}`;
-    ctx.fillText(`${rankIcons[idx]} ${styleMeta.icon} ${String(m.name || '').slice(0, 8)}`, 108, my + 36, 260);
+    ctx.font = `800 19px ${CARD_FONT}`;
+    ctx.fillText(nameLabel, 108, my + 36, 315);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = idx === 0 ? pal.accent : pal.safe;
-    ctx.font = `800 19px ${CARD_FONT}`;
+    ctx.font = `800 18px ${CARD_FONT}`;
     ctx.fillText(`🔥${m.streakDays || 0}天 · ${m.weeklyMinutes || 0}/${m.weeklyGoalMins || 120}分`, W - 60, my + 36);
   });
 
@@ -1962,7 +2053,7 @@ async function generateAndSharePosterCard() {
   await openCardPreviewModal({
     title: '🖼️ 9:16 團隊戰報海報',
     filename: `skycrest-report-${room.code}.png`,
-    shareTitle: `天際健身群島戰報 — ${room.name || room.code}`,
+    shareTitle: `上島啦戰報 — ${room.name || room.code}`,
     renderFn: renderPosterCanvas,
   });
 }
@@ -2119,7 +2210,7 @@ function renderNudgeCanvas(member, seed = 0) {
   ctx.fillStyle = '#94A3B8';
   ctx.font = `700 20px ${CARD_FONT}`;
   const senderName = me?.name ? `${me.name}` : '護肝小隊';
-  ctx.fillText(`來自 ${senderName} 的關心 · 天際健身群島 · ${formatCardDate()}`, cx, H - 64, W - 140);
+  ctx.fillText(`來自 ${senderName} 的關心 · 上島啦 · ${formatCardDate()}`, cx, H - 64, W - 140);
 
   return c;
 }
@@ -2154,7 +2245,7 @@ async function generateAndShareNudgeCard(memberId = null) {
   await openCardPreviewModal({
     title: `📣 催促梗圖 — ${target.name}`,
     filename: `skycrest-nudge-${target.name || 'friend'}.png`,
-    shareTitle: `天際健身群島催促通知 — ${target.name}`,
+    shareTitle: `上島啦催促通知 — ${target.name}`,
     renderFn: (seed) => renderNudgeCanvas(target, seed),
   });
 }
@@ -2288,6 +2379,153 @@ function renderNewYearWishCardCanvas(seed = 0) {
   return c;
 }
 
+const AWARDS_CARD_QUOTES = [
+  '本週的肝，靠運動續命成功，下週繼續跟魔王拚了',
+  '加班可以輸，護肝不能輸，這座獎盃是我們拚來的',
+  '別人領年終，我們領健康，這筆投資報酬率最高',
+  '汗水不會背叛你，沙發才是本週最大的敵人',
+  '這週沒被魔王打趴，明天開會我們也能站著進去',
+  '護肝不是口號，是我們每天打卡打出來的江山',
+];
+
+function renderWeeklyAwardsCanvas(seed = 0) {
+  const room = state.room;
+  if (!room) return null;
+
+  const W = 720;
+  const H = 1280;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#1e1b4b');
+  bg.addColorStop(0.45, '#172554');
+  bg.addColorStop(1, '#090d1a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  drawRoundRect(ctx, 20, 20, W - 40, H - 40, 30);
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.52)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Header
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fde047';
+  ctx.font = `800 21px ${CARD_FONT}`;
+  ctx.fillText('🏆 WEEKLY LIVER-SAVING AWARDS 🏆', W / 2, 66);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `900 34px ${CARD_FONT}`;
+  ctx.fillText(`${room.name || room.code} · 本週護肝頒獎典禮`, W / 2, 110, W - 88);
+
+  // Live 3D Hero Banner
+  const hx = 42;
+  const hy = 134;
+  const hw = W - 84;
+  const hh = 232;
+  ctx.save();
+  drawRoundRect(ctx, hx, hy, hw, hh, 22);
+  ctx.clip();
+  const webglCanvas = captureLive3DHero();
+  if (!drawImageCover(ctx, webglCanvas, hx, hy, hw, hh)) {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(hx, hy, hw, hh);
+  }
+  const grad = ctx.createLinearGradient(0, hy + hh - 72, 0, hy + hh);
+  grad.addColorStop(0, 'rgba(9, 13, 26, 0)');
+  grad.addColorStop(1, 'rgba(9, 13, 26, 0.92)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(hx, hy + hh - 72, hw, 72);
+  ctx.restore();
+  drawRoundRect(ctx, hx, hy, hw, hh, 22);
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  drawRoundRect(ctx, hx + 14, hy + 14, 248, 36, 18);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+  ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fde047';
+  ctx.font = `800 16px ${CARD_FONT}`;
+  ctx.fillText('✨ 護肝金像獎 · 榮耀時刻', hx + 28, hy + 38);
+
+  const awards = (room.weeklyAwards || []).slice(0, 5);
+  if (awards.length === 0) {
+    drawRoundRect(ctx, 42, 410, W - 84, 150, 20);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = `800 24px ${CARD_FONT}`;
+    ctx.fillText('本週剛開局！快打卡搶下第一座護肝獎盃！', W / 2, 492, W - 120);
+  } else {
+    awards.forEach((a, idx) => {
+      const ay = 392 + idx * 130;
+      drawRoundRect(ctx, 42, ay, W - 84, 116, 20);
+      ctx.fillStyle = idx === 0 ? 'rgba(251, 191, 36, 0.14)' : 'rgba(15, 23, 42, 0.8)';
+      ctx.fill();
+      ctx.strokeStyle = idx === 0 ? 'rgba(251, 191, 36, 0.65)' : 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = idx === 0 ? 2 : 1.4;
+      ctx.stroke();
+
+      // Icon medallion
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.18)';
+      ctx.beginPath();
+      ctx.arc(92, ay + 58, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.font = `800 30px ${CARD_FONT}`;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(a.icon || '🏆', 92, ay + 69);
+
+      // Award Title & Winner
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fde68a';
+      ctx.font = `900 24px ${CARD_FONT}`;
+      ctx.fillText(a.title || '護肝獎項', 138, ay + 43, 250);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = `800 19px ${CARD_FONT}`;
+      ctx.fillText(`${String(a.winnerName || '夥伴').slice(0, 7)} · ${a.metricText || ''}`, W - 62, ay + 43, 260);
+
+      // Muse Quote
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = `600 18px ${CARD_FONT}`;
+      ctx.fillText(`「${a.quote || ''}」`, 138, ay + 84, W - 208);
+    });
+  }
+
+  // Closing Ceremony Quote
+  const quote = AWARDS_CARD_QUOTES[seed % AWARDS_CARD_QUOTES.length];
+  ctx.fillStyle = '#fde047';
+  ctx.font = `900 26px ${CARD_FONT}`;
+  drawWrappedText(ctx, `「${quote}」`, W / 2, 1114, W - 96, 36, 2, 0);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `700 17px ${CARD_FONT}`;
+  ctx.fillText(`${formatCardDate()} · 房間代碼 ${room.code} · ${getShareableUrl()}`, W / 2, 1228, W - 80);
+  return c;
+}
+
+async function generateAndShareAwardsCard() {
+  const room = state.room;
+  if (!room) return;
+  audio.playUiTap();
+  await openCardPreviewModal({
+    title: '🏆 9:16 本週護肝頒獎典禮',
+    filename: `skycrest-awards-${room.code}.png`,
+    shareTitle: `本週護肝頒獎典禮 — ${room.name || room.code}`,
+    renderFn: renderWeeklyAwardsCanvas,
+  });
+}
+
 async function generateAndShareWishCard() {
   const room = state.room;
   if (!room) return;
@@ -2329,7 +2567,7 @@ function buildShareReportText() {
   }
 
   return [
-    `🏝️ 天際健身群島戰報 — ${room.name} (${room.code})`,
+    `🏝️ 上島啦戰報 — ${room.name} (${room.code})`,
     `⚡ 團隊能量：${room.teamEnergy || 0}（已解鎖 ${room.unlockedIslands || 1}/4 座浮空島）`,
     bossLine,
     `🔥 連續天數榜：${streakLine || '快來打卡搶頭香！'}${stuckLine}`,
@@ -2342,7 +2580,7 @@ function buildShareReportText() {
 
 async function shareTeamReport() {
   const text = buildShareReportText();
-  const title = `天際健身群島戰報 — ${state.room?.name || state.roomCode}`;
+  const title = `上島啦戰報 — ${state.room?.name || state.roomCode}`;
   audio.playUiTap();
 
   if (navigator.share) {
@@ -2417,90 +2655,126 @@ function buildWatermarkText() {
   const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(
     now.getDate()
   ).padStart(2, '0')}`;
-  return `天際健身群島 • ${exercise} ${metric} • ${memberName} • ${dateStr}`;
+  return `上島啦 • ${exercise} ${metric} • ${memberName} • ${dateStr}`;
 }
 
-async function compressWorkoutPhoto(file, { addWatermark = true, watermarkText = '' } = {}) {
-  const dataUrl = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('無法讀取照片檔案'));
-    reader.readAsDataURL(file);
-  });
-
-  const img = await new Promise((resolve, reject) => {
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
     el.onerror = () => reject(new Error('不支援的圖片格式'));
-    el.src = dataUrl;
+    el.src = src;
   });
+}
 
-  const maxSide = 640;
-  let w = img.naturalWidth || img.width || 640;
-  let h = img.naturalHeight || img.height || 480;
-  if (w > maxSide || h > maxSide) {
-    const scale = maxSide / Math.max(w, h);
-    w = Math.max(1, Math.round(w * scale));
-    h = Math.max(1, Math.round(h * scale));
-  }
-
-  function renderToCanvas(cw, ch, quality) {
-    const offscreen = document.createElement('canvas');
-    offscreen.width = cw;
-    offscreen.height = ch;
-    const ctx = offscreen.getContext('2d');
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, cw, ch);
-    ctx.drawImage(img, 0, 0, cw, ch);
-
-    if (addWatermark && watermarkText) {
-      const barH = Math.max(30, Math.round(ch * 0.11));
-      const y = ch - barH;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.74)';
-      ctx.fillRect(0, y, cw, barH);
-      const grad = ctx.createLinearGradient(0, y, cw, y);
-      grad.addColorStop(0, '#38bdf8');
-      grad.addColorStop(0.5, '#34d399');
-      grad.addColorStop(1, '#fbbf24');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, y, cw, 2);
-
-      const fontSize = Math.max(11, Math.min(16, Math.round(cw * 0.025)));
-      ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif`;
-      ctx.fillStyle = '#f8fafc';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(watermarkText, 12, y + barH / 2 + 1, cw - 24);
+async function compressWorkoutPhoto(file, { addWatermark = true, watermarkText = '' } = {}) {
+  let objectUrl = null;
+  let img = null;
+  try {
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      try {
+        objectUrl = URL.createObjectURL(file);
+        img = await loadImageElement(objectUrl);
+      } catch {
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+        img = null;
+      }
+    }
+    if (!img) {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('無法讀取照片檔案'));
+        reader.readAsDataURL(file);
+      });
+      img = await loadImageElement(dataUrl);
     }
 
-    return offscreen.toDataURL('image/jpeg', quality);
-  }
+    const maxSide = 640;
+    let w = img.naturalWidth || img.width || 640;
+    let h = img.naturalHeight || img.height || 480;
+    if (w > maxSide || h > maxSide) {
+      const scale = maxSide / Math.max(w, h);
+      w = Math.max(1, Math.round(w * scale));
+      h = Math.max(1, Math.round(h * scale));
+    }
 
-  let out = renderToCanvas(w, h, 0.72);
-  if (out.length > 120 * 1024) {
-    out = renderToCanvas(w, h, 0.55);
+    function renderToCanvas(cw, ch, quality) {
+      const offscreen = document.createElement('canvas');
+      offscreen.width = cw;
+      offscreen.height = ch;
+      const ctx = offscreen.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(img, 0, 0, cw, ch);
+
+      if (addWatermark && watermarkText) {
+        const barH = Math.max(30, Math.round(ch * 0.11));
+        const y = ch - barH;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.74)';
+        ctx.fillRect(0, y, cw, barH);
+        const grad = ctx.createLinearGradient(0, y, cw, y);
+        grad.addColorStop(0, '#38bdf8');
+        grad.addColorStop(0.5, '#34d399');
+        grad.addColorStop(1, '#fbbf24');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, y, cw, 2);
+
+        const fontSize = Math.max(11, Math.min(16, Math.round(cw * 0.025)));
+        ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif`;
+        ctx.fillStyle = '#f8fafc';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(watermarkText, 12, y + barH / 2 + 1, cw - 24);
+      }
+
+      return offscreen.toDataURL('image/jpeg', quality);
+    }
+
+    let out = renderToCanvas(w, h, 0.72);
+    if (out.length > 120 * 1024) {
+      out = renderToCanvas(w, h, 0.55);
+    }
+    if (out.length > 120 * 1024) {
+      out = renderToCanvas(Math.max(1, Math.round(w * 0.75)), Math.max(1, Math.round(h * 0.75)), 0.5);
+    }
+    return out;
+  } finally {
+    if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(objectUrl);
+    }
   }
-  if (out.length > 120 * 1024) {
-    out = renderToCanvas(Math.max(1, Math.round(w * 0.75)), Math.max(1, Math.round(h * 0.75)), 0.5);
-  }
-  return out;
 }
 
 function setPendingPhoto(dataUrl, file = null) {
   state.pendingPhotoDataUrl = dataUrl;
   state.pendingPhotoFile = dataUrl ? file ?? state.pendingPhotoFile : null;
   const previewWrap = $('workout-photo-preview-wrap');
+  const thumb = $('workout-photo-thumb');
+  const metaEl = $('workout-photo-meta');
   const pickerLabel = $('workout-photo-picker-label');
+  const pickBtn = $('btn-pick-gallery');
   if (dataUrl) {
     const kb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
     const hasWm = $('check-photo-watermark')?.checked;
-    $('workout-photo-thumb').src = dataUrl;
-    $('workout-photo-meta').textContent = `已壓縮（約 ${kb} KB${hasWm ? '・含浮水印' : ''}）· +25 能量 & +2 線索`;
-    previewWrap.classList.remove('hidden');
-    pickerLabel.classList.add('hidden');
+    if (thumb) thumb.src = dataUrl;
+    if (metaEl) metaEl.textContent = `已壓縮（約 ${kb} KB${hasWm ? '・含浮水印' : ''}）· +25 能量 & +2 線索`;
+    previewWrap?.classList.remove('hidden');
+    pickerLabel?.classList.add('hidden');
+    if (pickBtn) {
+      const span = pickBtn.querySelector('span');
+      if (span) span.textContent = '📸 更換運動照（已附照）';
+    }
   } else {
-    $('workout-photo-thumb').removeAttribute('src');
-    previewWrap.classList.add('hidden');
-    pickerLabel.classList.remove('hidden');
+    thumb?.removeAttribute('src');
+    previewWrap?.classList.add('hidden');
+    pickerLabel?.classList.remove('hidden');
+    if (pickBtn) {
+      const span = pickBtn.querySelector('span');
+      if (span) span.textContent = '📸 加運動照（+25 能量 & +2 線索）';
+    }
     const fileInput = $('input-workout-photo');
     if (fileInput) fileInput.value = '';
     const camInput = $('input-workout-camera');
@@ -2780,7 +3054,7 @@ function captureCameraSnapshot(silent = false) {
     ctx.fillStyle = '#f8fafc';
     ctx.font = `bold ${Math.max(13, Math.round(barH * 0.44))}px -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif`;
     ctx.textBaseline = 'middle';
-    const text = `天際健身群島 • 🎥 ${exLabel} ${reps}下 • ${me?.name || '同伴'} • ${dateStr}`;
+    const text = `上島啦 • 🎥 ${exLabel} ${reps}下 • ${me?.name || '同伴'} • ${dateStr}`;
     ctx.fillText(text, 12, h - barH / 2, w - 24);
   }
 
@@ -4072,6 +4346,7 @@ canvas.addEventListener('pointerup', (e) => {
       state.cameraMode = 'orbit';
       updateCameraButton();
     }
+    world.showChatBubble?.(memberId, pickEasterLine('teammate'), 8);
     openSheet('team');
     const me = getActiveMember();
     if (!me || me.id !== memberId) {
@@ -4095,6 +4370,7 @@ canvas.addEventListener('pointerup', (e) => {
       state.cameraMode = 'orbit';
       updateCameraButton();
     }
+    showToast(`👾 ${state.room?.weeklyBoss?.name || '本週魔王'}：「${pickEasterLine('boss')}」`);
     openSheet('boss');
   } else if (loreId) {
     const pos = world.getLorePosition?.(loreId);
@@ -4113,8 +4389,10 @@ canvas.addEventListener('pointerup', (e) => {
     }
     world.triggerPetHeartBurst?.();
     audio.playCheer();
+    showToast(`🦊 ${state.room?.guardianPet?.name || '護肝守護狐'}：「${pickEasterLine('pet')}」`);
     openSheet('quests');
   } else if (facilityId) {
+    showToast(`🏕️ 「${pickEasterLine('facility')}」`);
     handleFacilityAction(facilityId);
   } else if (hitBottle) {
     const pos = world.getBottlePosition?.();
@@ -4350,6 +4628,7 @@ function bindEvents() {
   $('tab-boss-quests')?.addEventListener('click', () => switchBossTab('quests'));
   $('btn-boss-attack')?.addEventListener('click', () => openSheet('workout'));
   $('btn-boss-poster')?.addEventListener('click', generateAndSharePosterCard);
+  $('btn-awards-card')?.addEventListener('click', generateAndShareAwardsCard);
   $('btn-poster-card')?.addEventListener('click', generateAndSharePosterCard);
   $('btn-nudge-card')?.addEventListener('click', () => generateAndShareNudgeCard());
   $('btn-passport-card')?.addEventListener('click', generateAndSharePassportCard);
@@ -5045,7 +5324,11 @@ function bindEvents() {
         showToast('📸 運動照片已就緒！打卡即獲 +25 能量 & +2 線索', 'success');
       }
     } catch (err) {
-      setPendingPhoto(null);
+      try {
+        setPendingPhoto(null);
+      } catch {
+        // ignore cleanup error
+      }
       showToast(`照片處理失敗：${err.message || '請重新選擇圖片'}`, 'warn');
     }
   }
@@ -5142,6 +5425,49 @@ function bindEvents() {
     updateEnergyPreview();
     audio.playUiTap();
   });
+
+  function startOfficeMicroWorkout({ exercise, minutes, seconds }) {
+    const chipsWrap = $('exercise-chips');
+    if (chipsWrap) {
+      chipsWrap.querySelectorAll('.chip').forEach((c) => {
+        c.classList.toggle('selected', c.dataset.ex === exercise);
+      });
+    }
+    state.selectedExercise = exercise;
+    if ($('input-minutes')) {
+      $('input-minutes').value = String(minutes);
+    }
+    updateEnergyPreview();
+
+    stopTimerInterval();
+    state.timerMode = 'down';
+    $('timer-mode-down')?.classList.add('selected');
+    $('timer-mode-up')?.classList.remove('selected');
+    $('countdown-presets')?.classList.remove('hidden');
+    $('countdown-presets')?.querySelectorAll('.chip').forEach((c) => {
+      c.classList.toggle('selected', Number(c.dataset.cd) === seconds);
+    });
+    state.timerCountdownTotalSec = seconds;
+    state.timerRemainingSec = seconds;
+    state.timerBaseElapsedSec = 0;
+    setTimerExpanded(true);
+
+    state.timerStartedAtMs = Date.now();
+    state.timerRunning = true;
+    saveTimerPersistence();
+    renderTimerDisplay();
+    state.timerIntervalId = setInterval(syncWallClockTimer, 500);
+
+    audio.playUiTap();
+    showToast(`🪑 已開始 ${minutes} 分鐘「${exercise}」倒數！動起來放鬆一下！`, 'success');
+  }
+
+  $('btn-micro-neck')?.addEventListener('click', () =>
+    startOfficeMicroWorkout({ exercise: '肩頸伸展', minutes: 1, seconds: 60 })
+  );
+  $('btn-micro-march')?.addEventListener('click', () =>
+    startOfficeMicroWorkout({ exercise: '原地踏步', minutes: 2, seconds: 120 })
+  );
 
   $('input-minutes').addEventListener('input', updateEnergyPreview);
   $('input-reps').addEventListener('input', updateEnergyPreview);
@@ -5729,7 +6055,7 @@ function checkDailyReminderTick() {
     cfg.lastFiredDate = todayStr;
     saveReminderConfig(cfg);
     audio.playCheer();
-    const roomName = state.room?.name || '天際健身群島';
+    const roomName = state.room?.name || '上島啦';
     showToast(`⏰ ${cfg.time} 運動時間到囉！伸展 10 分鐘也算數，快來打卡救肝！`, 'success');
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
