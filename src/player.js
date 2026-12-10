@@ -250,6 +250,36 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
   const avatar = buildPlayerAvatar();
   scene.add(avatar.root);
 
+  let playerShadow = null;
+  let playerShadowMat = null;
+  let playerShadowGeo = null;
+  let playerShadowTex = null;
+  if (typeof document !== 'undefined') {
+    const aoCanvas = document.createElement('canvas');
+    aoCanvas.width = 64;
+    aoCanvas.height = 64;
+    const aoCtx = aoCanvas.getContext('2d');
+    if (aoCtx) {
+      const grad = aoCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(8, 15, 30, 0.56)');
+      grad.addColorStop(0.55, 'rgba(8, 15, 30, 0.2)');
+      grad.addColorStop(1, 'rgba(8, 15, 30, 0)');
+      aoCtx.fillStyle = grad;
+      aoCtx.fillRect(0, 0, 64, 64);
+      playerShadowTex = new THREE.CanvasTexture(aoCanvas);
+      playerShadowGeo = new THREE.PlaneGeometry(1.8, 1.8);
+      playerShadowMat = new THREE.MeshBasicMaterial({
+        map: playerShadowTex,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      });
+      playerShadow = new THREE.Mesh(playerShadowGeo, playerShadowMat);
+      playerShadow.rotation.x = -Math.PI / 2;
+      scene.add(playerShadow);
+    }
+  }
+
   // Soft boundary derived from SKY_ISLANDS layout
   let maxIslandExtent = 80;
   if (Array.isArray(SKY_ISLANDS)) {
@@ -688,6 +718,19 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     avatar.root.position.copy(position);
     avatar.root.rotation.y = heading;
 
+    if (playerShadow && playerShadowMat) {
+      const showShadow = avatar.root.visible && surfaceY > WATER_LEVEL + 0.05;
+      playerShadow.visible = showShadow;
+      if (showShadow) {
+        const heightAbove = Math.max(0, position.y - surfaceY);
+        const fade = clamp(1 - heightAbove / 14, 0, 1);
+        const shadowScale = lerp(0.55, 1.0, fade);
+        playerShadow.position.set(position.x, surfaceY + 0.04, position.z);
+        playerShadow.scale.set(shadowScale, shadowScale, 1);
+        playerShadowMat.opacity = 0.46 * fade;
+      }
+    }
+
     wingDeploy = lerp(wingDeploy, isGliding ? 1 : 0, 1 - Math.exp(-10 * dt));
 
     // Folded vs Deployed wings
@@ -823,6 +866,12 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     }
 
     scene.remove(avatar.root);
+    if (playerShadow) {
+      scene.remove(playerShadow);
+      playerShadowGeo?.dispose();
+      playerShadowMat?.dispose();
+      playerShadowTex?.dispose();
+    }
   }
 
   return {

@@ -26,7 +26,7 @@
 
   <!-- HUD Layer -->
   <div id="hud-root">
-    <!-- Top Stack: Compact HUD Bar + Weekly Boss HP Strip -->
+    <!-- Top Stack: Compact 2-Row HUD + Auto-Docking Holiday Pill -->
     <div class="top-stack">
       <header class="top-hud">
         <div class="top-group top-left">
@@ -34,12 +34,54 @@
             <span id="conn-dot" class="status-dot"></span>
             <span id="room-label">DEMO01</span>
           </button>
-          <button id="btn-copy-invite" class="hud-btn" type="button" title="複製邀請連結分享給朋友">
+          <button id="btn-copy-invite" class="hud-btn invite-btn" type="button" title="複製邀請連結分享給朋友" aria-label="複製邀請連結分享給朋友">
             <span>🔗</span>
-            <span>邀請</span>
+            <span class="invite-label">邀請</span>
           </button>
         </div>
 
+        <div class="top-group top-right">
+          <button id="btn-quests-hud" class="hud-btn quests-hud-pill" type="button" title="每日接力任務與護肝守護獸" aria-label="每日接力任務與護肝守護獸">
+            <span>🎯</span>
+            <span class="quests-label">任務</span>
+            <span id="quests-dot" class="journal-dot hidden"></span>
+          </button>
+          <button id="btn-journal" class="hud-btn icon-only" type="button" title="秘境手札與島嶼共建" aria-label="秘境手札與島嶼共建" style="position:relative;">
+            <span>📖</span>
+            <span id="journal-dot" class="journal-dot hidden"></span>
+          </button>
+          <button id="btn-scenic" class="hud-btn icon-only" type="button" title="純淨觀景模式" aria-label="純淨觀景模式">
+            <span>📷</span>
+          </button>
+          <button id="btn-hud-more" class="hud-btn icon-only hud-more-btn" type="button" title="更多設定" aria-label="更多設定" aria-expanded="false">
+            <span>⋯</span>
+          </button>
+          <div id="hud-more-menu" class="hud-more-menu">
+            <button id="btn-sky" class="hud-btn" type="button" title="切換天色 (快速鍵 T)">
+              <span id="sky-icon">☀️</span>
+              <span id="sky-label">白晝</span>
+            </button>
+            <button id="btn-camera" class="hud-btn" type="button" title="切換視角模式 (快速鍵 C)">
+              <span>🎥</span>
+              <span id="camera-label">跟隨</span>
+            </button>
+            <button id="btn-bgm" class="hud-btn" type="button" title="背景音樂開關" aria-label="背景音樂開關">
+              <span id="bgm-icon">🎵</span>
+              <span id="bgm-label">音樂關</span>
+            </button>
+            <button id="btn-sound" class="hud-btn icon-only" type="button" title="音效開關" aria-label="音效開關">
+              <span id="sound-icon">🔊</span>
+              <span class="more-only-label">音效開關</span>
+            </button>
+            <button id="btn-guide" class="hud-btn icon-only" type="button" title="新手玩法教學" aria-label="新手玩法教學">
+              <span>❓</span>
+              <span class="more-only-label">玩法教學</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div class="hud-status-row">
         <div class="energy-pill glass interactive" id="btn-energy-info" role="button" tabindex="0">
           <div class="energy-meta">
             <div class="energy-row">
@@ -56,50 +98,18 @@
           <span class="crystal-chip" id="crystal-counter" title="滑翔收集能量水晶">💎 0/8</span>
         </div>
 
-        <div class="top-group top-right">
-          <button id="btn-sky" class="hud-btn" type="button" title="切換天色 (快速鍵 T)">
-            <span id="sky-icon">☀️</span>
-            <span id="sky-label">白晝</span>
-          </button>
-          <button id="btn-camera" class="hud-btn" type="button" title="切換視角模式 (快速鍵 C)">
-            <span>🎥</span>
-            <span id="camera-label">跟隨</span>
-          </button>
-          <button id="btn-bgm" class="hud-btn" type="button" title="背景音樂開關" aria-label="背景音樂開關">
-            <span id="bgm-icon">🎵</span>
-            <span id="bgm-label">音樂關</span>
-          </button>
-          <button id="btn-sound" class="hud-btn icon-only" type="button" title="音效開關" aria-label="音效開關">
-            <span id="sound-icon">🔊</span>
-          </button>
-          <button id="btn-journal" class="hud-btn icon-only" type="button" title="秘境手札與島嶼共建" aria-label="秘境手札與島嶼共建" style="position:relative;">
-            <span>📖</span>
-            <span id="journal-dot" class="journal-dot hidden"></span>
-          </button>
-          <button id="btn-scenic" class="hud-btn icon-only" type="button" title="純淨觀景模式" aria-label="純淨觀景模式">
-            <span>📷</span>
-          </button>
-          <button id="btn-guide" class="hud-btn icon-only" type="button" title="新手玩法教學" aria-label="新手玩法教學">
-            <span>❓</span>
-          </button>
-        </div>
-      </header>
-
-      <div class="boss-hud-wrap">
         <button id="btn-boss-hud" class="boss-hud-pill" type="button" title="查看本週爆肝怪獸與團隊輸出排行">
-          <span id="boss-hud-name" class="boss-hud-name">👾 載入本週魔王…</span>
+          <div class="boss-hud-top">
+            <span id="boss-hud-name" class="boss-hud-name">👾 載入本週魔王…</span>
+            <span id="boss-hud-hp" class="boss-hud-hp">--/-- HP</span>
+          </div>
           <div class="boss-hp-track">
             <div id="boss-hud-fill" class="boss-hp-fill" style="width: 100%;"></div>
           </div>
-          <span id="boss-hud-hp" class="boss-hud-hp">--/-- HP</span>
-        </button>
-        <button id="btn-quests-hud" class="hud-btn quests-hud-pill" type="button" title="每日接力任務與護肝守護獸">
-          <span>🎯</span>
-          <span>任務</span>
-          <span id="quests-dot" class="journal-dot hidden"></span>
         </button>
       </div>
-      <div class="holiday-hud-row">
+
+      <div id="holiday-hud-row" class="holiday-hud-row">
         <button id="btn-holiday-banner" class="hud-btn holiday-hud-pill" type="button" title="聖誕節限定特別版">
           <span id="holiday-banner-text">🎄 聖誕特別版 · 一鍵開啟飄雪與樹下禮盒</span>
         </button>
@@ -262,20 +272,16 @@
         <button id="tab-camera" class="tab-btn" type="button" role="tab" aria-selected="false">📷 鏡頭自動計數 (選用)</button>
       </div>
 
-      <!-- Shared Real Workout Photo Check-In (applies to both tabs) -->
-      <div id="workout-photo-card" class="card photo-upload-card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-          <span style="font-size:13px;font-weight:800;">📷 拍照／上傳運動照（選填）</span>
-          <span class="photo-bonus-pill">✨ +25 能量 &amp; +2 解密線索碎片</span>
-        </div>
-        <label class="checkbox-row" style="font-size:12px;">
-          <input id="check-photo-watermark" type="checkbox" checked />
-          <span>✨ 加上運動浮水印（日期＋項目＋時間）</span>
-        </label>
-        <div id="workout-photo-picker-label">
-          <button id="btn-pick-gallery" class="photo-picker-label" type="button" style="margin:0;">
-            <span>📸 選擇相簿照片 ／ 現場拍照</span>
+      <!-- Shared Real Workout Photo Check-In (applies to both tabs, compact 1-row layout) -->
+      <div id="workout-photo-card" class="card photo-upload-card compact">
+        <div class="photo-compact-top">
+          <button id="btn-pick-gallery" class="photo-picker-label photo-picker-compact" type="button">
+            <span>📸 加運動照（+25 能量 &amp; +2 線索）</span>
           </button>
+          <label class="checkbox-row photo-watermark-inline" title="加上運動浮水印（日期＋項目＋時間）">
+            <input id="check-photo-watermark" type="checkbox" checked />
+            <span>浮水印</span>
+          </label>
         </div>
         <input id="input-workout-photo" type="file" accept="image/*" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0.01;" />
         <div id="workout-photo-preview-wrap" class="photo-preview-wrap hidden">
@@ -288,32 +294,9 @@
         </div>
       </div>
 
-      <!-- Tab 1: Quick Log & Timer -->
-      <div id="panel-quick" style="display:flex;flex-direction:column;gap:12px;">
-        <!-- Built-in Stopwatch / Countdown Timer -->
-        <div class="card timer-card">
-          <div class="timer-top">
-            <span class="section-label" style="margin:0;">⏱️ 內建運動計時器</span>
-            <div class="chip-row">
-              <button type="button" class="chip selected" id="timer-mode-up" style="padding:4px 9px;font-size:11px;">正計時</button>
-              <button type="button" class="chip" id="timer-mode-down" style="padding:4px 9px;font-size:11px;">倒數</button>
-            </div>
-          </div>
-          <div id="countdown-presets" class="chip-row hidden">
-            <button type="button" class="chip" data-cd="60" style="padding:4px 9px;font-size:11px;">1 分</button>
-            <button type="button" class="chip selected" data-cd="300" style="padding:4px 9px;font-size:11px;">5 分</button>
-            <button type="button" class="chip" data-cd="600" style="padding:4px 9px;font-size:11px;">10 分</button>
-            <button type="button" class="chip" data-cd="1200" style="padding:4px 9px;font-size:11px;">20 分</button>
-          </div>
-          <div id="timer-display" class="timer-display">00:00</div>
-          <div class="timer-controls">
-            <button id="btn-timer-toggle" class="btn btn-sm btn-primary" type="button">▶ 開始計時</button>
-            <button id="btn-timer-reset" class="btn btn-sm" type="button">↺ 重設</button>
-            <button id="btn-timer-apply" class="btn btn-sm" type="button">✓ 套用分鐘</button>
-          </div>
-        </div>
-
-        <!-- Exercise Chips -->
+      <!-- Tab 1: Quick Log & Collapsible Timer -->
+      <div id="panel-quick" style="display:flex;flex-direction:column;gap:11px;">
+        <!-- Exercise Chips First for 2-Step Daily Check-in -->
         <div class="field">
           <label>選擇運動項目</label>
           <div class="chip-row" id="exercise-chips">
@@ -339,6 +322,38 @@
           <div class="field">
             <label for="input-reps">次數（選填）</label>
             <input id="input-reps" class="input" type="number" min="0" max="2000" value="0" />
+          </div>
+        </div>
+
+        <!-- Collapsible Built-in Stopwatch / Countdown Timer -->
+        <div id="workout-timer-card" class="card timer-card">
+          <button id="btn-expand-timer" class="timer-toggle-header" type="button" aria-expanded="false">
+            <span class="timer-toggle-title">⏱️ 內建運動計時器</span>
+            <span class="timer-toggle-right">
+              <span id="timer-mini-badge" class="timer-mini-badge">00:00</span>
+              <span id="timer-expand-caret" class="timer-expand-caret">展開 ▾</span>
+            </span>
+          </button>
+          <div id="timer-collapsible-body" class="timer-collapsible-body hidden">
+            <div class="timer-top">
+              <span class="section-label" style="margin:0;">模式</span>
+              <div class="chip-row">
+                <button type="button" class="chip selected" id="timer-mode-up" style="padding:4px 9px;font-size:11px;">正計時</button>
+                <button type="button" class="chip" id="timer-mode-down" style="padding:4px 9px;font-size:11px;">倒數</button>
+              </div>
+            </div>
+            <div id="countdown-presets" class="chip-row hidden">
+              <button type="button" class="chip" data-cd="60" style="padding:4px 9px;font-size:11px;">1 分</button>
+              <button type="button" class="chip selected" data-cd="300" style="padding:4px 9px;font-size:11px;">5 分</button>
+              <button type="button" class="chip" data-cd="600" style="padding:4px 9px;font-size:11px;">10 分</button>
+              <button type="button" class="chip" data-cd="1200" style="padding:4px 9px;font-size:11px;">20 分</button>
+            </div>
+            <div id="timer-display" class="timer-display">00:00</div>
+            <div class="timer-controls">
+              <button id="btn-timer-toggle" class="btn btn-sm btn-primary" type="button">▶ 開始計時</button>
+              <button id="btn-timer-reset" class="btn btn-sm" type="button">↺ 重設</button>
+              <button id="btn-timer-apply" class="btn btn-sm" type="button">✓ 套用分鐘</button>
+            </div>
           </div>
         </div>
 

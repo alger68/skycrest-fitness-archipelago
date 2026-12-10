@@ -84,16 +84,16 @@ const SKY_CONFIGS = {
     sunGlow: 0xfff5cc,
     sunGlowStrength: 0.95,
     auroraStrength: 0.0,
-    fogColor: 0xd4f1fc,
-    fogDensity: 0.0036,
-    hemiSky: 0xe8f6ff,
-    hemiGround: 0x5c8b5e,
-    hemiIntensity: 1.08,
-    sunColor: 0xfff5e0,
-    sunIntensity: 1.48,
-    sunPos: [58, 72, 34],
-    rimColor: 0xbae6fd,
-    rimIntensity: 0.42,
+    fogColor: 0xcceaf8,
+    fogDensity: 0.0052,
+    hemiSky: 0xdbeeff,
+    hemiGround: 0x3b6347,
+    hemiIntensity: 0.58,
+    sunColor: 0xfff2d6,
+    sunIntensity: 2.05,
+    sunPos: [48, 56, 38],
+    rimColor: 0x93c5fd,
+    rimIntensity: 0.72,
     celestialColor: 0xfff6c4,
     oceanShallow: 0x3ad5d0,
     oceanDeep: 0x16689e,
@@ -112,16 +112,16 @@ const SKY_CONFIGS = {
     sunGlow: 0xffd099,
     sunGlowStrength: 1.15,
     auroraStrength: 0.0,
-    fogColor: 0xf6b186,
-    fogDensity: 0.0045,
-    hemiSky: 0xffe4cc,
-    hemiGround: 0x4c2d52,
-    hemiIntensity: 0.92,
-    sunColor: 0xffa060,
-    sunIntensity: 1.6,
+    fogColor: 0xe8a07a,
+    fogDensity: 0.0058,
+    hemiSky: 0xffd1b3,
+    hemiGround: 0x311d3f,
+    hemiIntensity: 0.50,
+    sunColor: 0xff9a56,
+    sunIntensity: 2.15,
     sunPos: [-72, 24, -42],
-    rimColor: 0xc4b5fd,
-    rimIntensity: 0.48,
+    rimColor: 0xa5b4fc,
+    rimIntensity: 0.78,
     celestialColor: 0xff7b42,
     oceanShallow: 0x7c6fa8,
     oceanDeep: 0x233863,
@@ -141,15 +141,15 @@ const SKY_CONFIGS = {
     sunGlowStrength: 0.72,
     auroraStrength: 0.48,
     fogColor: 0x162b4a,
-    fogDensity: 0.0049,
+    fogDensity: 0.0062,
     hemiSky: 0x7c8cf8,
-    hemiGround: 0x142033,
-    hemiIntensity: 0.72,
-    sunColor: 0xdbeafe,
-    sunIntensity: 1.02,
+    hemiGround: 0x0b1324,
+    hemiIntensity: 0.44,
+    sunColor: 0xc7d2fe,
+    sunIntensity: 1.35,
     sunPos: [44, 66, -48],
     rimColor: 0x2dd4bf,
-    rimIntensity: 0.55,
+    rimIntensity: 0.85,
     celestialColor: 0xe2e8f0,
     oceanShallow: 0x1e6078,
     oceanDeep: 0x0b1a36,
@@ -204,27 +204,87 @@ export function createWorld(scene) {
   const rand = mulberry32(202607);
 
   // --- Lights & Painterly Sky Dome ---
-  const hemiLight = new THREE.HemisphereLight(0xe8f6ff, 0x5c8b5e, 1.08);
+  const hemiLight = new THREE.HemisphereLight(0xdbeeff, 0x3b6347, 0.58);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xfff5e0, 1.48);
-  dirLight.position.set(58, 72, 34);
+  const activeSunOffset = new THREE.Vector3(48, 56, 38);
+  const dirLight = new THREE.DirectionalLight(0xfff2d6, 2.05);
+  dirLight.position.copy(activeSunOffset);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(1024, 1024);
-  dirLight.shadow.camera.near = 10;
-  dirLight.shadow.camera.far = 220;
-  const shadowExtent = 75;
+  dirLight.shadow.camera.near = 8;
+  dirLight.shadow.camera.far = 180;
+  const shadowExtent = 28;
   dirLight.shadow.camera.left = -shadowExtent;
   dirLight.shadow.camera.right = shadowExtent;
   dirLight.shadow.camera.top = shadowExtent;
   dirLight.shadow.camera.bottom = -shadowExtent;
-  dirLight.shadow.bias = -0.0005;
+  dirLight.shadow.bias = -0.0003;
+  dirLight.shadow.normalBias = 0.035;
   scene.add(dirLight);
+  scene.add(dirLight.target);
 
   // Subtle painter's rim fill light (shadow-free for mobile performance)
-  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.42);
+  const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.72);
   rimLight.position.set(-48, 34, -52);
   scene.add(rimLight);
+
+  // Procedural radial textures for grounded contact AO shadows & soft glowing particles
+  let contactShadowTex = null;
+  let softParticleTex = null;
+  if (typeof document !== 'undefined') {
+    const aoCanvas = document.createElement('canvas');
+    aoCanvas.width = 64;
+    aoCanvas.height = 64;
+    const aoCtx = aoCanvas.getContext('2d');
+    if (aoCtx) {
+      const grad = aoCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(8, 15, 30, 0.62)');
+      grad.addColorStop(0.55, 'rgba(8, 15, 30, 0.24)');
+      grad.addColorStop(1, 'rgba(8, 15, 30, 0)');
+      aoCtx.fillStyle = grad;
+      aoCtx.fillRect(0, 0, 64, 64);
+      contactShadowTex = new THREE.CanvasTexture(aoCanvas);
+    }
+
+    const pCanvas = document.createElement('canvas');
+    pCanvas.width = 64;
+    pCanvas.height = 64;
+    const pCtx = pCanvas.getContext('2d');
+    if (pCtx) {
+      const grad = pCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      grad.addColorStop(0.42, 'rgba(255, 255, 255, 0.5)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      pCtx.fillStyle = grad;
+      pCtx.fillRect(0, 0, 64, 64);
+      softParticleTex = new THREE.CanvasTexture(pCanvas);
+    }
+  }
+
+  // Shared Fresnel rim uniform for characters (Sky: Children of the Light look)
+  const avatarRimUniforms = {
+    uRimColor: { value: new THREE.Color(0x93c5fd) },
+    uRimStrength: { value: 0.92 },
+  };
+
+  function applyFresnelRim(mat, strengthScale = 1.0) {
+    mat.customProgramCacheKey = () => `skycrest_fresnel_rim_${strengthScale.toFixed(2)}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uRimColor = avatarRimUniforms.uRimColor;
+      shader.uniforms.uRimStrength = avatarRimUniforms.uRimStrength;
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimStrength;'
+        )
+        .replace(
+          '#include <tonemapping_fragment>',
+          `float fresnelRim = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.5);\noutgoingLight += uRimColor * (fresnelRim * uRimStrength * ${strengthScale.toFixed(2)});\n#include <tonemapping_fragment>`
+        );
+    };
+    return mat;
+  }
 
   // Custom GLSL Painterly Sky Dome (zenith -> horizon gradient + sun halo + starlight aurora)
   const skyDomeMat = new THREE.ShaderMaterial({
@@ -307,7 +367,10 @@ export function createWorld(scene) {
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   const starMat = new THREE.PointsMaterial({
     color: 0xf8fafc,
-    size: 1.55,
+    size: 2.1,
+    map: softParticleTex || null,
+    alphaTest: 0.01,
+    blending: THREE.AdditiveBlending,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -1699,9 +1762,11 @@ export function createWorld(scene) {
   bossAuraGeo.setAttribute('position', new THREE.BufferAttribute(bossAuraPos, 3));
   const bossAuraMat = new THREE.PointsMaterial({
     color: 0xe879f9,
-    size: 0.55,
+    size: 0.85,
+    map: softParticleTex || null,
+    alphaTest: 0.01,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -1849,20 +1914,20 @@ export function createWorld(scene) {
   function createAvatarBadgeTexture(member, isStuck) {
     if (typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
-    canvas.width = 384;
-    canvas.height = 112;
+    canvas.width = 360;
+    canvas.height = 58;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
     const accent = isStuck ? '#ff5a5f' : (member.avatarColor || '#34d399');
-    const r = 28;
-    const w = canvas.width - 12;
-    const h = canvas.height - 12;
-    const x = 6;
-    const y = 6;
+    const r = 24;
+    const w = canvas.width - 8;
+    const h = canvas.height - 8;
+    const x = 4;
+    const y = 4;
 
-    // Frosted dark pill background
-    ctx.fillStyle = isStuck ? 'rgba(69, 10, 15, 0.86)' : 'rgba(15, 23, 42, 0.84)';
+    // Compact frosted single-line pill background
+    ctx.fillStyle = isStuck ? 'rgba(69, 10, 15, 0.84)' : 'rgba(15, 23, 42, 0.78)';
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.lineTo(x + w - r, y);
@@ -1876,57 +1941,40 @@ export function createWorld(scene) {
     ctx.closePath();
     ctx.fill();
 
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 2.5;
     ctx.strokeStyle = accent;
     ctx.stroke();
 
-    // Colored circular avatar dot with initial
-    const cx = 54;
-    const cy = 56;
-    ctx.fillStyle = member.avatarColor || '#38bdf8';
+    // Compact colored presence dot (replaces oversized duplicate initial circle)
+    const cx = 26;
+    const cy = 29;
+    ctx.fillStyle = member.isOnline ? '#22c55e' : (member.avatarColor || '#38bdf8');
     ctx.beginPath();
-    ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
     ctx.fill();
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2;
     ctx.strokeStyle = '#ffffff';
     ctx.stroke();
 
     const nameStr = String(member.name || '同伴');
-    const initial = nameStr.slice(0, 1);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 30px sans-serif';
-    ctx.textAlign = 'center';
+    const crown = member.isAdmin ? '👑' : '';
     ctx.textBaseline = 'middle';
-    ctx.fillText(initial, cx, cy + 2);
-
-    // Green online presence dot on avatar circle
-    if (member.isOnline) {
-      ctx.fillStyle = '#22c55e';
-      ctx.beginPath();
-      ctx.arc(cx + 22, cy + 20, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#0f172a';
-      ctx.stroke();
-    }
-
-    // Name + status text
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 28px sans-serif';
-    const crown = member.isAdmin ? '👑 ' : '';
-    const onlineTag = member.isOnline ? ' 🟢' : '';
-    ctx.fillText(`${crown}${nameStr.slice(0, 7)}${onlineTag}`, 98, 40);
-
     ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(`${crown}${nameStr.slice(0, 6)}`, 44, 30);
+
+    // Right-aligned compact streak / status pill text
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 18px sans-serif';
     if (isStuck) {
       ctx.fillStyle = '#fca5a5';
-      ctx.fillText('⚠️ 卡關求救！點我加油', 98, 76);
+      ctx.fillText('⚠️ 求救', canvas.width - 18, 30);
     } else {
-      ctx.fillStyle = '#6ee7b7';
       const streak = member.streakDays || 0;
       const mins = member.weeklyMinutes || 0;
-      ctx.fillText(streak > 0 ? `🔥 連勝 ${streak} 天 · ${mins}分` : `✨ 本週 ${mins} 分鐘`, 98, 76);
+      ctx.fillStyle = streak > 0 ? '#fde68a' : '#6ee7b7';
+      ctx.fillText(streak > 0 ? `🔥${streak}天 · ${mins}分` : `✨${mins}分`, canvas.width - 18, 30);
     }
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -2043,6 +2091,21 @@ export function createWorld(scene) {
     const appearanceKey = `${avatarStyle}|${avatarGear.back}|${avatarGear.hand}|${avatarGear.head}`;
     const styleExtras = {};
 
+    if (contactShadowTex) {
+      const contactShadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.2, 2.2),
+        new THREE.MeshBasicMaterial({
+          map: contactShadowTex,
+          transparent: true,
+          opacity: 0.48,
+          depthWrite: false,
+        })
+      );
+      contactShadow.rotation.x = -Math.PI / 2;
+      contactShadow.position.y = 0.03;
+      group.add(contactShadow);
+    }
+
     const pedestalMat = new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
       roughness: 0.7,
@@ -2055,13 +2118,16 @@ export function createWorld(scene) {
     const bodyGroup = new THREE.Group();
     group.add(bodyGroup);
 
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity: 0.14,
-      roughness: 0.55,
-      flatShading: true,
-    });
+    const bodyMat = applyFresnelRim(
+      new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.14,
+        roughness: 0.55,
+        flatShading: true,
+      }),
+      1.0
+    );
     const body = new THREE.Mesh(avatarBodyGeo, bodyMat);
     body.position.y = 0.92;
     body.castShadow = true;
@@ -2077,11 +2143,14 @@ export function createWorld(scene) {
     rightArm.rotation.z = -0.22;
     bodyGroup.add(rightArm);
 
-    const headMat = new THREE.MeshStandardMaterial({
-      color: 0xfde6cd,
-      roughness: 0.65,
-      flatShading: true,
-    });
+    const headMat = applyFresnelRim(
+      new THREE.MeshStandardMaterial({
+        color: 0xfde6cd,
+        roughness: 0.65,
+        flatShading: true,
+      }),
+      0.65
+    );
     const head = new THREE.Mesh(avatarHeadGeo, headMat);
     head.position.y = 1.98;
     head.castShadow = true;
@@ -2107,14 +2176,17 @@ export function createWorld(scene) {
     bodyGroup.add(band);
 
     // --- Upgraded RPG Hero Base Clothing (Pauldrons, Chest Crystal Emblem, Waist Sash, Boots) ---
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.35,
-      roughness: 0.3,
-      metalness: 0.65,
-      flatShading: true,
-    });
+    const goldMat = applyFresnelRim(
+      new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.35,
+        roughness: 0.3,
+        metalness: 0.65,
+        flatShading: true,
+      }),
+      0.8
+    );
     const bootMat = new THREE.MeshStandardMaterial({
       color: 0x3b2f2f,
       roughness: 0.72,
@@ -2373,21 +2445,30 @@ export function createWorld(scene) {
 
     // --- Mix-and-Match 3D Back Gear (angel_wings, royal_cape, cyber_wings, sakura_aura) ---
     if (avatarGear.back === 'angel_wings') {
-      const wingMat = new THREE.MeshBasicMaterial({
-        color: 0xfffbeb,
-        transparent: true,
-        opacity: 0.88,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const wingGoldMat = new THREE.MeshBasicMaterial({
+      const wingMat = applyFresnelRim(
+        new THREE.MeshStandardMaterial({
+          color: 0xe8f0f8,
+          emissive: 0xfde68a,
+          emissiveIntensity: 0.22,
+          roughness: 0.42,
+          metalness: 0.08,
+          transparent: true,
+          opacity: 0.94,
+          side: THREE.DoubleSide,
+          flatShading: true,
+        }),
+        0.75
+      );
+      const wingGoldMat = new THREE.MeshStandardMaterial({
         color: 0xfde047,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.26,
+        roughness: 0.34,
+        metalness: 0.35,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.92,
         side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
+        flatShading: true,
       });
       const makeAngelWing = (side) => {
         const pivot = new THREE.Group();
@@ -2431,21 +2512,30 @@ export function createWorld(scene) {
       bodyGroup.add(rCapePivot);
       styleExtras.gearCape = rCapePivot;
     } else if (avatarGear.back === 'cyber_wings') {
-      const cyanBladeMat = new THREE.MeshBasicMaterial({
-        color: 0x22d3ee,
-        transparent: true,
-        opacity: 0.85,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const magBladeMat = new THREE.MeshBasicMaterial({
+      const cyanBladeMat = applyFresnelRim(
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.55,
+          roughness: 0.25,
+          metalness: 0.35,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          flatShading: true,
+        }),
+        0.8
+      );
+      const magBladeMat = new THREE.MeshStandardMaterial({
         color: 0xe879f9,
+        emissive: 0xa21caf,
+        emissiveIntensity: 0.52,
+        roughness: 0.25,
+        metalness: 0.35,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.9,
         side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
+        flatShading: true,
       });
       const makeCyberWing = (side) => {
         const pivot = new THREE.Group();
@@ -2631,8 +2721,10 @@ export function createWorld(scene) {
       styleExtras.staffCrystal = starCrystal;
     } else if (avatarGear.hand === 'sun_blade') {
       const swordGroup = new THREE.Group();
-      swordGroup.position.set(0.12, -0.22, 0.26);
-      swordGroup.rotation.x = 0.48;
+      swordGroup.position.set(0.14, -0.14, 0.24);
+      swordGroup.rotation.x = 0.25;
+      swordGroup.rotation.z = -0.14;
+      styleExtras.hasSunBlade = true;
       const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.42, 6), goldMat);
       const guard = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.14), goldMat);
       guard.position.y = 0.22;
@@ -2933,8 +3025,8 @@ export function createWorld(scene) {
       depthTest: true,
     });
     const labelSprite = new THREE.Sprite(labelMat);
-    labelSprite.position.set(0, 3.85, 0);
-    labelSprite.scale.set(3.35, 0.96, 1);
+    labelSprite.position.set(0, 3.32, 0);
+    labelSprite.scale.set(2.15, 0.36, 1);
     labelSprite.renderOrder = 10;
     group.add(labelSprite);
 
@@ -2945,7 +3037,7 @@ export function createWorld(scene) {
       depthTest: true,
     });
     const chatSprite = new THREE.Sprite(chatMat);
-    chatSprite.position.set(0, 5.05, 0);
+    chatSprite.position.set(0, 4.35, 0);
     chatSprite.scale.set(4.1, 1.24, 1);
     chatSprite.visible = false;
     chatSprite.renderOrder = 12;
@@ -4155,9 +4247,12 @@ export function createWorld(scene) {
   snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
   const snowMatPoints = new THREE.PointsMaterial({
     color: 0xffffff,
-    size: 0.95,
+    size: 1.5,
+    map: softParticleTex || null,
+    alphaTest: 0.01,
+    blending: THREE.AdditiveBlending,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.85,
     depthWrite: false,
   });
   const snowPoints = new THREE.Points(snowGeo, snowMatPoints);
@@ -4559,12 +4654,14 @@ export function createWorld(scene) {
     hemiLight.groundColor.setHex(cfg.hemiGround);
     hemiLight.intensity = cfg.hemiIntensity;
 
+    activeSunOffset.set(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]);
     dirLight.color.setHex(cfg.sunColor);
     dirLight.intensity = cfg.sunIntensity;
-    dirLight.position.set(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]);
+    dirLight.position.copy(dirLight.target.position).add(activeSunOffset);
 
     rimLight.color.setHex(cfg.rimColor);
     rimLight.intensity = cfg.rimIntensity;
+    avatarRimUniforms.uRimColor.value.setHex(cfg.rimColor);
 
     const sunDirNorm = new THREE.Vector3(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]).normalize();
     skyDomeMat.uniforms.uTopColor.value.setHex(cfg.skyTop);
@@ -4722,14 +4819,18 @@ export function createWorld(scene) {
           entry.bodyGroup.rotation.z = Math.sin(runCycle) * 0.07;
           entry.bodyGroup.rotation.x = 0.16 + Math.abs(Math.sin(runCycle)) * 0.05;
           entry.leftArm.rotation.x = Math.sin(runCycle) * 0.85;
-          entry.rightArm.rotation.x = -Math.sin(runCycle) * 0.85;
+          entry.rightArm.rotation.x = entry.styleExtras?.hasSunBlade
+            ? -0.45 - Math.sin(runCycle) * 0.16
+            : -Math.sin(runCycle) * 0.85;
         } else {
           const jogCycle = t * 5.2 + entry.phase;
           entry.bodyGroup.position.y = Math.abs(Math.sin(jogCycle)) * 0.26;
           entry.bodyGroup.rotation.z = Math.sin(jogCycle) * 0.06;
           entry.bodyGroup.rotation.x = 0.05 + Math.abs(Math.sin(jogCycle)) * 0.04;
           entry.leftArm.rotation.x = Math.sin(jogCycle) * 0.65;
-          entry.rightArm.rotation.x = -Math.sin(jogCycle) * 0.65;
+          entry.rightArm.rotation.x = entry.styleExtras?.hasSunBlade
+            ? -0.35 - Math.sin(jogCycle) * 0.16
+            : -Math.sin(jogCycle) * 0.65;
         }
 
         entry.statusRing.scale.set(1, 1, 1);
@@ -5400,6 +5501,13 @@ export function createWorld(scene) {
   function setActiveMemberPose(memberId, pos, yaw = 0, isGliding = false) {
     if (!memberId || !pos) return false;
     activeDrivenMemberId = memberId;
+    dirLight.target.position.set(pos.x, pos.y, pos.z);
+    dirLight.position.set(
+      pos.x + activeSunOffset.x,
+      pos.y + activeSunOffset.y,
+      pos.z + activeSunOffset.z
+    );
+    dirLight.target.updateMatrixWorld();
     const entry = memberAvatarMap.get(memberId);
     if (!entry) return false;
     entry.group.visible = !isGliding;

@@ -436,8 +436,8 @@ async function copyInviteLink() {
 // ============================================================================
 const SKY_EXPOSURE = {
   daylight: 1.06,
-  sunset: 1.12,
-  starlight: 1.15,
+  sunset: 0.98,
+  starlight: 1.04,
 };
 
 function applySkyPreset(presetName, silent = false) {
@@ -477,7 +477,17 @@ function toggleCamera() {
 // ============================================================================
 // Sheet Management
 // ============================================================================
+function setHudMoreOpen(open) {
+  const menu = $('hud-more-menu');
+  const btn = $('btn-hud-more');
+  if (!menu || !btn) return;
+  const next = Boolean(open);
+  menu.classList.toggle('open', next);
+  btn.setAttribute('aria-expanded', String(next));
+}
+
 function openSheet(name) {
+  setHudMoreOpen(false);
   closeSheets(true);
   const resolvedName = name === 'quests' ? 'boss' : name;
   state.activeSheet = resolvedName;
@@ -1931,10 +1941,30 @@ function formatMMSS(totalSeconds) {
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
+function setTimerExpanded(expanded) {
+  const body = $('timer-collapsible-body');
+  const btn = $('btn-expand-timer');
+  const caret = $('timer-expand-caret');
+  if (!body) return;
+  const isOpen = Boolean(expanded);
+  body.classList.toggle('hidden', !isOpen);
+  if (btn) btn.setAttribute('aria-expanded', String(isOpen));
+  if (caret) caret.textContent = isOpen ? '收合 ▴' : '展開 ▾';
+}
+
 function renderTimerDisplay() {
   const sec = state.timerMode === 'up' ? state.timerElapsedSec : state.timerRemainingSec;
-  $('timer-display').textContent = formatMMSS(sec);
+  const formatted = formatMMSS(sec);
+  $('timer-display').textContent = formatted;
   $('btn-timer-toggle').textContent = state.timerRunning ? '⏸ 暫停' : '▶ 開始計時';
+  const mini = $('timer-mini-badge');
+  if (mini) {
+    mini.textContent = formatted;
+    mini.classList.toggle('running', Boolean(state.timerRunning));
+  }
+  if (state.timerRunning) {
+    setTimerExpanded(true);
+  }
 }
 
 function syncWallClockTimer() {
@@ -3744,6 +3774,23 @@ function bindEvents() {
   });
 
   $('btn-claim-golden-chest')?.addEventListener('click', () => handleClaimQuest('golden_chest'));
+  $('btn-hud-more')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menu = $('hud-more-menu');
+    setHudMoreOpen(!menu?.classList.contains('open'));
+  });
+  document.addEventListener('click', (e) => {
+    const menu = $('hud-more-menu');
+    if (!menu?.classList.contains('open')) return;
+    if (!e.target.closest('.top-right')) {
+      setHudMoreOpen(false);
+    }
+  });
+  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+    setTimeout(() => {
+      $('holiday-hud-row')?.classList.add('is-compact');
+    }, 4000);
+  }
   $('btn-sky').addEventListener('click', cycleSkyPreset);
   $('btn-camera').addEventListener('click', toggleCamera);
   const updateBgmBtn = () => {
@@ -4292,6 +4339,11 @@ function bindEvents() {
     renderTimerDisplay();
   });
 
+  $('btn-expand-timer')?.addEventListener('click', () => {
+    const body = $('timer-collapsible-body');
+    setTimerExpanded(body?.classList.contains('hidden'));
+    audio.playUiTap();
+  });
   $('btn-timer-toggle').addEventListener('click', toggleTimer);
   $('btn-timer-reset').addEventListener('click', () => {
     stopTimerInterval();
