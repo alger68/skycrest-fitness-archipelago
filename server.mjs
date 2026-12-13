@@ -2826,6 +2826,44 @@ class RoomStore {
     };
   }
 
+  reassignWorkout(code, workoutId, { requesterId, targetMemberId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+    ensureRoomAdmin(room);
+
+    const reqId = String(requesterId || '').trim();
+    if (!reqId || reqId !== room.adminMemberId) {
+      return { error: '只有房間管理員可以修改打卡歸屬成員', status: 403 };
+    }
+
+    const workout = (room.workouts || []).find((w) => w.id === workoutId);
+    if (!workout) return { error: 'Workout not found', status: 404 };
+
+    const target = (room.members || []).find((m) => m.id === String(targetMemberId || '').trim());
+    if (!target) return { error: 'Target member not found', status: 404 };
+
+    workout.memberId = target.id;
+    workout.memberName = target.name;
+    if (!target.lastWorkoutAt || Date.parse(workout.createdAt) > Date.parse(target.lastWorkoutAt)) {
+      target.lastWorkoutAt = workout.createdAt;
+    }
+    if (!target.streakDays || target.streakDays < 1) {
+      target.streakDays = 1;
+    }
+    target.isManualStuck = false;
+
+    room.updatedAt = new Date().toISOString();
+    this.persistRoom(room);
+
+    return {
+      ok: true,
+      workoutId: workout.id,
+      memberId: target.id,
+      memberName: target.name,
+      room: serializeRoom(room),
+    };
+  }
+
   deleteMember(code, memberId, { requesterId } = {}) {
     const room = this.getRoom(code);
     if (!room) return { error: 'Room not found', status: 404 };
@@ -4223,6 +4261,20 @@ export function createAppServer({
             return;
           }
           sendApi(201, result);
+          return;
+        }
+
+        const workoutReassignMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/workouts\/([^/]+)\/reassign$/);
+        if (method === 'POST' && workoutReassignMatch) {
+          const code = decodeURIComponent(workoutReassignMatch[1]);
+          const workoutId = decodeURIComponent(workoutReassignMatch[2]);
+          const body = await readJsonBody(req);
+          const result = store.reassignWorkout(code, workoutId, body);
+          if (result.error) {
+            sendApi(result.status || 400, { error: result.error });
+            return;
+          }
+          sendApi(200, result);
           return;
         }
 

@@ -3575,3 +3575,42 @@ export async function forceLogoutRoom(code, requesterId = '') {
     }
   );
 }
+
+export async function reassignWorkout(code, workoutId, requesterId, targetMemberId) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/workouts/${encodeURIComponent(String(workoutId))}/reassign`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ requesterId, targetMemberId }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const workout = (room.workouts || []).find((w) => w.id === workoutId);
+      const target = (room.members || []).find((m) => m.id === targetMemberId);
+      if (!workout || !target) {
+        const err = new Error('Workout or member not found');
+        err.status = 404;
+        throw err;
+      }
+      workout.memberId = target.id;
+      workout.memberName = target.name;
+      if (!target.streakDays || target.streakDays < 1) target.streakDays = 1;
+      room.updatedAt = new Date().toISOString();
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        workoutId: workout.id,
+        memberId: target.id,
+        memberName: target.name,
+        room: serializeRoom(room),
+      };
+    }
+  );
+}

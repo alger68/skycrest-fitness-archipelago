@@ -37,6 +37,7 @@ import {
   CLASS_PASSIVES,
   fireTeamUltimate,
   forceLogoutRoom,
+  reassignWorkout,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -1168,6 +1169,7 @@ function renderWorkoutSocialHtml(w, me) {
   const comments = w.comments || [];
   const deletable = canDeleteWorkout(w, me);
 
+  const isAdmin = Boolean(me && (me.isAdmin || me.id === state.room?.adminMemberId));
   const reactBtns =
     PHOTO_REACT_EMOJIS.map((emoji) => {
       const list = Array.isArray(reactions[emoji]) ? reactions[emoji] : [];
@@ -1175,6 +1177,9 @@ function renderWorkoutSocialHtml(w, me) {
       return `<button type="button" class="react-btn ${active ? 'active' : ''}" data-react-workout="${escapeHtml(w.id)}" data-react-emoji="${emoji}">${emoji} <span>${list.length}</span></button>`;
     }).join('') +
     `<button type="button" class="react-btn" data-share-photo="${escapeHtml(w.id)}" title="分享或下載這張運動照">📤 分享</button>` +
+    (isAdmin
+      ? `<button type="button" class="react-btn" data-reassign-workout="${escapeHtml(w.id)}" title="管理員專用：將此打卡改掛給其他成員">🔄 改人</button>`
+      : '') +
     (deletable
       ? `<button type="button" class="btn-delete-xs" style="margin-left:auto;" data-delete-workout="${escapeHtml(w.id)}">🗑️ 刪除</button>`
       : '');
@@ -1220,7 +1225,7 @@ function buildWorkoutSocialSig(w, me) {
     ? `${lastComment.id || ''}:${lastComment.memberName || ''}:${lastComment.text || ''}`
     : '';
   const deletable = canDeleteWorkout(w, me) ? 1 : 0;
-  return `${w.id}|${deletable}|${reactSig}|${comments.length}|${lastCommentKey}`;
+  return `${w.id}|${w.memberId || ''}|${w.memberName || ''}|${deletable}|${reactSig}|${comments.length}|${lastCommentKey}`;
 }
 
 function formatWorkoutDetail(w) {
@@ -1331,6 +1336,39 @@ function renderLightboxSocial() {
   if (draft) {
     const nextInput = panel.querySelector('[data-comment-input]');
     if (nextInput) nextInput.value = draft;
+  }
+}
+
+async function handleReassignWorkout(workoutId) {
+  const me = getActiveMember();
+  const members = state.room?.members || [];
+  if (!me || !workoutId || members.length === 0) return;
+  const listText = members.map((m, idx) => `${idx + 1}. ${m.name}`).join('\n');
+  const raw = window.prompt(`請輸入要改掛給哪位成員的編號或名字：\n${listText}`);
+  if (!raw || !raw.trim()) return;
+  const input = raw.trim();
+  const num = Number(input);
+  let target = null;
+  if (Number.isInteger(num) && num >= 1 && num <= members.length) {
+    target = members[num - 1];
+  } else {
+    target = members.find((m) => m.name === input || m.name.includes(input));
+  }
+  if (!target) {
+    showToast('找不到對應的成員編號或名字，請重試', 'warn');
+    return;
+  }
+  try {
+    const res = await reassignWorkout(state.roomCode, workoutId, me.id, target.id);
+    const gridEl = $('photo-wall-grid');
+    if (gridEl) delete gridEl.dataset.renderSig;
+    const lbPanel = $('lightbox-social');
+    if (lbPanel) delete lbPanel.dataset.renderSig;
+    applyRoomData(res);
+    audio.playCrystal();
+    showToast(`✅ 已將這筆運動打卡改掛給「${target.name}」！`, 'success');
+  } catch (e) {
+    showToast(`修改歸屬失敗：${e.message}`, 'warn');
   }
 }
 
@@ -5381,6 +5419,12 @@ function bindEvents() {
       if (delBtn) {
         e.stopPropagation();
         handleDeleteWorkout(delBtn.dataset.deleteWorkout);
+        return;
+      }
+      const reassignBtn = e.target.closest('[data-reassign-workout]');
+      if (reassignBtn) {
+        e.stopPropagation();
+        handleReassignWorkout(reassignBtn.dataset.reassignWorkout);
         return;
       }
       const shareBtn = e.target.closest('[data-share-photo]');
