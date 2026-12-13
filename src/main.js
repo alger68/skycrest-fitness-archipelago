@@ -4075,6 +4075,41 @@ function getTreeStageInfo(room) {
   return { ...TREE_STAGES[stageIdx], energy, bossDefeated };
 }
 
+const SKY_ISLAND_LORE = [
+  {
+    id: 1,
+    icon: '🌅',
+    name: '晨光起點島',
+    landmark: '白色迎風風車塔 ＋ 日式暖燈涼亭',
+    unlockEnergy: 0,
+    desc: '旅程起點！轉動的白色風車與木造涼亭迎接每位早起伸展、散步打卡的夥伴。',
+  },
+  {
+    id: 2,
+    icon: '⚡',
+    name: '疾風鍛鍊島',
+    landmark: '雲端環島紅白跑道 ＋ 3 座疾風加速環 ＋ 黃金啞鈴碑',
+    unlockEnergy: 150,
+    desc: '團隊累積 150 能量解鎖！高空跑道與旋轉加速光環，最適合跑步、自行車與有氧衝刺。',
+  },
+  {
+    id: 3,
+    icon: '✨',
+    name: '星輝耐力島',
+    landmark: '紫金三層星象渾天儀 ＋ 6 座星輝水晶石柱',
+    unlockEnergy: 400,
+    desc: '團隊累積 400 能量解鎖！寧靜懸浮的星象觀測台，見證大家瑜珈、早睡與持續耐力。',
+  },
+  {
+    id: 4,
+    icon: '👑',
+    name: '天際巔峰島',
+    landmark: '六柱大理石黃金圓頂聖殿 ＋ 雙聖火炬 ＋ 旋轉皇冠星芒',
+    unlockEnergy: 800,
+    desc: '團隊累積 800 能量解鎖！全群島最高榮耀聖殿，點燃雙座黃金聖火慶祝護肝登頂！',
+  },
+];
+
 function renderJournalSheet() {
   const room = state.room;
   if (!room) return;
@@ -4112,6 +4147,33 @@ function renderJournalSheet() {
     const pct = Math.max(6, Math.min(100, ((info.energy - info.minEnergy) / span) * 100));
     $('tree-stage-fill').style.width = `${pct.toFixed(1)}%`;
     $('tree-stage-next').textContent = `距離下一階段還需 ${Math.max(0, info.nextEnergy - info.energy)} 能量`;
+  }
+
+  // 4 Floating Sky Islands Guide
+  const skyListEl = $('sky-islands-guide-list');
+  if (skyListEl) {
+    const unlockedCount = Number(room.unlockedIslands || 1);
+    skyListEl.innerHTML = SKY_ISLAND_LORE.map((isl, idx) => {
+      const unlocked = idx < unlockedCount;
+      const statusPill = unlocked
+        ? '<span class="mystery-status-pill solved">✅ 已解鎖</span>'
+        : `<span class="mystery-status-pill locked">🔒 需 ${isl.unlockEnergy} 能量</span>`;
+      return `
+        <div class="card facility-card ${unlocked ? 'built' : ''}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong style="font-size:14px;">${isl.icon} 第 ${isl.id} 島・${isl.name}</strong>
+            ${statusPill}
+          </div>
+          <div style="font-size:12px;color:#fde68a;font-weight:700;">🏛️ ${isl.landmark}</div>
+          <div style="font-size:12px;color:var(--text-secondary);line-height:1.48;">${isl.desc}</div>
+          <div>
+            <button type="button" class="btn btn-sm ${unlocked ? 'btn-primary' : ''}" data-visit-sky-island="${isl.id}">
+              📍 飛去參觀${unlocked ? '' : '（遠眺）'}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   // Co-Built Island Facilities
@@ -4363,6 +4425,7 @@ canvas.addEventListener('pointerup', (e) => {
   const bottleInteractables = world.getBottleInteractables ? world.getBottleInteractables() : [];
   const billboardInteractables = world.getBillboardInteractables ? world.getBillboardInteractables() : [];
   const holidayGiftInteractables = world.getHolidayGiftInteractables ? world.getHolidayGiftInteractables() : [];
+  const skyIslandInteractables = world.getSkyIslandInteractables ? world.getSkyIslandInteractables() : [];
   const hits = raycaster.intersectObjects(
     [
       ...memberInteractables,
@@ -4374,6 +4437,7 @@ canvas.addEventListener('pointerup', (e) => {
       ...bottleInteractables,
       ...billboardInteractables,
       ...holidayGiftInteractables,
+      ...skyIslandInteractables,
     ],
     true
   );
@@ -4389,6 +4453,7 @@ canvas.addEventListener('pointerup', (e) => {
   let hitBottle = false;
   let hitBillboard = false;
   let hitHolidayGift = false;
+  let skyIslandId = null;
   while (obj) {
     if (obj.userData?.type === 'member' && obj.userData.memberId) {
       memberId = obj.userData.memberId;
@@ -4424,6 +4489,10 @@ canvas.addEventListener('pointerup', (e) => {
     }
     if (obj.userData?.type === 'holiday_gift') {
       hitHolidayGift = true;
+      break;
+    }
+    if (obj.userData?.type === 'sky_island' && obj.userData.islandId) {
+      skyIslandId = Number(obj.userData.islandId);
       break;
     }
     obj = obj.parent;
@@ -4508,6 +4577,18 @@ canvas.addEventListener('pointerup', (e) => {
     }
   } else if (hitHolidayGift) {
     handleClaimHolidayGift();
+  } else if (skyIslandId) {
+    const meta = SKY_ISLAND_LORE.find((i) => i.id === skyIslandId);
+    const pos = world.getSkyIslandPosition?.(skyIslandId);
+    if (pos) {
+      player.focusOnPosition(pos);
+      state.cameraMode = 'orbit';
+      updateCameraButton();
+    }
+    audio.playUiTap();
+    if (meta) {
+      showToast(`${meta.icon} ${meta.name}（${meta.landmark}）— ${meta.desc}`);
+    }
   }
 });
 
@@ -6323,6 +6404,23 @@ if (typeof window !== 'undefined') {
 }
 
 $('btn-resume-session')?.addEventListener('click', resumeSession);
+$('sky-islands-guide-list')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-visit-sky-island]');
+  if (!btn) return;
+  const id = Number(btn.dataset.visitSkyIsland);
+  const meta = SKY_ISLAND_LORE.find((i) => i.id === id);
+  const pos = world.getSkyIslandPosition?.(id);
+  if (pos) {
+    player.focusOnPosition(pos);
+    state.cameraMode = 'orbit';
+    updateCameraButton();
+  }
+  audio.playCrystal();
+  closeSheets(true);
+  if (meta) {
+    showToast(`${meta.icon} 已飛往「${meta.name}」— ${meta.landmark}！`);
+  }
+});
 $('btn-logout-self')?.addEventListener('click', () => {
   clearSavedMemberId(state.roomCode);
   audio.playUiTap();

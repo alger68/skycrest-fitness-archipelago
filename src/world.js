@@ -1257,10 +1257,234 @@ export function createWorld(scene) {
     windRibbonGroup.add(ribbon1, ribbon2);
     group.add(windRibbonGroup);
 
+    // --- Rich Unique 3D Landmarks for Each of the 4 Sky Islands ---
+    const landmarkGroup = new THREE.Group();
+    const islandAnim = {};
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a3c, roughness: 0.82, flatShading: true });
+    const stoneWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65, flatShading: true });
+    const islandGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.45,
+      roughness: 0.28,
+      metalness: 0.65,
+      flatShading: true,
+    });
+
+    if (island.id === 1) {
+      // Island 1: 晨光起點島 — Rotating White Windmill Tower + Japanese Wooden Pavilion + Trees
+      const wmBase = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.85, 6.2, 8), stoneWhiteMat);
+      wmBase.position.set(-3.2, 3.5, -2.0);
+      const wmRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(1.5, 2.2, 8),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.6, flatShading: true })
+      );
+      wmRoof.position.set(-3.2, 7.6, -2.0);
+      const bladesPivot = new THREE.Group();
+      bladesPivot.position.set(-3.2, 5.8, -0.65);
+      const sailMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.55, side: THREE.DoubleSide });
+      for (let b = 0; b < 4; b += 1) {
+        const arm = new THREE.Group();
+        arm.rotation.z = (b / 4) * Math.PI * 2;
+        const spar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.6, 0.12), woodMat);
+        spar.position.y = 1.8;
+        const sail = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.8, 0.06), sailMat);
+        sail.position.set(0.45, 2.0, 0.05);
+        arm.add(spar, sail);
+        bladesPivot.add(arm);
+      }
+      const hub = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), islandGoldMat);
+      bladesPivot.add(hub);
+      landmarkGroup.add(wmBase, wmRoof, bladesPivot);
+      islandAnim.windmillBlades = bladesPivot;
+
+      // Cozy Wooden Pavilion with warm glowing lantern
+      const pav = new THREE.Group();
+      pav.position.set(3.2, 0.5, 2.2);
+      const pavFloor = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 0.35, 6), woodMat);
+      pav.add(pavFloor);
+      for (let p = 0; p < 4; p += 1) {
+        const a = (p / 4) * Math.PI * 2 + Math.PI / 4;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.1, 6), woodMat);
+        post.position.set(Math.cos(a) * 1.9, 1.65, Math.sin(a) * 1.9);
+        pav.add(post);
+      }
+      const pavRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(3.3, 1.7, 6),
+        new THREE.MeshStandardMaterial({ color: 0x3b6654, roughness: 0.72, flatShading: true })
+      );
+      pavRoof.position.y = 3.85;
+      const pavLantern = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      pavLantern.position.y = 2.5;
+      pav.add(pavRoof, pavLantern);
+      landmarkGroup.add(pav);
+
+      // Decorative Pine Trees
+      const miniTreeMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8, flatShading: true });
+      [[-5.2, 3.6], [4.8, -3.5], [0.5, -5.4]].forEach(([tx, tz]) => {
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.4, 6), woodMat);
+        tr.position.set(tx, 1.1, tz);
+        const fo = new THREE.Mesh(new THREE.ConeGeometry(1.35, 3.2, 7), miniTreeMat);
+        fo.position.set(tx, 3.0, tz);
+        landmarkGroup.add(tr, fo);
+      });
+    } else if (island.id === 2) {
+      // Island 2: 疾風鍛鍊島 — Sky Running Track + 3 Spinning Wind Boost Rings + Start Arch
+      const trackMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.75, flatShading: true });
+      const trackRing = new THREE.Mesh(new THREE.RingGeometry(6.8, 9.5, 28), trackMat);
+      trackRing.rotation.x = -Math.PI / 2;
+      trackRing.position.y = 0.56;
+      const laneLine = new THREE.Mesh(
+        new THREE.RingGeometry(8.05, 8.22, 28),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+      );
+      laneLine.rotation.x = -Math.PI / 2;
+      laneLine.position.y = 0.58;
+      landmarkGroup.add(trackRing, laneLine);
+
+      // Start / Finish Gate Arch
+      const archL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 4.4, 0.42), stoneWhiteMat);
+      archL.position.set(6.8, 2.6, 0);
+      const archR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 4.4, 0.42), stoneWhiteMat);
+      archR.position.set(9.5, 2.6, 0);
+      const archTop = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 0.65, 0.55),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x047857, emissiveIntensity: 0.45, flatShading: true })
+      );
+      archTop.position.set(8.15, 4.75, 0);
+      landmarkGroup.add(archL, archR, archTop);
+
+      // 3 Floating Wind Boost Rings around the track
+      const boostRingMat = new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      islandAnim.boostRings = [];
+      for (let r = 0; r < 3; r += 1) {
+        const a = (r / 3) * Math.PI * 2 + 0.7;
+        const bRing = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.14, 6, 20), boostRingMat);
+        bRing.position.set(Math.cos(a) * 8.15, 3.0, Math.sin(a) * 8.15);
+        bRing.rotation.y = -a;
+        landmarkGroup.add(bRing);
+        islandAnim.boostRings.push(bRing);
+      }
+
+      // Central Energy Kettlebell / Dumbbell Monument
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 0.5, 10), stoneWhiteMat);
+      ped.position.y = 0.7;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 3.6, 8), islandGoldMat);
+      bar.rotation.z = Math.PI / 2;
+      bar.position.y = 2.4;
+      const plateGeo = new THREE.CylinderGeometry(1.05, 1.05, 0.45, 10);
+      plateGeo.rotateZ(Math.PI / 2);
+      const plL = new THREE.Mesh(plateGeo, islandGoldMat);
+      plL.position.set(-1.55, 2.4, 0);
+      const plR = new THREE.Mesh(plateGeo, islandGoldMat);
+      plR.position.set(1.55, 2.4, 0);
+      landmarkGroup.add(ped, bar, plL, plR);
+    } else if (island.id === 3) {
+      // Island 3: 星輝耐力島 — Celestial Astrolabe Observatory + 6 Starlight Pillars + Floating Crystals
+      const obsBase = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 5.2, 0.9, 12), stoneWhiteMat);
+      obsBase.position.y = 0.85;
+      landmarkGroup.add(obsBase);
+
+      const astroGroup = new THREE.Group();
+      astroGroup.position.set(0, 5.8, 0);
+      const ringMatA = new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x7e22ce, emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.25 });
+      const ringMatB = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xb45309, emissiveIntensity: 0.65, metalness: 0.7, roughness: 0.2 });
+      const astroRing1 = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.14, 8, 28), ringMatA);
+      const astroRing2 = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.12, 8, 24), ringMatB);
+      astroRing2.rotation.x = Math.PI / 3;
+      const astroRing3 = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.1, 8, 20), ringMatA);
+      astroRing3.rotation.y = Math.PI / 3;
+      const astroCore = new THREE.Mesh(
+        new THREE.OctahedronGeometry(1.05, 0),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9 })
+      );
+      astroGroup.add(astroRing1, astroRing2, astroRing3, astroCore);
+      landmarkGroup.add(astroGroup);
+      islandAnim.astroRings = [astroRing1, astroRing2, astroRing3, astroCore];
+
+      // 6 Surrounding Starlight Pillars with hovering crystals
+      for (let p = 0; p < 6; p += 1) {
+        const a = (p / 6) * Math.PI * 2;
+        const px = Math.cos(a) * 8.2;
+        const pz = Math.sin(a) * 8.2;
+        const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 4.2, 6), stoneWhiteMat);
+        pil.position.set(px, 2.5, pz);
+        const cap = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.55, 0),
+          new THREE.MeshBasicMaterial({ color: p % 2 === 0 ? 0xc084fc : 0x38bdf8 })
+        );
+        cap.position.set(px, 5.2, pz);
+        landmarkGroup.add(pil, cap);
+      }
+    } else if (island.id === 4) {
+      // Island 4: 天際巔峰島 — Grand Golden Sky Temple + Crown Star + Twin Eternal Torches
+      const step1 = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.8, 0.6, 12), stoneWhiteMat);
+      step1.position.y = 0.7;
+      const step2 = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 7.4, 0.6, 12), stoneWhiteMat);
+      step2.position.y = 1.3;
+      landmarkGroup.add(step1, step2);
+
+      // 6 Marble Temple Columns
+      for (let c = 0; c < 6; c += 1) {
+        const a = (c / 6) * Math.PI * 2;
+        const colMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 6.2, 8), stoneWhiteMat);
+        colMesh.position.set(Math.cos(a) * 5.6, 4.6, Math.sin(a) * 5.6);
+        landmarkGroup.add(colMesh);
+      }
+
+      // Golden Dome Roof + Rotating Crown Star
+      const roofRing = new THREE.Mesh(new THREE.TorusGeometry(5.8, 0.45, 8, 18), islandGoldMat);
+      roofRing.rotation.x = Math.PI / 2;
+      roofRing.position.y = 7.75;
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(5.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        islandGoldMat
+      );
+      dome.position.y = 7.75;
+      const crownStar = new THREE.Mesh(
+        new THREE.OctahedronGeometry(1.45, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      crownStar.position.y = 14.8;
+      landmarkGroup.add(roofRing, dome, crownStar);
+      islandAnim.crownStar = crownStar;
+
+      // Twin Eternal Golden Torches at entrance
+      islandAnim.torches = [];
+      [-4.2, 4.2].forEach((tx) => {
+        const brazier = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.45, 2.4, 8), islandGoldMat);
+        brazier.position.set(tx, 1.8, 8.8);
+        const flame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.65, 1.8, 6),
+          new THREE.MeshBasicMaterial({ color: 0xf97316 })
+        );
+        flame.position.set(tx, 3.6, 8.8);
+        landmarkGroup.add(brazier, flame);
+        islandAnim.torches.push(flame);
+      });
+    }
+
+    group.add(landmarkGroup);
+    group.userData = { type: 'sky_island', islandId: island.id };
+    group.traverse((ch) => {
+      ch.userData = { type: 'sky_island', islandId: island.id };
+    });
+
     root.add(group);
     skyIslandEntries.push({
       data: island,
       group,
+      landmarkGroup,
+      islandAnim,
       deckMat,
       underMat,
       rimMat,
@@ -4865,6 +5089,30 @@ export function createWorld(scene) {
         island.beaconMesh.material.opacity = 0.16 + Math.sin(t * 2.2 + island.phase) * 0.07;
         island.windRibbonGroup.rotation.y += safeDt * 0.85;
       }
+      if (island.islandAnim?.windmillBlades) {
+        island.islandAnim.windmillBlades.rotation.z -= safeDt * 1.15;
+      }
+      if (island.islandAnim?.boostRings) {
+        island.islandAnim.boostRings.forEach((br, bi) => {
+          br.rotation.z += safeDt * (1.8 + bi * 0.35);
+        });
+      }
+      if (island.islandAnim?.astroRings) {
+        const [r1, r2, r3, core] = island.islandAnim.astroRings;
+        r1.rotation.y += safeDt * 0.65;
+        r2.rotation.x += safeDt * 0.9;
+        r3.rotation.z += safeDt * 1.15;
+        core.rotation.y -= safeDt * 1.4;
+      }
+      if (island.islandAnim?.crownStar) {
+        island.islandAnim.crownStar.rotation.y += safeDt * 1.25;
+        island.islandAnim.crownStar.position.y = 14.8 + Math.sin(t * 2.4) * 0.45;
+      }
+      if (island.islandAnim?.torches) {
+        island.islandAnim.torches.forEach((fl, fi) => {
+          fl.scale.set(1, 0.88 + Math.sin(t * 8.5 + fi * 2.1) * 0.22, 1);
+        });
+      }
     }
 
     // 4. Rotating glowing crystals
@@ -5717,6 +5965,16 @@ export function createWorld(scene) {
     return holidayGiftGroup.position.clone();
   }
 
+  function getSkyIslandInteractables() {
+    return skyIslandEntries.map((e) => e.group);
+  }
+
+  function getSkyIslandPosition(islandId) {
+    const found = skyIslandEntries.find((e) => e.data.id === Number(islandId));
+    if (!found) return null;
+    return new THREE.Vector3(found.group.position.x, found.group.position.y + 4.5, found.group.position.z);
+  }
+
   function spawnBossDamageNumber(amount, kind = 'normal') {
     if (typeof document === 'undefined') return;
     const dmg = Math.max(1, Math.round(Number(amount) || 0));
@@ -5959,6 +6217,8 @@ export function createWorld(scene) {
     getBillboardPosition,
     getHolidayGiftInteractables,
     getHolidayGiftPosition,
+    getSkyIslandInteractables,
+    getSkyIslandPosition,
     spawnBossDamageNumber,
     triggerMeteorUltimate,
     triggerFireworks,
