@@ -38,6 +38,8 @@ import {
   fireTeamUltimate,
   forceLogoutRoom,
   reassignWorkout,
+  loginMember,
+  resetMemberPin,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -509,8 +511,51 @@ function resumeSession() {
   }
   fetchRoomState(false);
   if (reason === 'logout') {
-    openSheet('room');
+    openIdentityGate(state.room);
   }
+}
+
+function updateGatePinHint() {
+  const sel = $('gate-member-select');
+  const hint = $('gate-pin-hint');
+  if (!sel || !hint || !state.room) return;
+  const m = (state.room.members || []).find((x) => x.id === sel.value);
+  if (!m) {
+    hint.textContent = '🔒 請選擇你的名字或下方建立新帳號';
+    return;
+  }
+  hint.textContent = m.hasPin
+    ? `🔒「${m.name}」已鎖定帳號，請輸入你的 4 位數字專屬密碼`
+    : `🆕「${m.name}」尚未設定密碼：本次輸入的 4 位數字將成為你的專屬密碼（之後只有你能登入！）`;
+}
+
+function openIdentityGate(room) {
+  const ov = $('identity-gate-overlay');
+  if (!ov || !room) return;
+  closeSheets(true);
+  if ($('gate-room-title')) {
+    $('gate-room-title').textContent = `歡迎上島「${room.name || room.code}」！`;
+  }
+  const sel = $('gate-member-select');
+  if (sel) {
+    const prevVal = sel.value;
+    sel.innerHTML = (room.members || [])
+      .map(
+        (m) =>
+          `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}${m.isAdmin ? ' 👑' : ''}${m.hasPin ? ' 🔒' : '（未設密碼）'}</option>`
+      )
+      .join('');
+    if (prevVal && (room.members || []).some((m) => m.id === prevVal)) {
+      sel.value = prevVal;
+    }
+  }
+  if ($('gate-pin-input')) $('gate-pin-input').value = '';
+  updateGatePinHint();
+  ov.classList.remove('hidden');
+}
+
+function closeIdentityGate() {
+  $('identity-gate-overlay')?.classList.add('hidden');
 }
 
 function updateUrlRoomParam(code) {
@@ -721,9 +766,16 @@ function applyRoomData(data) {
   const members = room.members || [];
   if (savedId && members.some((m) => m.id === savedId)) {
     state.activeMemberId = savedId;
-  } else if (!state.activeMemberId || !members.some((m) => m.id === state.activeMemberId)) {
-    if (members.length > 0) {
-      saveActiveMemberId(room.code, members[0].id);
+    closeIdentityGate();
+  } else if (room.code === DEFAULT_ROOM_CODE && members.length > 0) {
+    // Allow instant demo preview on DEMO01 without blocking
+    saveActiveMemberId(room.code, members[0].id);
+    closeIdentityGate();
+  } else {
+    // Never silently auto-login into admin ("水果") on real rooms!
+    state.activeMemberId = null;
+    if (!state.sessionPaused) {
+      openIdentityGate(room);
     }
   }
 
@@ -2936,37 +2988,16 @@ function updateEnergyPreview() {
 }
 
 function renderWorkoutSheet() {
-  const room = state.room;
   const me = getActiveMember();
   const isStuck = Boolean(me && (me.isStuck || me.isManualStuck || me.autoStuck));
   $('clear-stuck-wrap').classList.toggle('hidden', !isStuck);
 
-  // Prominent active member confirmation & 1-tap switcher so teammates never log as the wrong person
   if ($('workout-active-name')) {
-    $('workout-active-name').textContent = me ? me.name : '尚未選擇';
+    $('workout-active-name').textContent = me ? `${me.name}${me.hasPin ? ' 🔒' : ''}` : '尚未登入';
   }
   const submitBtn = $('btn-submit-workout');
   if (submitBtn) {
-    submitBtn.textContent = me ? `✅ 以「${me.name}」身分打卡並注入能量` : '完成打卡並注入能量';
-  }
-  const chipsEl = $('workout-member-chips');
-  if (chipsEl && room) {
-    chipsEl.innerHTML = '';
-    for (const m of room.members || []) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `chip ${me && m.id === me.id ? 'selected' : ''}`;
-      btn.style.padding = '4px 10px';
-      btn.style.fontSize = '12px';
-      btn.textContent = m.name;
-      btn.addEventListener('click', () => {
-        saveActiveMemberId(room.code, m.id);
-        audio.playUiTap();
-        renderWorkoutSheet();
-        showToast(`👤 已切換打卡身分為「${m.name}」`);
-      });
-      chipsEl.appendChild(btn);
-    }
+    submitBtn.textContent = me ? `✅ 以「${me.name}」身分打卡並注入能量` : '請先登入你的帳號';
   }
 
   const luckyEx = state.room?.dailyFortune?.exercise;
@@ -3327,31 +3358,26 @@ function renderRoomSheet() {
   $('room-offline-tag').classList.toggle('hidden', !state.offline);
   $('join-room-code').value = room.code;
 
-  // Switch identity chips
-  const switchEl = $('switch-member-list');
-  switchEl.innerHTML = '';
-  for (const m of room.members || []) {
-    const isAdmin = Boolean(m.isAdmin || m.id === room.adminMemberId);
-    const styleMeta = getStyleMeta(m.avatarStyle);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `chip ${m.id === state.activeMemberId ? 'selected' : ''}`;
-    btn.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(m.avatarColor || '#38bdf8')};margin-right:5px;"></span>${styleMeta.icon} ${escapeHtml(m.name)}${isAdmin ? ' 👑' : ''}`;
-    btn.addEventListener('click', () => {
-      saveActiveMemberId(room.code, m.id);
-      audio.playUiTap();
-      renderRoomSheet();
-      showToast(`已切換身份為「${m.name}」`);
-    });
-    switchEl.appendChild(btn);
-  }
-
-  // Instant 3D Character Style Picker + Mix-and-Match Gear Pickers + Join/Create pickers
+  // Account security status (no free-switching into other members' accounts)
   const me = getActiveMember();
   const isMeAdmin = Boolean(me && (me.isAdmin || me.id === room.adminMemberId));
-  const forceLogoutBtn = $('btn-admin-force-logout');
-  if (forceLogoutBtn) {
-    forceLogoutBtn.classList.toggle('hidden', !isMeAdmin);
+  const accStatusEl = $('my-account-status');
+  if (accStatusEl) {
+    if (me) {
+      accStatusEl.textContent = me.hasPin
+        ? `👤 ${me.name}${isMeAdmin ? ' 👑' : ''} · 🔒 已綁定 4 位數專屬密碼`
+        : `👤 ${me.name}${isMeAdmin ? ' 👑' : ''} · ⚠️ 尚未設定密碼（建議立即設定鎖定帳號）`;
+    } else {
+      accStatusEl.textContent = '尚未登入帳號';
+    }
+  }
+  const setPinBtn = $('btn-set-my-pin');
+  if (setPinBtn) {
+    setPinBtn.classList.toggle('hidden', !me || Boolean(me.hasPin));
+  }
+  const adminSecRow = $('admin-security-row');
+  if (adminSecRow) {
+    adminSecRow.classList.toggle('hidden', !isMeAdmin);
   }
   const gear = me?.avatarGear || { back: 'none', hand: 'none', head: 'default' };
   const unlockedLeg = Array.isArray(me?.unlockedLegendaryGear) ? me.unlockedLegendaryGear : [];
@@ -6513,12 +6539,109 @@ $('sky-islands-guide-list')?.addEventListener('click', (e) => {
 $('btn-logout-self')?.addEventListener('click', () => {
   clearSavedMemberId(state.roomCode);
   audio.playUiTap();
-  pauseSession(
-    'logout',
-    '🚪 已登出目前角色',
-    '已清除本機登入狀態並暫停背景連線，隨時可重新選擇角色或加入新同伴！',
-    '🚪'
-  );
+  closeSheets(true);
+  openIdentityGate(state.room);
+  showToast('🚪 已登出，請選擇你的帳號並輸入 4 位數密碼登入');
+});
+$('btn-workout-switch-account')?.addEventListener('click', () => {
+  clearSavedMemberId(state.roomCode);
+  audio.playUiTap();
+  closeSheets(true);
+  openIdentityGate(state.room);
+});
+$('btn-set-my-pin')?.addEventListener('click', async () => {
+  const me = getActiveMember();
+  if (!me || !state.roomCode) return;
+  const raw = window.prompt(`幫「${me.name}」設定 4 位數字專屬密碼（設定後別人無法誤登你的帳號）：`);
+  if (!raw) return;
+  const pin = raw.trim();
+  if (!/^\d{4}$/.test(pin)) {
+    showToast('請輸入剛好 4 位數字（例如 1234）', 'warn');
+    return;
+  }
+  try {
+    const res = await loginMember(state.roomCode, me.id, pin);
+    applyRoomData(res);
+    audio.playCrystal();
+    showToast(`🔒 已為「${me.name}」鎖定 4 位數專屬密碼！`, 'success');
+  } catch (err) {
+    showToast(`設定密碼失敗：${err.message}`, 'warn');
+  }
+});
+$('btn-admin-reset-pin')?.addEventListener('click', async () => {
+  const me = getActiveMember();
+  const members = state.room?.members || [];
+  if (!me || !state.roomCode || members.length === 0) return;
+  const listText = members.map((m, idx) => `${idx + 1}. ${m.name}${m.hasPin ? ' 🔒' : '（未設）'}`).join('\n');
+  const raw = window.prompt(`請輸入要重設密碼的成員編號或名字：\n${listText}`);
+  if (!raw || !raw.trim()) return;
+  const input = raw.trim();
+  const num = Number(input);
+  const target =
+    Number.isInteger(num) && num >= 1 && num <= members.length
+      ? members[num - 1]
+      : members.find((m) => m.name === input || m.name.includes(input));
+  if (!target) {
+    showToast('找不到該成員，請重新輸入', 'warn');
+    return;
+  }
+  try {
+    const res = await resetMemberPin(state.roomCode, target.id, me.id);
+    applyRoomData(res);
+    audio.playUiTap();
+    showToast(`🔑 已重設「${target.name}」的密碼，他下次登入時可重新設定 4 位數密碼！`, 'success');
+  } catch (err) {
+    showToast(`重設密碼失敗：${err.message}`, 'warn');
+  }
+});
+$('gate-member-select')?.addEventListener('change', updateGatePinHint);
+$('btn-gate-login')?.addEventListener('click', async () => {
+  const memberId = $('gate-member-select')?.value;
+  const pin = ($('gate-pin-input')?.value || '').trim();
+  if (!memberId) return;
+  if (!/^\d{4}$/.test(pin)) {
+    showToast('請輸入 4 位數字密碼（例如 1234）', 'warn');
+    return;
+  }
+  try {
+    const res = await loginMember(state.roomCode, memberId, pin);
+    saveActiveMemberId(state.roomCode, memberId);
+    closeIdentityGate();
+    applyRoomData(res);
+    audio.playCrystal();
+    showToast(
+      res.newlySetPin
+        ? `🔒 歡迎「${res.member?.name}」！已綁定你的 4 位數專屬密碼！`
+        : `👋 歡迎回來，「${res.member?.name}」！`,
+      'success'
+    );
+  } catch (err) {
+    showToast(err.message || '密碼錯誤，請再試一次', 'warn');
+  }
+});
+$('btn-gate-register')?.addEventListener('click', async () => {
+  const memberName = ($('gate-new-name')?.value || '').trim();
+  const pin = ($('gate-new-pin')?.value || '').trim();
+  if (!memberName) {
+    showToast('請輸入你的暱稱', 'warn');
+    return;
+  }
+  if (!/^\d{4}$/.test(pin)) {
+    showToast('請設定 4 位數字專屬密碼（例如 1234）', 'warn');
+    return;
+  }
+  try {
+    const res = await joinRoom(state.roomCode, { memberName, pin });
+    if (res.member?.id) {
+      saveActiveMemberId(state.roomCode, res.member.id);
+    }
+    closeIdentityGate();
+    applyRoomData(res);
+    audio.playCrystal();
+    showToast(`🎉 歡迎新夥伴「${memberName}」上島！你的專屬帳號已建立並上鎖！`, 'success');
+  } catch (err) {
+    showToast(`建立帳號失敗：${err.message}`, 'warn');
+  }
 });
 $('btn-admin-force-logout')?.addEventListener('click', async () => {
   const me = getActiveMember();

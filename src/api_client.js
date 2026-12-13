@@ -1839,13 +1839,13 @@ export async function getRoom(code = DEFAULT_ROOM_CODE, activeMemberId = '', liv
   );
 }
 
-export async function joinRoom(code, { memberId, memberName, avatarColor, avatarStyle, avatarGear, weeklyGoalMins } = {}) {
+export async function joinRoom(code, { memberId, memberName, avatarColor, avatarStyle, avatarGear, weeklyGoalMins, pin } = {}) {
   const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
   return requestJson(
     `/api/rooms/${encodeURIComponent(normalized)}/join`,
     {
       method: 'POST',
-      body: JSON.stringify({ memberId, memberName, avatarColor, avatarStyle, avatarGear, weeklyGoalMins }),
+      body: JSON.stringify({ memberId, memberName, avatarColor, avatarStyle, avatarGear, weeklyGoalMins, pin }),
     },
     () => {
       const store = loadOfflineStore();
@@ -3611,6 +3611,61 @@ export async function reassignWorkout(code, workoutId, requesterId, targetMember
         memberName: target.name,
         room: serializeRoom(room),
       };
+    }
+  );
+}
+
+export async function loginMember(code, memberId, pin) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/auth/login`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ memberId, pin }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const member = (room.members || []).find((m) => m.id === memberId);
+      if (!member) {
+        const err = new Error('Member not found');
+        err.status = 404;
+        throw err;
+      }
+      const serialized = serializeRoom(room);
+      return {
+        ok: true,
+        newlySetPin: !member.pinHash,
+        member: serialized.members.find((m) => m.id === member.id),
+        room: serialized,
+      };
+    }
+  );
+}
+
+export async function resetMemberPin(code, memberId, requesterId) {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/members/${encodeURIComponent(String(memberId))}/reset-pin`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ requesterId }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const serialized = serializeRoom(room);
+      return { ok: true, memberId, room: serialized };
     }
   );
 }

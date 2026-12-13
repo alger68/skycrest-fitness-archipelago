@@ -1473,4 +1473,62 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     const guestAfter = okRes.body.room.members.find((m) => m.id === guestId);
     assert.equal(guestAfter.isOnline, false);
   });
+
+  // 31. Per-member 4-digit PIN lock + admin reset-pin + admin workout reassign
+  await t.test('Member 4-digit PIN login prevents account hijacking, admin can reset PIN and reassign workouts', async () => {
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ roomName: '帳號保護測試房', memberName: '房主', avatarStyle: 'explorer' }),
+    });
+    const code = createRes.body.room.code;
+    const adminId = createRes.body.member.id;
+
+    const joinRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ memberName: '阿冠', avatarStyle: 'runner', pin: '2468' }),
+    });
+    assert.equal(joinRes.status, 200);
+    const guestId = joinRes.body.member.id;
+    assert.equal(joinRes.body.member.hasPin, true);
+    assert.equal(joinRes.body.member.pinHash, undefined, 'pinHash must never be leaked');
+
+    // Wrong PIN -> 401
+    const badLogin = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/auth/login`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: guestId, pin: '0000' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    // Correct PIN -> 200
+    const goodLogin = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/auth/login`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: guestId, pin: '2468' }),
+    });
+    assert.equal(goodLogin.status, 200);
+    assert.equal(goodLogin.body.ok, true);
+
+    // Admin resets guest PIN
+    const resetRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/members/${guestId}/reset-pin`, {
+      method: 'POST',
+      body: JSON.stringify({ requesterId: adminId }),
+    });
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.body.room.members.find((m) => m.id === guestId).hasPin, false);
+
+    // Admin logs a workout then reassigns it to guest
+    const wkRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: adminId, exercise: '跑步', minutes: 60, reps: 0, mode: 'quick' }),
+    });
+    const wid = wkRes.body.workout.id;
+    const reassignRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/workouts/${wid}/reassign`, {
+      method: 'POST',
+      body: JSON.stringify({ requesterId: adminId, targetMemberId: guestId }),
+    });
+    assert.equal(reassignRes.status, 200);
+    assert.equal(reassignRes.body.memberName, '阿冠');
+    const updatedWk = reassignRes.body.room.workouts.find((w) => w.id === wid);
+    assert.equal(updatedWk.memberId, guestId);
+    assert.equal(updatedWk.memberName, '阿冠');
+  });
 });

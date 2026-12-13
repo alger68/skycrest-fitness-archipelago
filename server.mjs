@@ -1821,6 +1821,7 @@ function serializeRoom(room, nowMs = Date.now(), { inlinePhotos = true } = {}) {
       id: m.id,
       name: m.name,
       isAdmin,
+      hasPin: Boolean(m.pinHash),
       isOnline,
       livePos,
       badges,
@@ -2171,13 +2172,15 @@ class RoomStore {
     return { room: serialized, member: serializedMember };
   }
 
-  joinRoom(code, { memberId, memberName, avatarColor, avatarStyle, avatarGear, weeklyGoalMins }) {
+  joinRoom(code, { memberId, memberName, avatarColor, avatarStyle, avatarGear, weeklyGoalMins, pin }) {
     const room = this.getRoom(code);
     if (!room) return null;
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const cleanName = String(memberName || '').trim().slice(0, 24);
+    const cleanPin = String(pin || '').trim();
+    const validPin = /^\d{4}$/.test(cleanPin) ? cleanPin : '';
     let member = null;
 
     if (memberId) {
@@ -2195,9 +2198,16 @@ class RoomStore {
       if (weeklyGoalMins !== undefined) {
         member.weeklyGoalMins = clampNumber(weeklyGoalMins, 10, 2000, member.weeklyGoalMins);
       }
+      if (validPin && !member.pinHash) {
+        member.pinHash = crypto
+          .createHash('sha256')
+          .update(`${room.code}:${member.id}:${validPin}`)
+          .digest('hex');
+      }
     } else {
+      const newId = randomId('mem');
       member = {
-        id: randomId('mem'),
+        id: newId,
         name: cleanName || `旅人${room.members.length + 1}`,
         avatarColor: String(avatarColor || '#34d399').trim() || '#34d399',
         avatarStyle: sanitizeAvatarStyle(avatarStyle),
@@ -2208,6 +2218,9 @@ class RoomStore {
         stuckReason: '',
         lastWorkoutAt: null,
         joinedAt: nowIso,
+        pinHash: validPin
+          ? crypto.createHash('sha256').update(`${room.code}:${newId}:${validPin}`).digest('hex')
+          : null,
       };
       room.members.push(member);
     }
@@ -2219,6 +2232,52 @@ class RoomStore {
     const serialized = serializeRoom(room, nowMs);
     const serializedMember = serialized.members.find((m) => m.id === member.id);
     return { room: serialized, member: serializedMember };
+  }
+
+  loginMember(code, { memberId, pin } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+    const member = (room.members || []).find((m) => m.id === String(memberId || '').trim());
+    if (!member) return { error: '找不到此成員帳號', status: 404 };
+
+    const cleanPin = String(pin || '').trim();
+    if (!/^\d{4}$/.test(cleanPin)) {
+      return { error: '請輸入 4 位數字專屬密碼（例如 1234）', status: 400 };
+    }
+
+    const expectedHash = crypto
+      .createHash('sha256')
+      .update(`${room.code}:${member.id}:${cleanPin}`)
+      .digest('hex');
+
+    let newlySetPin = false;
+    if (!member.pinHash) {
+      member.pinHash = expectedHash;
+      newlySetPin = true;
+      room.updatedAt = new Date().toISOString();
+      this.persistRoom(room);
+    } else if (member.pinHash !== expectedHash) {
+      return { error: '4 位數密碼不正確！請確認是否選到別人的帳號', status: 401 };
+    }
+
+    const serialized = serializeRoom(room);
+    const serializedMember = serialized.members.find((m) => m.id === member.id);
+    return { ok: true, newlySetPin, member: serializedMember, room: serialized };
+  }
+
+  resetMemberPin(code, memberId, { requesterId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+    ensureRoomAdmin(room);
+    if (!requesterId || String(requesterId).trim() !== room.adminMemberId) {
+      return { error: '只有房間管理員可以重設成員密碼', status: 403 };
+    }
+    const member = (room.members || []).find((m) => m.id === String(memberId || '').trim());
+    if (!member) return { error: 'Member not found', status: 404 };
+    member.pinHash = null;
+    room.updatedAt = new Date().toISOString();
+    this.persistRoom(room);
+    return { ok: true, memberId: member.id, memberName: member.name, room: serializeRoom(room) };
   }
 
   logWorkout(code, { memberId, exercise, minutes, reps, mode, note, photoDataUrl, clearStuck = true }) {
@@ -4089,6 +4148,33 @@ export function createAppServer({
           }
           touchPresence(room.code, memberId, body);
           sendApi(200, { ok: true });
+          return;
+        }
+
+        const authLoginMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/auth\/login$/);
+        if (method === 'POST' && authLoginMatch) {
+          const code = decodeURIComponent(authLoginMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.loginMember(code, body);
+          if (result.error) {
+            sendApi(result.status || 400, { error: result.error });
+            return;
+          }
+          sendApi(200, result);
+          return;
+        }
+
+        const resetPinMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/members\/([^/]+)\/reset-pin$/);
+        if (method === 'POST' && resetPinMatch) {
+          const code = decodeURIComponent(resetPinMatch[1]);
+          const memberId = decodeURIComponent(resetPinMatch[2]);
+          const body = await readJsonBody(req);
+          const result = store.resetMemberPin(code, memberId, body);
+          if (result.error) {
+            sendApi(result.status || 400, { error: result.error });
+            return;
+          }
+          sendApi(200, result);
           return;
         }
 
