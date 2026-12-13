@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#1e3a5f" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="天際健身群島" />
+  <meta name="apple-mobile-web-app-title" content="上島啦" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>天際健身群島 — Skycrest Fitness Archipelago</title>
+  <title>上島啦｜搶救肝膽大作戰</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%230f172a'/%3E%3Cpath d='M36 112 Q96 58 156 112 L134 142 Q96 154 58 142 Z' fill='%2334d399'/%3E%3Cpath d='M58 142 Q96 154 134 142 L114 166 Q96 174 78 166 Z' fill='%2392623a'/%3E%3Cpolygon points='96,34 114,66 96,76 78,66' fill='%23fbbf24'/%3E%3C/svg%3E" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Cpath d='M12 38 Q32 20 52 38 L44 48 Q32 52 20 48 Z' fill='%2334d399'/%3E%3Cpath d='M20 48 Q32 52 44 48 L37 56 Q32 58 27 56 Z' fill='%2392623a'/%3E%3Cpolygon points='32,10 38,22 32,26 26,22' fill='%23fbbf24'/%3E%3C/svg%3E" />
@@ -22,7 +22,7 @@
   </script>
 </head>
 <body data-sky="daylight">
-  <canvas id="game-canvas" aria-label="天際健身群島 3D 世界"></canvas>
+  <canvas id="game-canvas" aria-label="上島啦 3D 群島世界"></canvas>
 
   <!-- HUD Layer -->
   <div id="hud-root">
@@ -229,6 +229,18 @@
         <button id="btn-send-cheer" class="btn btn-cheer btn-block" type="button">送出鼓勵（+5 團隊能量）</button>
       </div>
 
+      <!-- Weekly Guard Liver Awards Ceremony -->
+      <div id="weekly-awards-card" class="card awards-card hidden">
+        <div class="awards-card-header">
+          <div>
+            <div style="font-size:14px;font-weight:800;">🏆 本週護肝頒獎典禮</div>
+            <div style="font-size:11px;color:var(--text-secondary);">依據本週運動、討伐與護肝習慣自動頒發</div>
+          </div>
+          <button id="btn-awards-card" class="btn btn-sm btn-cheer" type="button" title="生成 9:16 頒獎典禮分享圖卡">🏆 頒獎卡</button>
+        </div>
+        <div id="weekly-awards-grid" class="awards-grid"></div>
+      </div>
+
       <!-- Teammates List -->
       <div>
         <div class="section-label">同伴狀態（點擊卡片可聚焦 3D 頭像）</div>
@@ -316,7 +328,15 @@
             <button type="button" class="chip" data-ex="開合跳">⭐ 開合跳</button>
             <button type="button" class="chip" data-ex="瑜珈">🧘 瑜珈</button>
             <button type="button" class="chip" data-ex="伸展">🤸 伸展</button>
+            <button type="button" class="chip" data-ex="肩頸伸展">🙆 肩頸伸展</button>
+            <button type="button" class="chip" data-ex="原地踏步">🦶 原地踏步</button>
           </div>
+        </div>
+
+        <div id="office-micro-bar" class="office-micro-bar">
+          <span class="office-micro-label">🪑 辦公室微運動</span>
+          <button id="btn-micro-neck" class="btn btn-sm" type="button">🙆 1 分鐘肩頸</button>
+          <button id="btn-micro-march" class="btn btn-sm" type="button">🦶 2 分鐘踏步</button>
         </div>
 
         <div class="field-grid">
@@ -384,6 +404,8 @@
             <button type="button" class="chip selected" data-cam-ex="squat">🦵 深蹲</button>
             <button type="button" class="chip" data-cam-ex="jumping_jack">⭐ 開合跳</button>
             <button type="button" class="chip" data-cam-ex="arm_raise">🙌 雙手上舉</button>
+            <button type="button" class="chip" data-cam-ex="neck_stretch">🙆 肩頸伸展</button>
+            <button type="button" class="chip" data-cam-ex="march">🦶 原地踏步</button>
           </div>
         </div>
 
@@ -441,9 +463,13 @@
       </div>
 
       <!-- Switch Identity -->
-      <div class="card">
-        <div class="section-label">快速切換我的身份</div>
+      <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="section-label" style="margin:0;">快速切換我的身份</div>
         <div id="switch-member-list" class="chip-row"></div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:2px;">
+          <button id="btn-logout-self" class="btn btn-sm" type="button">🚪 登出目前角色</button>
+          <button id="btn-admin-force-logout" class="btn btn-sm btn-danger hidden" type="button">👑 強制全員登出</button>
+        </div>
       </div>
 
       <!-- Instant 3D Character Style Switcher -->
@@ -961,8 +987,8 @@
   <!-- YARETA-Style Opening Title Vignette -->
   <div id="intro-vignette" class="intro-vignette hidden" role="dialog" aria-label="開場序幕">
     <div class="intro-inner">
-      <div class="intro-subtitle">世界健康圖書館 · 秘境調查手札</div>
-      <h1 class="intro-title">搶救肝膽大作戰</h1>
+      <div class="intro-subtitle">搶救肝膽大作戰 · 浮空秘境</div>
+      <h1 class="intro-title">上島啦</h1>
       <div class="intro-divider"></div>
       <p class="intro-tagline">「每一滴真實的汗水，都在喚醒沉睡的巨樹。」</p>
       <div class="intro-skip">輕觸任意處進入群島</div>
@@ -992,6 +1018,18 @@
         <button id="btn-card-reroll" class="btn btn-sm" type="button">🎲 換一句金句</button>
         <button id="btn-card-share" class="btn btn-sm btn-primary" type="button">📤 分享 / 下載圖片</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Session Pause / Idle Auto-Sleep / Force-Logout Overlay -->
+  <div id="session-pause-overlay" class="session-pause-overlay hidden" role="dialog" aria-modal="true" aria-label="連線已暫停">
+    <div class="session-pause-card glass">
+      <div id="session-pause-ico" style="font-size:34px;line-height:1;">💤</div>
+      <div id="session-pause-title" style="font-size:17px;font-weight:900;">連線已暫停（省流量模式）</div>
+      <div id="session-pause-desc" style="font-size:13px;color:var(--text-secondary);line-height:1.55;">
+        閒置超過 15 分鐘已自動休眠，目前 0 流量消耗。
+      </div>
+      <button id="btn-resume-session" class="btn btn-primary btn-block" type="button">⚡ 重新連線 / 進入房間</button>
     </div>
   </div>
 

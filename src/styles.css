@@ -3268,3 +3268,136 @@ body.scenic-mode #hud-root .interactive {
   color: #f8fafc;
   word-break: break-word;
 }
+
+/* v18 Weekly Guard Liver Awards Ceremony */
+.awards-card {
+  background: linear-gradient(150deg, rgba(120, 53, 15, 0.36), rgba(15, 23, 42, 0.72));
+  border: 1px solid rgba(251, 191, 36, 0.42);
+}
+
+.awards-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.awards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 360px) {
+  .awards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.award-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.66);
+  border: 1px solid rgba(251, 191, 36, 0.24);
+  min-width: 0;
+}
+
+.award-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.award-tile-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fde68a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.award-tile-metric {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #7dd3fc;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.award-tile-winner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.award-winner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.award-tile-quote {
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--text-secondary);
+}
+
+/* Item 4: Office Micro-Workouts quick bar */
+.office-micro-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.office-micro-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #bae6fd;
+  margin-right: auto;
+  white-space: nowrap;
+}
+
+/* Session Pause / Idle Auto-Sleep / Admin Force-Logout Overlay */
+.session-pause-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 15, 32, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.session-pause-overlay.hidden {
+  display: none;
+}
+
+.session-pause-card {
+  width: min(340px, 100%);
+  padding: 22px 18px;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}

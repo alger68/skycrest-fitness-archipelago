@@ -36,6 +36,7 @@ import {
   openBottle,
   CLASS_PASSIVES,
   fireTeamUltimate,
+  forceLogoutRoom,
 } from './api_client.js';
 import { SKY_PRESETS, createWorld } from './world.js';
 import { createPlayerController } from './player.js';
@@ -446,6 +447,71 @@ function loadSavedMemberId(code) {
   }
 }
 
+function clearSavedMemberId(code) {
+  state.activeMemberId = null;
+  try {
+    localStorage.removeItem(`skycrest_member_${code}`);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadSavedSessionEpoch(code) {
+  try {
+    return Number(localStorage.getItem(`skycrest_epoch_${code}`)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveSessionEpoch(code, epoch) {
+  const val = Number(epoch) || 0;
+  state.knownSessionEpoch = val;
+  try {
+    localStorage.setItem(`skycrest_epoch_${code}`, String(val));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function pauseSession(reason, title, desc, icon = '💤') {
+  state.sessionPaused = true;
+  state.sessionPauseReason = reason;
+  closeSheets(true);
+  const ov = $('session-pause-overlay');
+  if (ov) {
+    if ($('session-pause-ico')) $('session-pause-ico').textContent = icon;
+    if ($('session-pause-title')) $('session-pause-title').textContent = title;
+    if ($('session-pause-desc')) $('session-pause-desc').textContent = desc;
+    const btn = $('btn-resume-session');
+    if (btn) {
+      btn.textContent =
+        reason === 'forced'
+          ? '🔄 重新載入最新版並進入房間'
+          : reason === 'logout'
+            ? '👤 重新選擇角色進入房間'
+            : '⚡ 恢復連線繼續玩';
+    }
+    ov.classList.remove('hidden');
+  }
+}
+
+function resumeSession() {
+  const reason = state.sessionPauseReason;
+  state.sessionPaused = false;
+  state.sessionPauseReason = null;
+  lastUserActivityMs = Date.now();
+  $('session-pause-overlay')?.classList.add('hidden');
+  if (reason === 'forced') {
+    window.location.reload();
+    return;
+  }
+  fetchRoomState(false);
+  if (reason === 'logout') {
+    openSheet('room');
+  }
+}
+
 function updateUrlRoomParam(code) {
   try {
     const url = new URL(window.location.href);
@@ -629,6 +695,26 @@ function applyRoomData(data) {
   state.roomCode = room.code;
   state.offline = Boolean(data.offline);
   saveLastRoomCode(room.code);
+
+  // Detect admin force-logout epoch bump
+  const serverEpoch = Number(room.sessionEpoch) || 0;
+  const localEpoch = state.knownSessionEpoch || loadSavedSessionEpoch(room.code);
+  if (serverEpoch > 0) {
+    if (localEpoch > 0 && serverEpoch > localEpoch) {
+      saveSessionEpoch(room.code, serverEpoch);
+      clearSavedMemberId(room.code);
+      pauseSession(
+        'forced',
+        '👑 管理員已執行強制全員登出',
+        '房間已更新或清除掛網連線，點擊下方按鈕即可重新載入最新版並進入房間！',
+        '🔄'
+      );
+      return;
+    }
+    if (serverEpoch !== localEpoch) {
+      saveSessionEpoch(room.code, serverEpoch);
+    }
+  }
 
   const savedId = loadSavedMemberId(room.code);
   const members = room.members || [];
@@ -3180,6 +3266,11 @@ function renderRoomSheet() {
 
   // Instant 3D Character Style Picker + Mix-and-Match Gear Pickers + Join/Create pickers
   const me = getActiveMember();
+  const isMeAdmin = Boolean(me && (me.isAdmin || me.id === room.adminMemberId));
+  const forceLogoutBtn = $('btn-admin-force-logout');
+  if (forceLogoutBtn) {
+    forceLogoutBtn.classList.toggle('hidden', !isMeAdmin);
+  }
   const gear = me?.avatarGear || { back: 'none', hand: 'none', head: 'default' };
   const unlockedLeg = Array.isArray(me?.unlockedLegendaryGear) ? me.unlockedLegendaryGear : [];
   renderStylePicker($('my-style-picker'), me?.avatarStyle || 'explorer', 'data-my-style');
@@ -6216,12 +6307,64 @@ if (typeof navigator !== 'undefined' && /Line\//i.test(navigator.userAgent || ''
   }, 1500);
 }
 
-// Bandwidth-smart adaptive polling: pause when tab is hidden, sync on return,
-// 10s when chat/team/boss sheet is active, 20s while exploring the 3D island.
+// Bandwidth-smart adaptive polling: pause when tab is hidden or idle >= 15 min,
+// sync on return, 10s when chat/team/boss sheet is active, 20s while exploring 3D island.
+const IDLE_SLEEP_MS = 15 * 60 * 1000;
+let lastUserActivityMs = Date.now();
 let lastPollAtMs = Date.now();
+
+function markUserActive() {
+  lastUserActivityMs = Date.now();
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', markUserActive, { passive: true });
+  window.addEventListener('keydown', markUserActive, { passive: true });
+  window.addEventListener('touchstart', markUserActive, { passive: true });
+}
+
+$('btn-resume-session')?.addEventListener('click', resumeSession);
+$('btn-logout-self')?.addEventListener('click', () => {
+  clearSavedMemberId(state.roomCode);
+  audio.playUiTap();
+  pauseSession(
+    'logout',
+    '🚪 已登出目前角色',
+    '已清除本機登入狀態並暫停背景連線，隨時可重新選擇角色或加入新同伴！',
+    '🚪'
+  );
+});
+$('btn-admin-force-logout')?.addEventListener('click', async () => {
+  const me = getActiveMember();
+  if (!me || !state.roomCode) return;
+  if (!window.confirm('確定要強制將房間內所有掛網與在線同伴登出嗎？\n（其他人點一下即可重新載入最新省流量版）')) {
+    return;
+  }
+  try {
+    const res = await forceLogoutRoom(state.roomCode, me.id);
+    if (res.sessionEpoch) {
+      saveSessionEpoch(state.roomCode, res.sessionEpoch);
+    }
+    applyRoomData(res);
+    audio.playCrystal();
+    showToast(`👑 已強制登出所有人並清除 ${res.clearedOnline || 0} 個在線連線！`, 'success');
+  } catch (err) {
+    showToast(`強制登出失敗：${err.message}`, 'warn');
+  }
+});
+
 setInterval(() => {
+  if (state.sessionPaused) return;
   if (typeof document !== 'undefined' && document.hidden) return;
   const nowMs = Date.now();
+  if (nowMs - lastUserActivityMs >= IDLE_SLEEP_MS) {
+    pauseSession(
+      'idle',
+      '💤 閒置超過 15 分鐘已自動休眠',
+      '為了幫你省電與省流量，已自動暫停連線（0 流量）。點一下就能馬上恢復！',
+      '💤'
+    );
+    return;
+  }
   const isSocialSheetOpen =
     state.activeSheet === 'chat' || state.activeSheet === 'team' || state.activeSheet === 'boss';
   const intervalMs = isSocialSheetOpen ? 10000 : 20000;
@@ -6232,7 +6375,8 @@ setInterval(() => {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
+    if (!document.hidden && !state.sessionPaused) {
+      lastUserActivityMs = Date.now();
       lastPollAtMs = Date.now();
       fetchRoomState(false);
     }

@@ -3545,3 +3545,33 @@ export async function postNewYearWish(code, memberId = '', text = '') {
     }
   );
 }
+
+export async function forceLogoutRoom(code, requesterId = '') {
+  const normalized = String(code || DEFAULT_ROOM_CODE).trim().toUpperCase();
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(normalized)}/force-logout`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ requesterId }),
+    },
+    () => {
+      const store = loadOfflineStore();
+      const room = store.rooms[normalized];
+      if (!room) {
+        const err = new Error('Room not found');
+        err.status = 404;
+        throw err;
+      }
+      const nowMs = Date.now();
+      room.sessionEpoch = nowMs;
+      room.updatedAt = new Date(nowMs).toISOString();
+      saveOfflineStore(store);
+      return {
+        ok: true,
+        sessionEpoch: room.sessionEpoch,
+        clearedOnline: 0,
+        room: serializeRoom(room, nowMs),
+      };
+    }
+  );
+}

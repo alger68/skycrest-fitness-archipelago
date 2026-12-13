@@ -53,6 +53,19 @@ function getMemberPresence(roomCode, memberId, nowMs = Date.now()) {
   return { isOnline: true, livePos: entry.pos || null };
 }
 
+function clearRoomPresence(roomCode) {
+  if (!roomCode) return 0;
+  const prefix = `${String(roomCode).toUpperCase()}:`;
+  let cleared = 0;
+  for (const key of presenceMap.keys()) {
+    if (key.startsWith(prefix)) {
+      presenceMap.delete(key);
+      cleared += 1;
+    }
+  }
+  return cleared;
+}
+
 export const AUTO_STUCK_HOURS = 72;
 export const CHEER_ENERGY_BOOST = 5;
 export const COMMENT_ENERGY_BOOST = 2;
@@ -1859,6 +1872,7 @@ function serializeRoom(room, nowMs = Date.now(), { inlinePhotos = true } = {}) {
     code: room.code,
     name: room.name,
     adminMemberId: room.adminMemberId || null,
+    sessionEpoch: Number(room.sessionEpoch) || 0,
     islandTheme: sanitizeIslandTheme(room.islandTheme),
     createdAt: room.createdAt,
     updatedAt: room.updatedAt || room.createdAt,
@@ -3592,6 +3606,28 @@ class RoomStore {
       room: serializeRoom(room, nowMs),
     };
   }
+
+  forceLogoutAll(code, { requesterId } = {}) {
+    const room = this.getRoom(code);
+    if (!room) return { error: 'Room not found', status: 404 };
+    ensureRoomAdmin(room);
+    const reqId = String(requesterId || '').trim();
+    if (!reqId || reqId !== room.adminMemberId) {
+      return { error: '只有房間管理員可以執行強制全員登出', status: 403 };
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    room.sessionEpoch = nowMs;
+    room.updatedAt = nowIso;
+    const clearedOnline = clearRoomPresence(room.code);
+    this.persistRoom(room);
+    return {
+      ok: true,
+      sessionEpoch: room.sessionEpoch,
+      clearedOnline,
+      room: serializeRoom(room, nowMs),
+    };
+  }
 }
 
 function setCorsHeaders(res) {
@@ -3860,7 +3896,9 @@ export function createAppServer({
       }
 
       const isLiteReq =
-        urlObj.searchParams.get('lite') === '1' || req.headers['x-skycrest-lite'] === '1';
+        urlObj.searchParams.get('lite') === '1' ||
+        req.headers['x-skycrest-lite'] === '1' ||
+        (Boolean(req.headers.referer) && urlObj.searchParams.get('full') !== '1');
       const sendApi = (statusCode, payload, extraHeaders = {}) => {
         const out = isLiteReq ? stripInlinePhotosFromPayload(payload) : payload;
         sendJson(res, statusCode, out, extraHeaders, req);
@@ -4013,6 +4051,19 @@ export function createAppServer({
           }
           touchPresence(room.code, memberId, body);
           sendApi(200, { ok: true });
+          return;
+        }
+
+        const forceLogoutMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/force-logout$/);
+        if (method === 'POST' && forceLogoutMatch) {
+          const code = decodeURIComponent(forceLogoutMatch[1]);
+          const body = await readJsonBody(req);
+          const result = store.forceLogoutAll(code, body);
+          if (result.error) {
+            sendApi(result.status || 400, { error: result.error });
+            return;
+          }
+          sendApi(200, result);
           return;
         }
 

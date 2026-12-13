@@ -1434,4 +1434,43 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     const photoBuf = Buffer.from(await photoRes.arrayBuffer());
     assert.ok(photoBuf.length > 20);
   });
+
+  // 30. Admin force-logout all clears presence and bumps sessionEpoch
+  await t.test('POST /api/rooms/:code/force-logout enforces admin auth, clears online presence, and bumps sessionEpoch', async () => {
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ roomName: '登出測試房', memberName: '管理員', avatarStyle: 'explorer' }),
+    });
+    assert.equal(createRes.status, 201);
+    const code = createRes.body.room.code;
+    const adminId = createRes.body.member.id;
+
+    const joinRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ memberName: '掛網隊友', avatarStyle: 'runner' }),
+    });
+    assert.equal(joinRes.status, 200);
+    const guestId = joinRes.body.member.id;
+
+    // Mark guest online
+    await jsonRequest(ctx.baseUrl, `/api/rooms/${code}?activeMemberId=${encodeURIComponent(guestId)}`);
+
+    // Non-admin cannot force logout
+    const forbidden = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/force-logout`, {
+      method: 'POST',
+      body: JSON.stringify({ requesterId: guestId }),
+    });
+    assert.equal(forbidden.status, 403);
+
+    // Admin force logout succeeds, bumps sessionEpoch, and clears online presence
+    const okRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/force-logout`, {
+      method: 'POST',
+      body: JSON.stringify({ requesterId: adminId }),
+    });
+    assert.equal(okRes.status, 200);
+    assert.equal(okRes.body.ok, true);
+    assert.ok(okRes.body.sessionEpoch > 0);
+    const guestAfter = okRes.body.room.members.find((m) => m.id === guestId);
+    assert.equal(guestAfter.isOnline, false);
+  });
 });
