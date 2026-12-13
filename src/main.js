@@ -5361,7 +5361,7 @@ function bindEvents() {
     audio.playUiTap();
     if (state.glideControlsOpen) {
       player.setCameraMode('follow');
-      showToast('🪂 滑翔模式：按住「起飛滑翔」跳起並爬升，鬆開即可平穩滑翔，按「收翼」降落！');
+      showToast('🪂 簡易滑翔模式：點「起飛滑翔」立刻升空懸停，推搖桿直接朝畫面方向飛，按「⬇️ 降落」穩穩著陸！');
     } else {
       virtualInput.moveX = 0;
       virtualInput.moveY = 0;
@@ -6322,7 +6322,7 @@ function animate(now) {
     const jumpBtn = $('btn-touch-jump');
     const descendBtn = $('btn-touch-descend');
     const statusPill = $('glide-status-pill');
-    const nextJumpLabel = gliding ? '⬆️ 向上爬升' : '🪂 起飛滑翔';
+    const nextJumpLabel = gliding ? '⬆️ 上升' : '🪂 起飛滑翔';
     if (jumpBtn && jumpBtn.textContent !== nextJumpLabel) {
       jumpBtn.textContent = nextJumpLabel;
     }

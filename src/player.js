@@ -356,16 +356,16 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
   // Constants
   const WALK_SPEED = 11.5;
   const BOOST_WALK_SPEED = 18.0;
-  const GLIDE_SPEED = 16.5;
-  const BOOST_GLIDE_SPEED = 24.5;
-  const GLIDE_HOVER_SPEED = 4.2;
-  const JUMP_VELOCITY = 15.2;
+  const GLIDE_SPEED = 16.0;
+  const BOOST_GLIDE_SPEED = 23.0;
+  const JUMP_VELOCITY = 14.5;
   const GRAVITY = 26.0;
-  const GLIDE_GRAVITY = 3.2;
-  const GLIDE_MAX_FALL = -1.35;
-  const GLIDE_CLIMB_SPEED = 6.8;
-  const GLIDE_BOOST_CLIMB = 3.4;
-  const MAX_FLIGHT_ALTITUDE = 65;
+  const GLIDE_GRAVITY = 2.0;
+  const GLIDE_MAX_FALL = -0.55;
+  const GLIDE_CLIMB_SPEED = 8.2;
+  const GLIDE_DESCEND_SPEED = -8.0;
+  const GLIDE_BOOST_CLIMB = 1.6;
+  const MAX_FLIGHT_ALTITUDE = 68;
   const BASE_FOV = camera.fov || 58;
 
   function setCameraMode(mode) {
@@ -611,21 +611,19 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
       customFocusTarget = null;
     }
 
-    // 2. Jump & Glider state transitions
+    // 2. Jump & Glider state transitions (1-tap instant takeoff & stable hover-glide)
     if (grounded) {
       isGliding = false;
       glideToggled = false;
       if (jumpJustPressed) {
         velocity.y = JUMP_VELOCITY;
         grounded = false;
+        // Immediately deploy glider on takeoff so a single tap always flies smoothly
+        glideToggled = true;
+        isGliding = true;
       }
     } else {
-      if (descendHeld) {
-        // Explicit fold-wings / fast descend to land precisely on an island
-        glideToggled = false;
-        isGliding = false;
-      } else if (!isGliding && (jumpJustPressed || (jumpHeld && velocity.y < 5.5))) {
-        // Latch glider ON automatically so releasing finger never drops the player
+      if (!isGliding && (jumpJustPressed || jumpHeld)) {
         glideToggled = true;
         isGliding = true;
       }
@@ -652,7 +650,7 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
       if (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
       turnInput = clamp(angleDiff, -1, 1);
 
-      const turnRate = isGliding ? 5.8 : 10.5;
+      const turnRate = isGliding ? 8.5 : 10.5;
       heading = lerpAngle(heading, targetHeading, 1 - Math.exp(-turnRate * dt));
     }
 
@@ -660,26 +658,35 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     boostAmount = lerp(boostAmount, activeBoost ? 1 : 0, 1 - Math.exp(-8 * dt));
 
     if (isGliding) {
-      // Controllable speed: release stick to slow-hover for accurate island landings!
+      // Direct camera-relative arcade hover-glide:
+      // Push stick in any direction to fly directly there; release stick to brake & hover accurately!
       const maxSpeed = boostHeld ? BOOST_GLIDE_SPEED : GLIDE_SPEED;
-      const forwardSpeed = boostHeld
-        ? maxSpeed
-        : moveMag > 0.08
-          ? lerp(GLIDE_HOVER_SPEED, maxSpeed, moveMag)
-          : GLIDE_HOVER_SPEED;
-      const targetVx = Math.sin(heading) * forwardSpeed;
-      const targetVz = Math.cos(heading) * forwardSpeed;
+      let targetVx = 0;
+      let targetVz = 0;
+      if (dirLen > 0.01) {
+        const speed = maxSpeed * Math.max(0.25, moveMag);
+        targetVx = desiredDirX * speed;
+        targetVz = desiredDirZ * speed;
+      } else if (boostHeld) {
+        targetVx = Math.sin(heading) * maxSpeed;
+        targetVz = Math.cos(heading) * maxSpeed;
+      }
 
-      velocity.x = lerp(velocity.x, targetVx, 1 - Math.exp(-4.8 * dt));
-      velocity.z = lerp(velocity.z, targetVz, 1 - Math.exp(-4.8 * dt));
+      const glideAccel = dirLen > 0.01 || boostHeld ? 6.5 : 5.2;
+      velocity.x = lerp(velocity.x, targetVx, 1 - Math.exp(-glideAccel * dt));
+      velocity.z = lerp(velocity.z, targetVz, 1 - Math.exp(-glideAccel * dt));
 
-      if (jumpHeld && position.y < MAX_FLIGHT_ALTITUDE) {
-        // Holding Jump/Climb while gliding smoothly catches an updraft to soar up to sky islands
-        velocity.y = lerp(velocity.y, GLIDE_CLIMB_SPEED, 1 - Math.exp(-4.2 * dt));
+      if (descendHeld) {
+        // Smooth controlled descent to land accurately on any island
+        velocity.y = lerp(velocity.y, GLIDE_DESCEND_SPEED, 1 - Math.exp(-6.5 * dt));
+      } else if (jumpHeld && position.y < MAX_FLIGHT_ALTITUDE) {
+        // Hold Climb to rise smoothly up to floating sky islands
+        velocity.y = lerp(velocity.y, GLIDE_CLIMB_SPEED, 1 - Math.exp(-5.5 * dt));
       } else if (boostHeld && position.y < MAX_FLIGHT_ALTITUDE) {
-        // Boosting gives high forward speed + gentle lift
+        // Boost gives fast forward flight + slight lift
         velocity.y = lerp(velocity.y, GLIDE_BOOST_CLIMB, 1 - Math.exp(-3.5 * dt));
       } else {
+        // Ultra-gentle float when hands are off so player never panics or plunges
         velocity.y -= GLIDE_GRAVITY * dt;
         if (velocity.y < GLIDE_MAX_FALL) {
           velocity.y = lerp(velocity.y, GLIDE_MAX_FALL, 1 - Math.exp(-6 * dt));
@@ -806,11 +813,9 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
 
     // 7. Camera Update
     if (cameraMode === 'follow') {
-      // Gently align camera behind player when moving/gliding if user hasn't manually rotated recently
-      const alignDelay = isGliding ? 0.75 : 1.6;
-      const alignSpeed = isGliding ? 2.8 : 1.8;
-      if (timeSinceManualLook > alignDelay && horizSpeed > 1.5 && moveY >= -0.35) {
-        cameraYaw = lerpAngle(cameraYaw, heading, 1 - Math.exp(-alignSpeed * dt));
+      // Only gently align camera behind player when pushing forward (never spiral when steering left/right!)
+      if (timeSinceManualLook > 1.4 && horizSpeed > 2.5 && moveY > 0.35) {
+        cameraYaw = lerpAngle(cameraYaw, heading, 1 - Math.exp(-1.2 * dt));
       }
 
       const activeDist = followDistance + (isGliding ? 2.8 : 0) + boostAmount * 1.6;

@@ -6193,7 +6193,7 @@ export function createWorld(scene) {
     dirLight.target.updateMatrixWorld();
     const entry = memberAvatarMap.get(memberId);
     if (!entry) return false;
-    entry.group.visible = !isGliding;
+    entry.group.visible = true;
     entry.group.position.set(pos.x, pos.y, pos.z);
     entry.baseY = pos.y;
     entry.group.rotation.y = yaw;
