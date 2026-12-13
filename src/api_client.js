@@ -1343,6 +1343,90 @@ function createSeededDemoRoom(nowMs = Date.now()) {
   };
 }
 
+const WEEKLY_AWARD_DEFS = [
+  { id: 'mvp_slayer', icon: '⚔️', title: '本週屠魔王', subtitle: '魔王總傷害第一名', quote: '魔王看到你都先寫遺書，傷害高到系統想幫你降難度' },
+  { id: 'iron_liver', icon: '🦾', title: '鐵肝本肝', subtitle: '本週運動分鐘最高', quote: '肝臟強度堪比不鏽鋼，醫生看了都想跟你請教保養祕訣' },
+  { id: 'streak_hero', icon: '🔥', title: '連勝不滅者', subtitle: '連勝天數全隊最高', quote: '一天都沒斷過，連颱風天都準時上島報到打卡' },
+  { id: 'cheer_angel', icon: '💌', title: '打氣小天使', subtitle: '送出最多同伴鼓勵', quote: '你的加油聲比咖啡還提神，全隊靠你續命一整週' },
+  { id: 'photo_star', icon: '📸', title: '打卡照天王', subtitle: '上傳最多運動打卡照', quote: '相簿全是汗水與笑容，攝影師都要跟你學取景角度' },
+  { id: 'water_king', icon: '💧', title: '水牛本牛', subtitle: '今日喝水杯數最多', quote: '喝水喝到水桶都自卑，腎臟開心到想幫你頒獎' },
+  { id: 'early_bird', icon: '🌙', title: '早睡護肝俠', subtitle: '十一點前準時早睡', quote: '全隊最早躺平的人，肝臟感動到想幫你蓋被子' },
+];
+
+function computeWeeklyAwards(memberStats, weeklyBoss, todayHabits) {
+  if (!Array.isArray(memberStats) || memberStats.length === 0) return [];
+  const damageById = {};
+  for (const row of weeklyBoss?.damageByMember || []) {
+    if (row?.memberId) damageById[row.memberId] = Number(row.damage) || 0;
+  }
+
+  const metricRules = {
+    mvp_slayer: {
+      score: (m) => damageById[m.id] || 0,
+      min: 1,
+      format: (v) => `${v} 傷害`,
+    },
+    iron_liver: {
+      score: (m) => Number(m.weeklyMinutes) || 0,
+      min: 1,
+      format: (v) => `${v} 分鐘`,
+    },
+    streak_hero: {
+      score: (m) => Number(m.streakDays) || 0,
+      min: 2,
+      format: (v) => `連勝 ${v} 天`,
+    },
+    cheer_angel: {
+      score: (m) => Number(m.cheersSent) || 0,
+      min: 1,
+      format: (v) => `打氣 ${v} 次`,
+    },
+    photo_star: {
+      score: (m) => Number(m.photoWorkoutCount) || 0,
+      min: 1,
+      format: (v) => `打卡照 ${v} 張`,
+    },
+    water_king: {
+      score: (m) => Number(todayHabits?.waterByMember?.[m.id]) || 0,
+      min: 1,
+      format: (v) => `喝水 ${v} 杯`,
+    },
+    early_bird: {
+      score: (m) => (todayHabits?.sleepByMember?.[m.id] ? 1 + (Number(m.streakDays) || 0) : 0),
+      min: 1,
+      format: () => '23:00 前早睡',
+    },
+  };
+
+  const awards = [];
+  for (const def of WEEKLY_AWARD_DEFS) {
+    const rule = metricRules[def.id];
+    if (!rule) continue;
+    let bestMember = null;
+    let bestScore = rule.min - 1;
+    for (const m of memberStats) {
+      const s = rule.score(m);
+      if (s > bestScore || (s === bestScore && bestMember && (m.weeklyMinutes || 0) > (bestMember.weeklyMinutes || 0))) {
+        bestScore = s;
+        bestMember = m;
+      }
+    }
+    if (!bestMember || bestScore < rule.min) continue;
+    awards.push({
+      id: def.id,
+      icon: def.icon,
+      title: def.title,
+      subtitle: def.subtitle,
+      quote: def.quote,
+      winnerId: bestMember.id,
+      winnerName: bestMember.name,
+      winnerColor: bestMember.avatarColor || '#38bdf8',
+      metricText: rule.format(bestScore),
+    });
+  }
+  return awards;
+}
+
 function serializeRoom(room, nowMs = Date.now()) {
   ensureRoomAdmin(room);
   const workouts = Array.isArray(room.workouts) ? room.workouts.map(normalizeWorkout) : [];
@@ -1378,6 +1462,8 @@ function serializeRoom(room, nowMs = Date.now()) {
     }),
   };
 
+  const todayHabits = serializeTodayHabits(room, nowMs);
+  const memberAwardStats = [];
   const members = (room.members || []).map((m) => {
     const memberWorkouts = workouts.filter((w) => w.memberId === m.id);
     const weeklyMinutes = memberWorkouts.reduce((sum, w) => {
@@ -1424,6 +1510,16 @@ function serializeRoom(room, nowMs = Date.now()) {
     if (mvpMemberId && m.id === mvpMemberId) badges.push({ id: 'mvp', icon: '⚔️', label: '討伐輸出王' });
 
     const unlockedLegendaryGear = computeMemberUnlockedLegendaryGear(room, m, nowMs);
+
+    memberAwardStats.push({
+      id: m.id,
+      name: m.name,
+      avatarColor: m.avatarColor || '#38bdf8',
+      weeklyMinutes,
+      streakDays,
+      photoWorkoutCount,
+      cheersSent,
+    });
 
     return {
       id: m.id,
@@ -1484,7 +1580,8 @@ function serializeRoom(room, nowMs = Date.now()) {
     legendaryGearDefs: LEGENDARY_GEAR_RULES,
     classPassives: CLASS_PASSIVES,
     featuredPhoto: computeFeaturedPhoto(workouts),
-    todayHabits: serializeTodayHabits(room, nowMs),
+    todayHabits,
+    weeklyAwards: computeWeeklyAwards(memberAwardStats, weeklyBoss, todayHabits),
     holidayAdvent: serializeHolidayAdvent(room, nowMs),
     newYearWishes: Array.isArray(room.newYearWishes) ? room.newYearWishes.slice(0, 30) : [],
     bottles,
@@ -1543,24 +1640,38 @@ function isStaticFileOrigin() {
   return typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
 }
 
+const roomEtagCache = new Map(); // roomCode -> { etag, payload }
+
 async function requestJson(url, options, offlineHandler) {
   if (isStaticFileOrigin()) {
     const data = offlineHandler();
     return { ...data, offline: true };
   }
 
+  const cacheKey = options?.etagCacheKey || '';
+  const cachedEntry = cacheKey ? roomEtagCache.get(cacheKey) : null;
+  const fetchHeaders = {
+    'Content-Type': 'application/json',
+    'X-Skycrest-Lite': '1',
+    ...(options?.headers || {}),
+  };
+  if (cachedEntry?.etag && !fetchHeaders['If-None-Match']) {
+    fetchHeaders['If-None-Match'] = cachedEntry.etag;
+  }
+
   let res;
   try {
     res = await fetch(url, {
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options?.headers || {}),
-      },
+      headers: fetchHeaders,
     });
   } catch {
     const data = offlineHandler();
     return { ...data, offline: true };
+  }
+
+  if (res.status === 304 && cachedEntry?.payload) {
+    return cachedEntry.payload;
   }
 
   let payload = null;
@@ -1577,6 +1688,13 @@ async function requestJson(url, options, offlineHandler) {
     const err = new Error(payload?.error || `Request failed (${res.status})`);
     err.status = res.status;
     throw err;
+  }
+
+  if (cacheKey) {
+    const nextEtag = res.headers?.get?.('ETag') || res.headers?.get?.('etag');
+    if (nextEtag && payload) {
+      roomEtagCache.set(cacheKey, { etag: nextEtag, payload });
+    }
   }
 
   return payload;
@@ -1681,10 +1799,11 @@ export async function getRoom(code = DEFAULT_ROOM_CODE, activeMemberId = '', liv
       params.set('pglide', livePos.isGliding ? '1' : '0');
     }
   }
+  params.set('lite', '1');
   const qs = params.toString() ? `?${params.toString()}` : '';
   return requestJson(
     `/api/rooms/${encodeURIComponent(normalized)}${qs}`,
-    { method: 'GET' },
+    { method: 'GET', etagCacheKey: normalized },
     () => {
       const store = loadOfflineStore();
       const room = store.rooms[normalized];

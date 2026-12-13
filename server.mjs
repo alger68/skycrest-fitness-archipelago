@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1623,7 +1624,91 @@ function createDemoRoom(nowMs = Date.now()) {
   };
 }
 
-function serializeRoom(room, nowMs = Date.now()) {
+export const WEEKLY_AWARD_DEFS = [
+  { id: 'mvp_slayer', icon: '⚔️', title: '本週屠魔王', subtitle: '魔王總傷害第一名', quote: '魔王看到你都先寫遺書，傷害高到系統想幫你降難度' },
+  { id: 'iron_liver', icon: '🦾', title: '鐵肝本肝', subtitle: '本週運動分鐘最高', quote: '肝臟強度堪比不鏽鋼，醫生看了都想跟你請教保養祕訣' },
+  { id: 'streak_hero', icon: '🔥', title: '連勝不滅者', subtitle: '連勝天數全隊最高', quote: '一天都沒斷過，連颱風天都準時上島報到打卡' },
+  { id: 'cheer_angel', icon: '💌', title: '打氣小天使', subtitle: '送出最多同伴鼓勵', quote: '你的加油聲比咖啡還提神，全隊靠你續命一整週' },
+  { id: 'photo_star', icon: '📸', title: '打卡照天王', subtitle: '上傳最多運動打卡照', quote: '相簿全是汗水與笑容，攝影師都要跟你學取景角度' },
+  { id: 'water_king', icon: '💧', title: '水牛本牛', subtitle: '今日喝水杯數最多', quote: '喝水喝到水桶都自卑，腎臟開心到想幫你頒獎' },
+  { id: 'early_bird', icon: '🌙', title: '早睡護肝俠', subtitle: '十一點前準時早睡', quote: '全隊最早躺平的人，肝臟感動到想幫你蓋被子' },
+];
+
+function computeWeeklyAwards(memberStats, weeklyBoss, todayHabits) {
+  if (!Array.isArray(memberStats) || memberStats.length === 0) return [];
+  const damageById = {};
+  for (const row of weeklyBoss?.damageByMember || []) {
+    if (row?.memberId) damageById[row.memberId] = Number(row.damage) || 0;
+  }
+
+  const metricRules = {
+    mvp_slayer: {
+      score: (m) => damageById[m.id] || 0,
+      min: 1,
+      format: (v) => `${v} 傷害`,
+    },
+    iron_liver: {
+      score: (m) => Number(m.weeklyMinutes) || 0,
+      min: 1,
+      format: (v) => `${v} 分鐘`,
+    },
+    streak_hero: {
+      score: (m) => Number(m.streakDays) || 0,
+      min: 2,
+      format: (v) => `連勝 ${v} 天`,
+    },
+    cheer_angel: {
+      score: (m) => Number(m.cheersSent) || 0,
+      min: 1,
+      format: (v) => `打氣 ${v} 次`,
+    },
+    photo_star: {
+      score: (m) => Number(m.photoWorkoutCount) || 0,
+      min: 1,
+      format: (v) => `打卡照 ${v} 張`,
+    },
+    water_king: {
+      score: (m) => Number(todayHabits?.waterByMember?.[m.id]) || 0,
+      min: 1,
+      format: (v) => `喝水 ${v} 杯`,
+    },
+    early_bird: {
+      score: (m) => (todayHabits?.sleepByMember?.[m.id] ? 1 + (Number(m.streakDays) || 0) : 0),
+      min: 1,
+      format: () => '23:00 前早睡',
+    },
+  };
+
+  const awards = [];
+  for (const def of WEEKLY_AWARD_DEFS) {
+    const rule = metricRules[def.id];
+    if (!rule) continue;
+    let bestMember = null;
+    let bestScore = rule.min - 1;
+    for (const m of memberStats) {
+      const s = rule.score(m);
+      if (s > bestScore || (s === bestScore && bestMember && (m.weeklyMinutes || 0) > (bestMember.weeklyMinutes || 0))) {
+        bestScore = s;
+        bestMember = m;
+      }
+    }
+    if (!bestMember || bestScore < rule.min) continue;
+    awards.push({
+      id: def.id,
+      icon: def.icon,
+      title: def.title,
+      subtitle: def.subtitle,
+      quote: def.quote,
+      winnerId: bestMember.id,
+      winnerName: bestMember.name,
+      winnerColor: bestMember.avatarColor || '#38bdf8',
+      metricText: rule.format(bestScore),
+    });
+  }
+  return awards;
+}
+
+function serializeRoom(room, nowMs = Date.now(), { inlinePhotos = true } = {}) {
   ensureRoomAdmin(room);
   const workouts = Array.isArray(room.workouts) ? room.workouts.map(normalizeWorkout) : [];
   const cheers = Array.isArray(room.cheers) ? room.cheers : [];
@@ -1658,6 +1743,8 @@ function serializeRoom(room, nowMs = Date.now()) {
     }),
   };
 
+  const todayHabits = serializeTodayHabits(room, nowMs);
+  const memberAwardStats = [];
   const members = (room.members || []).map((m) => {
     const memberWorkouts = workouts.filter((w) => w.memberId === m.id);
     const weeklyMinutes = memberWorkouts.reduce((sum, w) => {
@@ -1707,6 +1794,16 @@ function serializeRoom(room, nowMs = Date.now()) {
     const { isOnline, livePos } = getMemberPresence(room.code, m.id, nowMs);
     const unlockedLegendaryGear = computeMemberUnlockedLegendaryGear(room, m, nowMs);
 
+    memberAwardStats.push({
+      id: m.id,
+      name: m.name,
+      avatarColor: m.avatarColor || '#38bdf8',
+      weeklyMinutes,
+      streakDays,
+      photoWorkoutCount,
+      cheersSent,
+    });
+
     return {
       id: m.id,
       name: m.name,
@@ -1747,6 +1844,16 @@ function serializeRoom(room, nowMs = Date.now()) {
     room.dailyFortune && room.dailyFortune.dateKey === todayKey ? room.dailyFortune : null;
   const bottles = Array.isArray(room.bottles) ? room.bottles.slice(0, 12) : [];
   const unopenedBottleCount = bottles.filter((b) => !b.openedAt).length;
+  const toPhotoUrl = (wid) =>
+    `/api/rooms/${encodeURIComponent(room.code)}/workouts/${encodeURIComponent(wid)}/photo`;
+  const featuredRaw = computeFeaturedPhoto(workouts);
+  const featuredPhoto =
+    !inlinePhotos && featuredRaw && featuredRaw.photoDataUrl
+      ? { ...featuredRaw, photoDataUrl: toPhotoUrl(featuredRaw.workoutId) }
+      : featuredRaw;
+  const outWorkouts = inlinePhotos
+    ? workouts
+    : workouts.map((w) => (w.photoDataUrl ? { ...w, photoDataUrl: toPhotoUrl(w.id) } : w));
 
   return {
     code: room.code,
@@ -1765,8 +1872,9 @@ function serializeRoom(room, nowMs = Date.now()) {
     facilities,
     legendaryGearDefs: LEGENDARY_GEAR_RULES,
     classPassives: CLASS_PASSIVES,
-    featuredPhoto: computeFeaturedPhoto(workouts),
-    todayHabits: serializeTodayHabits(room, nowMs),
+    featuredPhoto,
+    todayHabits,
+    weeklyAwards: computeWeeklyAwards(memberAwardStats, weeklyBoss, todayHabits),
     holidayAdvent: serializeHolidayAdvent(room, nowMs),
     newYearWishes: Array.isArray(room.newYearWishes) ? room.newYearWishes.slice(0, 30) : [],
     bottles,
@@ -1777,7 +1885,7 @@ function serializeRoom(room, nowMs = Date.now()) {
     weeklyBoss,
     mysteries: serializeMysteries(room),
     members,
-    workouts,
+    workouts: outWorkouts,
     cheers,
     messages,
   };
@@ -3489,19 +3597,84 @@ class RoomStore {
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Skycrest-Lite, If-None-Match');
+  res.setHeader('Access-Control-Expose-Headers', 'ETag');
 }
 
-function sendJson(res, statusCode, payload, extraHeaders = {}) {
-  const body = JSON.stringify(payload);
+function acceptsGzip(req) {
+  const enc = String(req?.headers?.['accept-encoding'] || '').toLowerCase();
+  return /\bgzip\b/.test(enc);
+}
+
+function decodeDataUrlImage(dataUrl) {
+  if (typeof dataUrl !== 'string') return null;
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+)(?:;charset=[^;,]+)?(;base64)?,(.*)$/s);
+  if (!match) return null;
+  const mime = match[1].toLowerCase();
+  const isBase64 = Boolean(match[2]);
+  const raw = match[3] || '';
+  try {
+    const buffer = isBase64
+      ? Buffer.from(raw, 'base64')
+      : Buffer.from(decodeURIComponent(raw), 'utf8');
+    return { mime, buffer };
+  } catch {
+    return null;
+  }
+}
+
+function stripInlinePhotosFromRoom(roomObj) {
+  if (!roomObj || typeof roomObj !== 'object' || !roomObj.code) return roomObj;
+  const toPhotoUrl = (wid) =>
+    `/api/rooms/${encodeURIComponent(roomObj.code)}/workouts/${encodeURIComponent(wid)}/photo`;
+  const nextWorkouts = Array.isArray(roomObj.workouts)
+    ? roomObj.workouts.map((w) =>
+        w && w.photoDataUrl && String(w.photoDataUrl).startsWith('data:image/')
+          ? { ...w, photoDataUrl: toPhotoUrl(w.id) }
+          : w
+      )
+    : roomObj.workouts;
+  const nextFeatured =
+    roomObj.featuredPhoto &&
+    roomObj.featuredPhoto.photoDataUrl &&
+    String(roomObj.featuredPhoto.photoDataUrl).startsWith('data:image/')
+      ? { ...roomObj.featuredPhoto, photoDataUrl: toPhotoUrl(roomObj.featuredPhoto.workoutId) }
+      : roomObj.featuredPhoto;
+  return { ...roomObj, workouts: nextWorkouts, featuredPhoto: nextFeatured };
+}
+
+function stripInlinePhotosFromPayload(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  if (payload.room && payload.room.code) {
+    return { ...payload, room: stripInlinePhotosFromRoom(payload.room) };
+  }
+  if (payload.code && Array.isArray(payload.workouts)) {
+    return stripInlinePhotosFromRoom(payload);
+  }
+  return payload;
+}
+
+function sendJsonBody(res, statusCode, jsonText, extraHeaders = {}, req = null) {
+  const rawBuf = Buffer.from(jsonText, 'utf8');
+  const useGzip = acceptsGzip(req) && rawBuf.length > 1024;
+  const outBuf = useGzip ? zlib.gzipSync(rawBuf, { level: 6 }) : rawBuf;
   setCorsHeaders(res);
-  res.writeHead(statusCode, {
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(body),
+    'Content-Length': outBuf.length,
     'Cache-Control': 'no-store',
+    Vary: 'Accept-Encoding',
     ...extraHeaders,
-  });
-  res.end(body);
+  };
+  if (useGzip) {
+    headers['Content-Encoding'] = 'gzip';
+  }
+  res.writeHead(statusCode, headers);
+  res.end(outBuf);
+}
+
+function sendJson(res, statusCode, payload, extraHeaders = {}, req = null) {
+  sendJsonBody(res, statusCode, JSON.stringify(payload), extraHeaders, req);
 }
 
 function readJsonBody(req) {
@@ -3567,16 +3740,72 @@ function serveStaticFile(req, res, pathname, rootDir) {
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Content-Length': stats.size,
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=60',
-    });
+    const etag = `W/"${stats.size}-${Math.floor(stats.mtimeMs)}"`;
+    const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=300';
+    const compressible = ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json' || ext === '.svg';
 
-    if (req.method === 'HEAD') {
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, {
+        ETag: etag,
+        'Cache-Control': cacheControl,
+        Vary: 'Accept-Encoding',
+      });
       res.end();
       return;
     }
+
+    if (req.method === 'HEAD') {
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'Content-Length': stats.size,
+        ETag: etag,
+        'Cache-Control': cacheControl,
+        Vary: 'Accept-Encoding',
+      });
+      res.end();
+      return;
+    }
+
+    if (compressible && acceptsGzip(req) && stats.size > 1024) {
+      fs.readFile(filePath, (readErr, data) => {
+        if (readErr) {
+          if (!res.headersSent) {
+            res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+          }
+          res.end('Internal Server Error');
+          return;
+        }
+        zlib.gzip(data, { level: 6 }, (gzErr, gzBuf) => {
+          if (gzErr) {
+            res.writeHead(200, {
+              'Content-Type': contentType,
+              'Content-Length': data.length,
+              ETag: etag,
+              'Cache-Control': cacheControl,
+            });
+            res.end(data);
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': contentType,
+            'Content-Length': gzBuf.length,
+            'Content-Encoding': 'gzip',
+            ETag: etag,
+            'Cache-Control': cacheControl,
+            Vary: 'Accept-Encoding',
+          });
+          res.end(gzBuf);
+        });
+      });
+      return;
+    }
+
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': stats.size,
+      ETag: etag,
+      'Cache-Control': cacheControl,
+    });
 
     const stream = fs.createReadStream(filePath);
     stream.on('error', () => {
@@ -3630,11 +3859,18 @@ export function createAppServer({
         return;
       }
 
+      const isLiteReq =
+        urlObj.searchParams.get('lite') === '1' || req.headers['x-skycrest-lite'] === '1';
+      const sendApi = (statusCode, payload, extraHeaders = {}) => {
+        const out = isLiteReq ? stripInlinePhotosFromPayload(payload) : payload;
+        sendJson(res, statusCode, out, extraHeaders, req);
+      };
+
       try {
         await store.ready();
 
         if (method === 'GET' && pathname === '/api/health') {
-          sendJson(res, 200, {
+          sendApi(200, {
             ok: true,
             storage: store.supabase ? 'supabase+disk' : 'disk',
           });
@@ -3644,7 +3880,7 @@ export function createAppServer({
         if (method === 'POST' && pathname === '/api/rooms') {
           const body = await readJsonBody(req);
           const result = store.createRoom(body);
-          sendJson(res, 201, result);
+          sendApi(201, result);
           return;
         }
 
@@ -3653,7 +3889,7 @@ export function createAppServer({
           const code = decodeURIComponent(exportMatch[1]);
           const room = store.getRoom(code);
           if (!room) {
-            sendJson(res, 404, { error: 'Room not found', code: code.toUpperCase() });
+            sendApi(404, { error: 'Room not found', code: code.toUpperCase() });
             return;
           }
           const snapshot = {
@@ -3662,9 +3898,49 @@ export function createAppServer({
             code: room.code,
             room: serializeRoom(room),
           };
-          sendJson(res, 200, snapshot, {
-            'Content-Disposition': `attachment; filename="skycrest-${room.code}.json"`,
+          sendJson(
+            res,
+            200,
+            snapshot,
+            {
+              'Content-Disposition': `attachment; filename="skycrest-${room.code}.json"`,
+            },
+            req
+          );
+          return;
+        }
+
+        const workoutPhotoMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/workouts\/([^/]+)\/photo$/);
+        if (method === 'GET' && workoutPhotoMatch) {
+          const code = decodeURIComponent(workoutPhotoMatch[1]);
+          const workoutId = decodeURIComponent(workoutPhotoMatch[2]);
+          const room = store.getRoom(code);
+          const workout =
+            room && Array.isArray(room.workouts)
+              ? room.workouts.find((w) => w.id === workoutId)
+              : null;
+          const decoded = workout ? decodeDataUrlImage(workout.photoDataUrl) : null;
+          if (!decoded) {
+            sendApi(404, { error: 'Photo not found' });
+            return;
+          }
+          const etag = `"photo-${workoutId}"`;
+          setCorsHeaders(res);
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304, {
+              ETag: etag,
+              'Cache-Control': 'public, max-age=31536000, immutable',
+            });
+            res.end();
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': decoded.mime,
+            'Content-Length': decoded.buffer.length,
+            ETag: etag,
+            'Cache-Control': 'public, max-age=31536000, immutable',
           });
+          res.end(decoded.buffer);
           return;
         }
 
@@ -3673,7 +3949,7 @@ export function createAppServer({
           const code = decodeURIComponent(roomMatch[1]);
           const room = store.getRoom(code);
           if (!room) {
-            sendJson(res, 404, { error: 'Room not found', code: code.toUpperCase() });
+            sendApi(404, { error: 'Room not found', code: code.toUpperCase() });
             return;
           }
           const activeMemberId = urlObj.searchParams.get('activeMemberId');
@@ -3695,7 +3971,29 @@ export function createAppServer({
                 : null;
             touchPresence(room.code, activeMemberId, livePos);
           }
-          sendJson(res, 200, serializeRoom(room));
+          const serialized = serializeRoom(room, Date.now(), { inlinePhotos: !isLiteReq });
+          const jsonText = JSON.stringify(serialized);
+          const etag = `W/"${crypto.createHash('sha1').update(jsonText).digest('base64url').slice(0, 16)}"`;
+          setCorsHeaders(res);
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304, {
+              ETag: etag,
+              'Cache-Control': 'no-cache',
+              Vary: 'Accept-Encoding',
+            });
+            res.end();
+            return;
+          }
+          sendJsonBody(
+            res,
+            200,
+            jsonText,
+            {
+              ETag: etag,
+              'Cache-Control': 'no-cache',
+            },
+            req
+          );
           return;
         }
 
@@ -3704,17 +4002,17 @@ export function createAppServer({
           const code = decodeURIComponent(presenceMatch[1]);
           const room = store.getRoom(code);
           if (!room) {
-            sendJson(res, 404, { error: 'Room not found', code: code.toUpperCase() });
+            sendApi(404, { error: 'Room not found', code: code.toUpperCase() });
             return;
           }
           const body = await readJsonBody(req);
           const memberId = String(body.memberId || '').trim();
           if (!memberId) {
-            sendJson(res, 400, { error: 'memberId is required' });
+            sendApi(400, { error: 'memberId is required' });
             return;
           }
           touchPresence(room.code, memberId, body);
-          sendJson(res, 200, { ok: true });
+          sendApi(200, { ok: true });
           return;
         }
 
@@ -3725,10 +4023,10 @@ export function createAppServer({
           await readJsonBody(req);
           const result = store.buildFacility(code, facilityId);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3738,10 +4036,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.drawCampfireFortune(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3751,10 +4049,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.useHotSpring(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3765,10 +4063,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.claimDailyQuest(code, questId, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3778,10 +4076,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.fireTeamUltimate(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3791,10 +4089,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.interactPet(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3804,10 +4102,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.logWaterCup(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3817,10 +4115,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.claimSleepStamp(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3830,10 +4128,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.claimHolidayGift(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3843,10 +4141,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.postNewYearWish(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3857,10 +4155,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.openBottle(code, bottleId, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3870,10 +4168,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.tossBottle(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 201, result);
+          sendApi(201, result);
           return;
         }
 
@@ -3884,10 +4182,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.reactToWorkout(code, workoutId, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3897,10 +4195,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.createCustomMystery(code, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 201, result);
+          sendApi(201, result);
           return;
         }
 
@@ -3911,10 +4209,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.solveMystery(code, chapterId, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3926,10 +4224,10 @@ export function createAppServer({
           const requesterId = body.requesterId || urlObj.searchParams.get('requesterId') || '';
           const result = store.deleteWorkout(code, workoutId, { requesterId });
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3941,10 +4239,10 @@ export function createAppServer({
           const requesterId = body.requesterId || urlObj.searchParams.get('requesterId') || '';
           const result = store.deleteMember(code, memberId, { requesterId });
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3955,10 +4253,10 @@ export function createAppServer({
           const body = await readJsonBody(req);
           const result = store.updateMemberStyle(code, memberId, body);
           if (result.error) {
-            sendJson(res, result.status || 400, { error: result.error });
+            sendApi(result.status || 400, { error: result.error });
             return;
           }
-          sendJson(res, 200, result);
+          sendApi(200, result);
           return;
         }
 
@@ -3971,78 +4269,78 @@ export function createAppServer({
           if (action === 'join') {
             const result = store.joinRoom(code, body);
             if (!result) {
-              sendJson(res, 404, { error: 'Room not found', code: code.toUpperCase() });
+              sendApi(404, { error: 'Room not found', code: code.toUpperCase() });
               return;
             }
-            sendJson(res, 200, result);
+            sendApi(200, result);
             return;
           }
 
           if (action === 'workouts') {
             const result = store.logWorkout(code, body);
             if (result.error) {
-              sendJson(res, result.status || 400, { error: result.error });
+              sendApi(result.status || 400, { error: result.error });
               return;
             }
-            sendJson(res, 201, result);
+            sendApi(201, result);
             return;
           }
 
           if (action === 'stuck') {
             const result = store.updateStuck(code, body);
             if (result.error) {
-              sendJson(res, result.status || 400, { error: result.error });
+              sendApi(result.status || 400, { error: result.error });
               return;
             }
-            sendJson(res, 200, result);
+            sendApi(200, result);
             return;
           }
 
           if (action === 'cheers') {
             const result = store.sendCheer(code, body);
             if (result.error) {
-              sendJson(res, result.status || 400, { error: result.error });
+              sendApi(result.status || 400, { error: result.error });
               return;
             }
-            sendJson(res, 201, result);
+            sendApi(201, result);
             return;
           }
 
           if (action === 'relics') {
             const result = store.discoverRelic(code, body);
             if (result.error) {
-              sendJson(res, result.status || 400, { error: result.error });
+              sendApi(result.status || 400, { error: result.error });
               return;
             }
-            sendJson(res, 200, result);
+            sendApi(200, result);
             return;
           }
 
           if (action === 'chat') {
             const result = store.postChatMessage(code, body);
             if (result.error) {
-              sendJson(res, result.status || 400, { error: result.error });
+              sendApi(result.status || 400, { error: result.error });
               return;
             }
-            sendJson(res, 201, result);
+            sendApi(201, result);
             return;
           }
 
           if (action === 'theme') {
             const result = store.updateIslandTheme(code, body);
             if (result.error) {
-              sendJson(res, result.status || 400, { error: result.error });
+              sendApi(result.status || 400, { error: result.error });
               return;
             }
-            sendJson(res, 200, result);
+            sendApi(200, result);
             return;
           }
         }
 
-        sendJson(res, 404, { error: 'API endpoint not found' });
+        sendApi(404, { error: 'API endpoint not found' });
       } catch (err) {
         const status = err && err.status ? err.status : 500;
-        sendJson(res, status, { error: err?.message || 'Internal server error' });
+        sendApi(status, { error: err?.message || 'Internal server error' });
       }
       return;
     }

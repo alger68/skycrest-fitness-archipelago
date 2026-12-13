@@ -1147,7 +1147,7 @@ function renderPhotoWall(room) {
     .filter(
       (w) =>
         typeof w.photoDataUrl === 'string' &&
-        w.photoDataUrl.startsWith('data:image/') &&
+        (w.photoDataUrl.startsWith('data:image/') || w.photoDataUrl.startsWith('/api/')) &&
         (state.selectedWeek === 'all' || w.weekKey === state.selectedWeek)
     )
     .slice()
@@ -6216,9 +6216,27 @@ if (typeof navigator !== 'undefined' && /Line\//i.test(navigator.userAgent || ''
   }, 1500);
 }
 
-// Poll room state every 4 seconds for responsive online presence & chat
+// Bandwidth-smart adaptive polling: pause when tab is hidden, sync on return,
+// 10s when chat/team/boss sheet is active, 20s while exploring the 3D island.
+let lastPollAtMs = Date.now();
 setInterval(() => {
+  if (typeof document !== 'undefined' && document.hidden) return;
+  const nowMs = Date.now();
+  const isSocialSheetOpen =
+    state.activeSheet === 'chat' || state.activeSheet === 'team' || state.activeSheet === 'boss';
+  const intervalMs = isSocialSheetOpen ? 10000 : 20000;
+  if (nowMs - lastPollAtMs < intervalMs) return;
+  lastPollAtMs = nowMs;
   fetchRoomState(false);
-}, 4000);
+}, 5000);
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      lastPollAtMs = Date.now();
+      fetchRoomState(false);
+    }
+  });
+}
 
 requestAnimationFrame(animate);

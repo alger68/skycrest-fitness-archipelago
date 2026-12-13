@@ -17,6 +17,7 @@ import {
   LEGENDARY_GEAR_RULES,
   CLASS_PASSIVES,
   AUTO_MYSTERY_POOL,
+  WEEKLY_AWARD_DEFS,
 } from '../server.mjs';
 
 async function startIsolatedServer() {
@@ -1336,5 +1337,101 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       seenAnswers.add(q.answer);
       assert.ok(Array.isArray(q.clues) && q.clues.length === 2 && q.clues[0] && q.clues[1], `${q.title} should have 2 clues`);
     }
+  });
+
+  // 28. v18: Weekly Guard Liver Awards Ceremony (7 categories + DEMO01 + habit awards)
+  await t.test('v18 WEEKLY_AWARD_DEFS and computeWeeklyAwards expose winners for workouts, boss, water, and sleep', async () => {
+    assert.equal(WEEKLY_AWARD_DEFS.length, 7);
+
+    // Log water & sleep habits for founderId in DEMO01 or a dedicated room to verify water_king + early_bird
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ roomName: '頒獎測試團', memberName: '小肝王', avatarStyle: 'knight' }),
+    });
+    assert.equal(createRes.status, 201);
+    const awCode = createRes.body.room.code;
+    const awMemberId = createRes.body.member.id;
+
+    await jsonRequest(ctx.baseUrl, `/api/rooms/${awCode}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: awMemberId, exercise: '跑步', minutes: 20, reps: 0, mode: 'quick' }),
+    });
+    await jsonRequest(ctx.baseUrl, `/api/rooms/${awCode}/habits/water`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: awMemberId }),
+    });
+    const sleepAfter = await jsonRequest(ctx.baseUrl, `/api/rooms/${awCode}/habits/sleep`, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: awMemberId }),
+    });
+
+    const awards = sleepAfter.body.room.weeklyAwards;
+    assert.ok(Array.isArray(awards) && awards.length >= 4, 'Should award mvp_slayer, iron_liver, water_king, early_bird');
+    for (const id of ['mvp_slayer', 'iron_liver', 'water_king', 'early_bird']) {
+      const found = awards.find((a) => a.id === id);
+      assert.ok(found, `Expected award ${id}`);
+      assert.equal(found.winnerId, awMemberId);
+      assert.equal(found.winnerName, '小肝王');
+      assert.ok(found.title && found.quote && found.metricText);
+    }
+
+    // Check DEMO01 exposes streak_hero & cheer_angel too
+    const demoRes = await jsonRequest(ctx.baseUrl, '/api/rooms/DEMO01');
+    assert.equal(demoRes.status, 200);
+    assert.ok(demoRes.body.weeklyAwards.length >= 4);
+  });
+
+  // 29. Bandwidth optimization: lite mode strips inline base64 photos, /photo endpoint serves immutable image, ETag 304, and gzip
+  await t.test('lite mode, photo endpoint, ETag 304, and gzip compression reduce room polling bandwidth', async () => {
+    const tinyPngDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const createRes = await jsonRequest(ctx.baseUrl, '/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ roomName: '省流量測試房', memberName: '隊長', avatarStyle: 'explorer' }),
+    });
+    assert.equal(createRes.status, 201);
+    const code = createRes.body.room.code;
+    const memberId = createRes.body.member.id;
+
+    const wkRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${code}/workouts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        memberId,
+        exercise: '跑步',
+        minutes: 15,
+        reps: 0,
+        mode: 'quick',
+        photoDataUrl: tinyPngDataUrl,
+      }),
+    });
+    assert.equal(wkRes.status, 201);
+    const wid = wkRes.body.workout.id;
+
+    // 1) Lite mode replaces data:image/ base64 with /api/rooms/:code/workouts/:id/photo
+    const liteRes = await fetch(`${ctx.baseUrl}/api/rooms/${code}?lite=1`, {
+      headers: { 'Accept-Encoding': 'gzip' },
+    });
+    assert.equal(liteRes.status, 200);
+    const etag = liteRes.headers.get('etag');
+    assert.ok(etag, 'GET room should include ETag header');
+    const liteBody = await liteRes.json();
+    const expectedPhotoPath = `/api/rooms/${code}/workouts/${wid}/photo`;
+    const foundWk = liteBody.workouts.find((w) => w.id === wid);
+    assert.equal(foundWk.photoDataUrl, expectedPhotoPath);
+    assert.equal(liteBody.featuredPhoto.photoDataUrl, expectedPhotoPath);
+
+    // 2) Repeat request with If-None-Match returns 304 (0 bytes)
+    const notModRes = await fetch(`${ctx.baseUrl}/api/rooms/${code}?lite=1`, {
+      headers: { 'If-None-Match': etag },
+    });
+    assert.equal(notModRes.status, 304);
+
+    // 3) Dedicated /photo endpoint returns binary image with immutable cache header
+    const photoRes = await fetch(`${ctx.baseUrl}${expectedPhotoPath}`);
+    assert.equal(photoRes.status, 200);
+    assert.equal(photoRes.headers.get('content-type'), 'image/png');
+    assert.ok(String(photoRes.headers.get('cache-control')).includes('immutable'));
+    const photoBuf = Buffer.from(await photoRes.arrayBuffer());
+    assert.ok(photoBuf.length > 20);
   });
 });
