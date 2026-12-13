@@ -395,8 +395,18 @@ function ensureRoomPet(room, nowMs = Date.now()) {
   return room.pet;
 }
 
+export const PET_SPECIES_DEFS = {
+  nine_tail_fox: { id: 'nine_tail_fox', icon: '🦊', title: '🦊 九尾星狐' },
+  azure_dragon: { id: 'azure_dragon', icon: '🐉', title: '🐉 東方青龍' },
+  phoenix: { id: 'phoenix', icon: '🔥', title: '🔥 烈焰朱雀' },
+  white_tiger: { id: 'white_tiger', icon: '🐯', title: '🐯 聖光白虎' },
+  jade_qilin: { id: 'jade_qilin', icon: '🦌', title: '🦌 翡翠神鹿' },
+};
+
 function serializeGuardianPet(room, nowMs = Date.now()) {
   const pet = ensureRoomPet(room, nowMs);
+  const speciesKey = PET_SPECIES_DEFS[pet.species] ? pet.species : 'nine_tail_fox';
+  const speciesDef = PET_SPECIES_DEFS[speciesKey];
   const xp = Math.max(0, Math.round(Number(pet.xp) || 0));
   let stage = 1;
   let stageTitle = '🥚 守護靈蛋';
@@ -435,6 +445,8 @@ function serializeGuardianPet(room, nowMs = Date.now()) {
 
   return {
     name: pet.name,
+    species: speciesKey,
+    speciesTitle: speciesDef.title,
     stage,
     stageTitle,
     branch,
@@ -3188,13 +3200,42 @@ class RoomStore {
     };
   }
 
-  interactPet(code, { memberId, action, name } = {}) {
+  interactPet(code, { memberId, action, name, species } = {}) {
     const room = this.getRoom(code);
     if (!room) return { error: 'Room not found', status: 404 };
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const pet = ensureRoomPet(room, nowMs);
+
+    if (action === 'species') {
+      const sp = String(species || '').trim().toLowerCase();
+      if (!PET_SPECIES_DEFS[sp]) {
+        return { error: 'Unsupported pet species', status: 400 };
+      }
+      pet.species = sp;
+      const def = PET_SPECIES_DEFS[sp];
+      const member = (room.members || []).find((m) => m.id === memberId) || null;
+      if (!Array.isArray(room.messages)) room.messages = [];
+      room.messages.push({
+        id: randomId('msg'),
+        memberId: member ? member.id : String(memberId || 'guest'),
+        memberName: member ? member.name : '島嶼旅人',
+        memberColor: member ? member.avatarColor : '#fbbf24',
+        text: `✨ 召喚了護肝神獸「${def.title}」降臨群島！快去 3D 島上看看！`,
+        createdAt: nowIso,
+      });
+      if (room.messages.length > 200) room.messages = room.messages.slice(-200);
+      room.updatedAt = nowIso;
+      this.persistRoom(room);
+      return {
+        ok: true,
+        species: sp,
+        speciesTitle: def.title,
+        message: `✨ 已召喚「${def.title}」降臨群島！`,
+        room: serializeRoom(room, nowMs),
+      };
+    }
 
     if (action === 'rename') {
       const cleanName = String(name || '').trim().slice(0, 16);

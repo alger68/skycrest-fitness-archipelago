@@ -3736,7 +3736,15 @@ function renderQuestsAndPet() {
       hungry: '🍽️ 肚子咕嚕叫',
       sleepy: '💤 餓到打瞌睡',
     };
-    $('pet-stage-pill').textContent = `${pet.stageTitle || '🦊 元氣小狐'} · Stage ${pet.stage || 1}`;
+    const displayTitle = (pet.stage || 1) >= 2 && pet.speciesTitle ? pet.speciesTitle : pet.stageTitle || '🦊 九尾星狐';
+    $('pet-stage-pill').textContent = `${displayTitle} · Stage ${pet.stage || 1}`;
+    const spPicker = $('pet-species-picker');
+    if (spPicker) {
+      const activeSp = pet.species || 'nine_tail_fox';
+      spPicker.querySelectorAll('[data-pet-species]').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.petSpecies === activeSp);
+      });
+    }
     $('pet-mood-pill').textContent = moodMap[pet.mood] || moodMap.happy;
     $('pet-name').textContent = pet.name || '小肝守護狐';
     if ($('pet-branch-pill')) {
@@ -5051,6 +5059,30 @@ function bindEvents() {
   });
 
   // Guardian Pet & Daily Quests Interactions
+  $('pet-species-picker')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-pet-species]');
+    if (!btn) return;
+    const me = getActiveMember();
+    if (!me) return;
+    const species = btn.dataset.petSpecies;
+    try {
+      const res = await interactPet(state.roomCode, { memberId: me.id, action: 'species', species });
+      applyRoomData(res);
+      audio.playCrystal();
+      world.triggerPetHeartBurst?.();
+      const pos = world.getPetPosition?.();
+      if (pos) {
+        player.focusOnPosition(pos);
+        state.cameraMode = 'orbit';
+        updateCameraButton();
+      }
+      closeSheets(true);
+      showToast(res.message || `✨ 已召喚新護肝神獸降臨群島！`, 'success');
+    } catch (err) {
+      showToast(`召喚神獸失敗：${err.message}`, 'warn');
+    }
+  });
+
   $('btn-pet-stroke')?.addEventListener('click', async () => {
     const me = getActiveMember();
     if (!me) return;

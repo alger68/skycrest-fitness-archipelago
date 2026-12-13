@@ -3973,79 +3973,337 @@ export function createWorld(scene) {
     isSpirit: true,
   });
 
-  // Stage 4: Legendary Starlight Spirit Guardian (wings + golden crown antlers + orbiting star motes)
+  // --- 5 High-Craft 3D Mythical Guardian Beast Models (Switchable at Stage 2-4!) ---
+  const petSpeciesModels = {};
+  const speciesAnims = { foxTails: [], dragonSegs: [], phoenixWings: [], tigerTail: null, qilinRing: null };
+
+  // Shared Cute Glossy Eye & Nose Helper
+  const petEyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+  const petShineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const petNoseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25 });
+  const petGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.65,
+    roughness: 0.25,
+    metalness: 0.6,
+    flatShading: true,
+  });
+
+  function addCuteEyes(parent, xOff, yPos, zPos, r = 0.1) {
+    [-xOff, xOff].forEach((ex) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), petEyeMat);
+      eye.position.set(ex, yPos, zPos);
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(r * 0.36, 6, 6), petShineMat);
+      shine.position.set(ex + (ex > 0 ? -r * 0.25 : r * 0.25), yPos + r * 0.28, zPos + r * 0.78);
+      parent.add(eye, shine);
+    });
+  }
+
+  // 1) 🦊 九尾星狐 (Nine-Tail Starlight Fox — unmistakable pointed snout, fluffy white chest, big ears, 5 fanned tails!)
+  {
+    const g = new THREE.Group();
+    const furMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x9a3412, emissiveIntensity: 0.28, roughness: 0.6, flatShading: true });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, emissive: 0xfef3c7, emissiveIntensity: 0.2, roughness: 0.65, flatShading: true });
+    const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.7 });
+
+    // Body + fluffy white chest ruff
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 10), furMat);
+    body.scale.set(0.88, 0.82, 1.38);
+    body.position.set(0, 0.92, 0);
+    const ruff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), whiteMat);
+    ruff.scale.set(1.05, 0.95, 0.82);
+    ruff.position.set(0, 1.15, 0.62);
+    g.add(body, ruff);
+
+    // 4 nimble legs with dark-tipped paws
+    const legGeo = new THREE.CylinderGeometry(0.12, 0.09, 0.68, 6);
+    [[-0.36, 0.56], [0.36, 0.56], [-0.36, -0.52], [0.36, -0.52]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(legGeo, furMat);
+      leg.position.set(lx, 0.36, lz);
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), whiteMat);
+      paw.position.set(lx, 0.08, lz + 0.04);
+      g.add(leg, paw);
+    });
+
+    // Fox Head + White Cheeks + Pointed Snout + Black Nose + Big Pointy Ears
+    const head = new THREE.Group();
+    head.position.set(0, 1.62, 0.86);
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 10), furMat);
+    cranium.scale.set(1.08, 0.92, 1.0);
+    const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), whiteMat);
+    cheekL.position.set(-0.34, -0.1, 0.22);
+    const cheekR = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), whiteMat);
+    cheekR.position.set(0.34, -0.1, 0.22);
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.65, 8), whiteMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, -0.06, 0.62);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), petNoseMat);
+    nose.position.set(0, -0.04, 0.95);
+    addCuteEyes(head, 0.24, 0.1, 0.44, 0.095);
+
+    [-1, 1].forEach((side) => {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 5), furMat);
+      ear.position.set(side * 0.32, 0.6, -0.04);
+      ear.rotation.z = -side * 0.26;
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.45, 5), innerEarMat);
+      inner.position.set(0, -0.04, 0.09);
+      ear.add(inner);
+      head.add(ear);
+    });
+    head.add(cranium, cheekL, cheekR, snout, nose);
+    g.add(head);
+
+    // 5 Fanned Fluffy Tails with glowing white tips
+    for (let tIdx = 0; tIdx < 5; tIdx += 1) {
+      const spread = (tIdx - 2) * 0.34;
+      const tPivot = new THREE.Group();
+      tPivot.position.set(0, 1.05, -0.82);
+      tPivot.rotation.y = spread;
+      tPivot.rotation.x = 0.35 + Math.abs(tIdx - 2) * 0.08;
+      const tailMain = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.35, 7), furMat);
+      tailMain.position.set(0, 0.55, -0.35);
+      tailMain.rotation.x = -0.55;
+      const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), whiteMat);
+      tailTip.position.set(0, 1.08, -0.68);
+      tPivot.add(tailMain, tailTip);
+      g.add(tPivot);
+      speciesAnims.foxTails.push({ pivot: tPivot, baseY: spread, phase: tIdx * 0.6 });
+    }
+    petSpeciesModels.nine_tail_fox = g;
+  }
+
+  // 2) 🐉 東方青龍 (Azure Eastern Dragon — serpentine emerald segments, golden antlers & whiskers, floating pearl!)
+  {
+    const g = new THREE.Group();
+    const dragonMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x047857, emissiveIntensity: 0.42, roughness: 0.35, flatShading: true });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xca8a04, emissiveIntensity: 0.35, roughness: 0.4 });
+    const segSizes = [0.58, 0.52, 0.46, 0.38, 0.3];
+    for (let s = 0; s < segSizes.length; s += 1) {
+      const seg = new THREE.Group();
+      const sphere = new THREE.Mesh(new THREE.DodecahedronGeometry(segSizes[s], 1), dragonMat);
+      const ridge = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.48, 4), petGoldMat);
+      ridge.position.y = segSizes[s] + 0.14;
+      const under = new THREE.Mesh(new THREE.SphereGeometry(segSizes[s] * 0.75, 6, 6), bellyMat);
+      under.position.y = -segSizes[s] * 0.32;
+      seg.add(sphere, ridge, under);
+      seg.position.set(0, 1.35 + Math.sin(s * 0.9) * 0.25, 0.55 - s * 0.68);
+      g.add(seg);
+      speciesAnims.dragonSegs.push({ mesh: seg, idx: s });
+    }
+    // Majestic Dragon Head
+    const dHead = new THREE.Group();
+    dHead.position.set(0, 1.85, 1.15);
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.62, 0.85), dragonMat);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.38, 0.65), dragonMat);
+    snout.position.set(0, -0.06, 0.68);
+    const eyeGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    [-0.28, 0.28].forEach((ex) => {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeGlowMat);
+      e.position.set(ex, 0.14, 0.42);
+      dHead.add(e);
+    });
+    // Twin Golden Horns + Whiskers
+    [-1, 1].forEach((side) => {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.88, 5), petGoldMat);
+      horn.position.set(side * 0.28, 0.58, -0.15);
+      horn.rotation.set(-0.45, 0, -side * 0.35);
+      const whisk = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.95, 5), petGoldMat);
+      whisk.position.set(side * 0.48, -0.08, 0.78);
+      whisk.rotation.z = side * 1.15;
+      dHead.add(horn, whisk);
+    });
+    const pearl = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.28, 1),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    pearl.position.set(0, 0.25, 1.55);
+    dHead.add(skull, snout, pearl);
+    g.add(dHead);
+    petSpeciesModels.azure_dragon = g;
+  }
+
+  // 3) 🔥 烈焰朱雀 (Blazing Phoenix — crimson/gold crest, curved golden beak, layered flapping fire wings, 3 long tail plumes!)
+  {
+    const g = new THREE.Group();
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.45, roughness: 0.38, flatShading: true });
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, emissiveIntensity: 0.55, roughness: 0.35, flatShading: true });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 10), redMat);
+    body.scale.set(0.9, 1.0, 1.32);
+    body.position.set(0, 1.45, 0);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.85, 8), redMat);
+    neck.position.set(0, 2.02, 0.52);
+    neck.rotation.x = 0.25;
+    const head = new THREE.Group();
+    head.position.set(0, 2.48, 0.68);
+    const hMesh = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), redMat);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.45, 5), petGoldMat);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, -0.02, 0.44);
+    addCuteEyes(head, 0.2, 0.06, 0.28, 0.075);
+    for (let c = 0; c < 3; c += 1) {
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.62, 4), c === 1 ? petGoldMat : orangeMat);
+      crest.position.set((c - 1) * 0.14, 0.42, -0.15);
+      crest.rotation.x = -0.55;
+      head.add(crest);
+    }
+    head.add(hMesh, beak);
+    g.add(body, neck, head);
+
+    // Layered Flapping Fire Wings
+    [-1, 1].forEach((side) => {
+      const wPivot = new THREE.Group();
+      wPivot.position.set(side * 0.52, 1.62, 0.05);
+      const wTop = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.2, 4), redMat);
+      wTop.rotation.z = side > 0 ? -Math.PI * 0.45 : Math.PI * 0.45;
+      wTop.scale.set(1, 1, 0.2);
+      wTop.position.set(side * 1.0, 0.25, 0);
+      const wMid = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.75, 4), orangeMat);
+      wMid.rotation.z = side > 0 ? -Math.PI * 0.58 : Math.PI * 0.58;
+      wMid.scale.set(1, 1, 0.18);
+      wMid.position.set(side * 0.85, -0.15, -0.1);
+      const wTip = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.35, 4), petGoldMat);
+      wTip.rotation.z = side > 0 ? -Math.PI * 0.7 : Math.PI * 0.7;
+      wTip.scale.set(1, 1, 0.15);
+      wTip.position.set(side * 0.65, -0.45, -0.18);
+      wPivot.add(wTop, wMid, wTip);
+      g.add(wPivot);
+      speciesAnims.phoenixWings.push({ pivot: wPivot, side });
+    });
+
+    // 3 Long Flowing Tail Plumes
+    [-0.32, 0, 0.32].forEach((ang, ti) => {
+      const plume = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.95, 5), ti === 1 ? petGoldMat : orangeMat);
+      plume.position.set(ang * 1.2, 1.25, -1.35);
+      plume.rotation.x = -1.2;
+      plume.rotation.z = -ang;
+      g.add(plume);
+    });
+    petSpeciesModels.phoenix = g;
+  }
+
+  // 4) 🐯 聖光白虎 (Sacred White Tiger — snowy white body, dark stripes, round ears, strong paws, swaying tiger tail!)
+  {
+    const g = new THREE.Group();
+    const wFur = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x94a3b8, emissiveIntensity: 0.18, roughness: 0.55, flatShading: true });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+    const pinkNose = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.45 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.92, 1.65), wFur);
+    body.position.set(0, 1.0, 0);
+    g.add(body);
+    // Bold dark tiger stripes across back
+    [-0.45, 0, 0.45].forEach((sz) => {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.42, 0.16), stripeMat);
+      st.position.set(0, 1.28, sz);
+      g.add(st);
+    });
+    // 4 Sturdy Paws
+    [[-0.42, 0.58], [0.42, 0.58], [-0.42, -0.58], [0.42, -0.58]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.72, 7), wFur);
+      leg.position.set(lx, 0.38, lz);
+      g.add(leg);
+    });
+    // Tiger Head + Round Ears + Cheek Tufts + Pink Nose
+    const head = new THREE.Group();
+    head.position.set(0, 1.62, 0.96);
+    const hBox = new THREE.Mesh(new THREE.SphereGeometry(0.58, 10, 10), wFur);
+    hBox.scale.set(1.12, 0.96, 0.95);
+    const muz = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), wFur);
+    muz.position.set(0, -0.14, 0.46);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), pinkNose);
+    nose.position.set(0, -0.06, 0.72);
+    const wangMark = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.08), stripeMat);
+    wangMark.position.set(0, 0.34, 0.52);
+    addCuteEyes(head, 0.25, 0.12, 0.48, 0.095);
+    [-1, 1].forEach((side) => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), wFur);
+      ear.position.set(side * 0.44, 0.48, -0.05);
+      const earIn = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), pinkNose);
+      earIn.position.set(side * 0.44, 0.48, 0.06);
+      head.add(ear, earIn);
+    });
+    head.add(hBox, muz, nose, wangMark);
+    g.add(head);
+
+    const tTail = new THREE.Group();
+    tTail.position.set(0, 1.05, -0.82);
+    const tailBar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.25, 7), wFur);
+    tailBar.rotation.x = -0.85;
+    tailBar.position.set(0, 0.35, -0.45);
+    const tailEnd = new THREE.Mesh(new THREE.SphereGeometry(0.15, 7, 7), stripeMat);
+    tailEnd.position.set(0, 0.75, -0.92);
+    tTail.add(tailBar, tailEnd);
+    g.add(tTail);
+    speciesAnims.tigerTail = tTail;
+    petSpeciesModels.white_tiger = g;
+  }
+
+  // 5) 🦌 翡翠神鹿 (Jade Celestial Stag / Qilin — graceful emerald-white stag, branching golden antlers, floating star halo!)
+  {
+    const g = new THREE.Group();
+    const jadeMat = new THREE.MeshStandardMaterial({ color: 0xa7f3d0, emissive: 0x059669, emissiveIntensity: 0.38, roughness: 0.35, flatShading: true });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 10), jadeMat);
+    body.scale.set(0.85, 0.88, 1.48);
+    body.position.set(0, 1.25, 0);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.95, 8), jadeMat);
+    neck.position.set(0, 1.92, 0.65);
+    neck.rotation.x = 0.28;
+    [[-0.32, 0.58], [0.32, 0.58], [-0.32, -0.58], [0.32, -0.58]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 1.05, 6), jadeMat);
+      leg.position.set(lx, 0.52, lz);
+      g.add(leg);
+    });
+    const head = new THREE.Group();
+    head.position.set(0, 2.42, 0.88);
+    const hMesh = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 10), jadeMat);
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 7), jadeMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, -0.05, 0.45);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 7, 7), petGoldMat);
+    nose.position.set(0, -0.04, 0.7);
+    addCuteEyes(head, 0.22, 0.08, 0.3, 0.08);
+    // Branching Golden Antlers
+    [-1, 1].forEach((side) => {
+      const mainAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.05, 6), petGoldMat);
+      mainAnt.position.set(side * 0.28, 0.65, -0.05);
+      mainAnt.rotation.z = -side * 0.42;
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.52, 5), petGoldMat);
+      branch.position.set(side * 0.42, 0.82, 0.12);
+      branch.rotation.set(0.4, 0, -side * 0.15);
+      head.add(mainAnt, branch);
+    });
+    head.add(hMesh, snout, nose);
+    const qRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.055, 6, 24),
+      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    qRing.position.set(0, 1.85, -0.45);
+    g.add(body, neck, head, qRing);
+    speciesAnims.qilinRing = qRing;
+    petSpeciesModels.jade_qilin = g;
+  }
+
+  Object.values(petSpeciesModels).forEach((m) => {
+    m.visible = false;
+    petModelRoot.add(m);
+  });
+
+  // Stage 4 legacy orb halo (kept for majestic Stage 4 aura around any chosen beast!)
   const petStage4 = new THREE.Group();
   {
-    const gMat = new THREE.MeshStandardMaterial({
-      color: 0xfef9c3,
-      emissive: 0xfbbf24,
-      emissiveIntensity: 0.55,
-      roughness: 0.25,
-      metalness: 0.35,
-      flatShading: true,
-    });
-    const wingMat = new THREE.MeshBasicMaterial({
-      color: 0x67e8f9,
-      transparent: true,
-      opacity: 0.78,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    const gBody = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 1), gMat);
-    gBody.scale.set(0.95, 0.85, 1.35);
-    gBody.position.y = 1.45;
-    petStage4.add(gBody);
-
-    const gHead = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), gMat);
-    gHead.position.set(0, 2.05, 0.85);
-    petStage4.add(gHead);
-
-    // Golden crown antlers
-    const antlerMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.85 });
-    const antlerGeo = new THREE.ConeGeometry(0.1, 0.85, 5);
-    const aL = new THREE.Mesh(antlerGeo, antlerMat);
-    aL.position.set(-0.32, 2.65, 0.78);
-    aL.rotation.z = 0.42;
-    const aR = new THREE.Mesh(antlerGeo, antlerMat);
-    aR.position.set(0.32, 2.65, 0.78);
-    aR.rotation.z = -0.42;
-    petStage4.add(aL, aR);
-
-    // Glowing wings
-    const wingGeo = new THREE.PlaneGeometry(1.9, 1.05);
-    const leftWingPivot = new THREE.Group();
-    leftWingPivot.position.set(-0.65, 1.65, 0);
-    const leftWing = new THREE.Mesh(wingGeo, wingMat);
-    leftWing.position.x = -0.95;
-    leftWingPivot.add(leftWing);
-
-    const rightWingPivot = new THREE.Group();
-    rightWingPivot.position.set(0.65, 1.65, 0);
-    const rightWing = new THREE.Mesh(wingGeo, wingMat);
-    rightWing.position.x = 0.95;
-    rightWingPivot.add(rightWing);
-
-    petStage4.add(leftWingPivot, rightWingPivot);
-    petAnim.guardianWings.push(leftWingPivot, rightWingPivot);
-
-    // Orbiting star motes
     const orbGroup = new THREE.Group();
-    orbGroup.position.y = 1.75;
-    const starOrbGeo = new THREE.OctahedronGeometry(0.18, 0);
+    orbGroup.position.y = 1.95;
+    const starOrbGeo = new THREE.OctahedronGeometry(0.2, 0);
     const starOrbColors = [0xfde047, 0x38bdf8, 0xf472b6, 0x34d399];
     for (let i = 0; i < 4; i += 1) {
       const a = (i / 4) * Math.PI * 2;
       const orb = new THREE.Mesh(starOrbGeo, new THREE.MeshBasicMaterial({ color: starOrbColors[i] }));
-      orb.position.set(Math.cos(a) * 1.85, Math.sin(a * 2) * 0.35, Math.sin(a) * 1.85);
+      orb.position.set(Math.cos(a) * 2.15, Math.sin(a * 2) * 0.35, Math.sin(a) * 2.15);
       orbGroup.add(orb);
     }
     petStage4.add(orbGroup);
     petAnim.guardianOrbs = orbGroup;
-    petAnim.stage4BodyMat = gMat;
-    petAnim.stage4WingMat = wingMat;
-    petAnim.stage4AntlerMat = antlerMat;
   }
 
   const petStages = { 1: petStage1, 2: petStage2, 3: petStage3, 4: petStage4 };
@@ -4053,7 +4311,7 @@ export function createWorld(scene) {
     st.visible = false;
     petModelRoot.add(st);
   });
-  petStage2.visible = true;
+  petSpeciesModels.nine_tail_fox.visible = true;
 
   // Floating 3D mini-nameplate above the Guardian Pet
   function createPetBadgeTexture(pet) {
@@ -4208,18 +4466,33 @@ export function createWorld(scene) {
   function syncGuardianPet(pet) {
     if (!pet) return;
     const nextStage = Math.max(1, Math.min(4, Number(pet.stage) || 1));
+    const speciesKey = petSpeciesModels[pet.species] ? pet.species : 'nine_tail_fox';
     petState.stage = nextStage;
+    petState.species = speciesKey;
     petState.mood = pet.mood || 'happy';
 
-    Object.entries(petStages).forEach(([k, grp]) => {
-      grp.visible = Number(k) === nextStage;
+    // Stage 1: egg; Stage 2..4: show chosen high-craft Mythical Beast scaled up + Stage 4 orbiting stars
+    petStage1.visible = nextStage === 1;
+    petStage2.visible = false;
+    petStage3.visible = false;
+    petStage4.visible = nextStage === 4;
+
+    const beastScale = nextStage === 4 ? 1.32 : nextStage === 3 ? 1.15 : 1.0;
+    Object.entries(petSpeciesModels).forEach(([spKey, grp]) => {
+      grp.visible = nextStage >= 2 && spKey === speciesKey;
+      grp.scale.setScalar(beastScale);
     });
-    petLabelSprite.position.y = nextStage === 4 ? 3.85 : nextStage === 3 ? 3.45 : 3.05;
+
+    petLabelSprite.position.y = nextStage === 4 ? 4.35 : nextStage === 3 ? 3.85 : 3.35;
     applyPetBranchVisuals(pet.branch);
 
-    const key = `${pet.name}|${pet.stageTitle}|${pet.xp}|${pet.mood}|${pet.branch || ''}`;
+    const badgePet = {
+      ...pet,
+      stageTitle: nextStage >= 2 && pet.speciesTitle ? pet.speciesTitle : pet.stageTitle,
+    };
+    const key = `${pet.name}|${badgePet.stageTitle}|${pet.xp}|${pet.mood}|${speciesKey}`;
     if (petState.labelKey !== key) {
-      const nextTex = createPetBadgeTexture(pet);
+      const nextTex = createPetBadgeTexture(badgePet);
       if (nextTex) {
         if (petLabelMat.map) petLabelMat.map.dispose();
         petLabelMat.map = nextTex;
@@ -5337,20 +5610,29 @@ export function createWorld(scene) {
           : Math.abs(Math.sin(t * (petState.mood === 'sleepy' ? 2.0 : 5.4))) * 0.24;
     }
 
-    if (petState.stage === 2 && petAnim.foxTail) {
-      petAnim.foxTail.rotation.y = Math.sin(t * 6.0) * 0.42;
+    if (petState.stage >= 2) {
+      if (petState.species === 'nine_tail_fox') {
+        speciesAnims.foxTails.forEach((ft) => {
+          ft.pivot.rotation.y = ft.baseY + Math.sin(t * 4.8 + ft.phase) * 0.24;
+        });
+      } else if (petState.species === 'azure_dragon') {
+        speciesAnims.dragonSegs.forEach((ds) => {
+          ds.mesh.position.x = Math.sin(t * 3.6 - ds.idx * 0.75) * 0.24;
+          ds.mesh.position.y = 1.45 + Math.cos(t * 3.0 - ds.idx * 0.75) * 0.18;
+        });
+      } else if (petState.species === 'phoenix') {
+        const flap = Math.sin(t * 5.2) * 0.42;
+        speciesAnims.phoenixWings.forEach((pw) => {
+          pw.pivot.rotation.z = pw.side > 0 ? flap : -flap;
+        });
+      } else if (petState.species === 'white_tiger' && speciesAnims.tigerTail) {
+        speciesAnims.tigerTail.rotation.y = Math.sin(t * 4.4) * 0.45;
+      } else if (petState.species === 'jade_qilin' && speciesAnims.qilinRing) {
+        speciesAnims.qilinRing.rotation.z += safeDt * 1.1;
+      }
     }
-    if (petState.stage === 3) {
-      petAnim.spiritTails.forEach((st, i) => {
-        st.rotation.y = (i === 0 ? -0.32 : 0.32) + Math.sin(t * 5.2 + i) * 0.32;
-      });
-      if (petAnim.spiritRing) petAnim.spiritRing.rotation.z += safeDt * 1.25;
-    }
-    if (petState.stage === 4) {
-      const flap = Math.sin(t * 4.2) * 0.45;
-      if (petAnim.guardianWings[0]) petAnim.guardianWings[0].rotation.z = flap;
-      if (petAnim.guardianWings[1]) petAnim.guardianWings[1].rotation.z = -flap;
-      if (petAnim.guardianOrbs) petAnim.guardianOrbs.rotation.y += safeDt * 1.6;
+    if (petState.stage === 4 && petAnim.guardianOrbs) {
+      petAnim.guardianOrbs.rotation.y += safeDt * 1.6;
     }
 
     // 5a-3. Animate Beach Drift Bottle bobbing on shoreline
