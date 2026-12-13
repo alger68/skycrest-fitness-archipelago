@@ -433,27 +433,77 @@ function getActiveMember() {
   return found || state.room.members[0];
 }
 
-function saveActiveMemberId(code, memberId) {
-  state.activeMemberId = memberId;
+function setPersistCookie(name, value, maxAgeSec = 31536000) {
   try {
-    localStorage.setItem(`skycrest_member_${code}`, memberId);
+    document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(value)}; max-age=${maxAgeSec}; path=/; SameSite=Lax`;
+  } catch {
+    // ignore cookie errors
+  }
+}
+
+function getPersistCookie(name) {
+  try {
+    const prefix = `${encodeURIComponent(name)}=`;
+    const parts = (document.cookie || '').split(';');
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      }
+    }
+  } catch {
+    // ignore cookie errors
+  }
+  return null;
+}
+
+function saveActiveMemberId(code, memberId, remember = true) {
+  state.activeMemberId = memberId;
+  const key = `skycrest_member_${code}`;
+  try {
+    if (remember) {
+      localStorage.setItem(key, memberId);
+      sessionStorage.removeItem(key);
+      setPersistCookie(key, memberId, 31536000);
+    } else {
+      sessionStorage.setItem(key, memberId);
+      localStorage.removeItem(key);
+      setPersistCookie(key, '', 0);
+    }
   } catch {
     // ignore storage errors
   }
 }
 
 function loadSavedMemberId(code) {
+  const key = `skycrest_member_${code}`;
   try {
-    return localStorage.getItem(`skycrest_member_${code}`);
+    const fromSession = sessionStorage.getItem(key);
+    if (fromSession) return fromSession;
+    const fromLocal = localStorage.getItem(key);
+    if (fromLocal) {
+      // Keep cookie backup synced for iOS / LINE WebView resilience
+      setPersistCookie(key, fromLocal, 31536000);
+      return fromLocal;
+    }
+    const fromCookie = getPersistCookie(key);
+    if (fromCookie) {
+      localStorage.setItem(key, fromCookie);
+      return fromCookie;
+    }
   } catch {
-    return null;
+    // ignore storage errors
   }
+  return null;
 }
 
 function clearSavedMemberId(code) {
   state.activeMemberId = null;
+  const key = `skycrest_member_${code}`;
   try {
-    localStorage.removeItem(`skycrest_member_${code}`);
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+    setPersistCookie(key, '', 0);
   } catch {
     // ignore storage errors
   }
@@ -748,11 +798,11 @@ function applyRoomData(data) {
   if (serverEpoch > 0) {
     if (localEpoch > 0 && serverEpoch > localEpoch) {
       saveSessionEpoch(room.code, serverEpoch);
-      clearSavedMemberId(room.code);
+      // Keep remembered account intact so users can 1-tap reload without re-typing their PIN
       pauseSession(
         'forced',
-        '👑 管理員已執行強制全員登出',
-        '房間已更新或清除掛網連線，點擊下方按鈕即可重新載入最新版並進入房間！',
+        '👑 管理員已更新房間連線',
+        '點擊下方按鈕重新載入最新版，系統會自動記住你的帳號免重打密碼！',
         '🔄'
       );
       return;
@@ -6665,9 +6715,16 @@ $('btn-admin-reset-pin')?.addEventListener('click', async () => {
   }
 });
 $('gate-member-select')?.addEventListener('change', updateGatePinHint);
+$('gate-pin-input')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    $('btn-gate-login')?.click();
+  }
+});
 $('btn-gate-login')?.addEventListener('click', async () => {
   const memberId = $('gate-member-select')?.value;
   const pin = ($('gate-pin-input')?.value || '').trim();
+  const remember = $('gate-remember-me') ? $('gate-remember-me').checked : true;
   if (!memberId) return;
   if (!/^\d{4}$/.test(pin)) {
     showToast('請輸入 4 位數字密碼（例如 1234）', 'warn');
@@ -6675,14 +6732,16 @@ $('btn-gate-login')?.addEventListener('click', async () => {
   }
   try {
     const res = await loginMember(state.roomCode, memberId, pin);
-    saveActiveMemberId(state.roomCode, memberId);
+    saveActiveMemberId(state.roomCode, memberId, remember);
     closeIdentityGate();
     applyRoomData(res);
     audio.playCrystal();
     showToast(
       res.newlySetPin
-        ? `🔒 歡迎「${res.member?.name}」！已綁定你的 4 位數專屬密碼！`
-        : `👋 歡迎回來，「${res.member?.name}」！`,
+        ? `🔒 歡迎「${res.member?.name}」！已綁定密碼並記住此裝置！`
+        : remember
+          ? `👋 歡迎回來，「${res.member?.name}」！已記住帳號，下次免輸入密碼！`
+          : `👋 歡迎回來，「${res.member?.name}」！`,
       'success'
     );
   } catch (err) {
@@ -6692,6 +6751,7 @@ $('btn-gate-login')?.addEventListener('click', async () => {
 $('btn-gate-register')?.addEventListener('click', async () => {
   const memberName = ($('gate-new-name')?.value || '').trim();
   const pin = ($('gate-new-pin')?.value || '').trim();
+  const remember = $('gate-remember-me') ? $('gate-remember-me').checked : true;
   if (!memberName) {
     showToast('請輸入你的暱稱', 'warn');
     return;
@@ -6703,12 +6763,12 @@ $('btn-gate-register')?.addEventListener('click', async () => {
   try {
     const res = await joinRoom(state.roomCode, { memberName, pin });
     if (res.member?.id) {
-      saveActiveMemberId(state.roomCode, res.member.id);
+      saveActiveMemberId(state.roomCode, res.member.id, remember);
     }
     closeIdentityGate();
     applyRoomData(res);
     audio.playCrystal();
-    showToast(`🎉 歡迎新夥伴「${memberName}」上島！你的專屬帳號已建立並上鎖！`, 'success');
+    showToast(`🎉 歡迎新夥伴「${memberName}」上島！已記住帳號，下次自動登入！`, 'success');
   } catch (err) {
     showToast(`建立帳號失敗：${err.message}`, 'warn');
   }
