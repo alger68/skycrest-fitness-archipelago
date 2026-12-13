@@ -1223,6 +1223,21 @@ function buildWorkoutSocialSig(w, me) {
   return `${w.id}|${deletable}|${reactSig}|${comments.length}|${lastCommentKey}`;
 }
 
+function formatWorkoutDetail(w) {
+  const mins = Math.max(0, Number(w?.minutes) || 0);
+  const reps = Math.max(0, Number(w?.reps) || 0);
+  const repExercises = new Set(['深蹲', '開合跳']);
+  if (mins > 0 && reps > 0) {
+    if (!repExercises.has(w?.exercise) && reps <= 5) {
+      return `${mins} 分鐘`;
+    }
+    return `${mins} 分鐘 · ${reps} 下`;
+  }
+  if (mins > 0) return `${mins} 分鐘`;
+  if (reps > 0) return `${reps} 下`;
+  return '已完成';
+}
+
 function renderPhotoWall(room) {
   const gridEl = $('photo-wall-grid');
   if (!gridEl) return;
@@ -1266,7 +1281,7 @@ function renderPhotoWall(room) {
 
   for (const w of photoWorkouts) {
     const who = w.memberName || memberById.get(w.memberId) || '同伴';
-    const detail = w.reps > 0 ? `${w.reps} 下` : `${w.minutes} 分鐘`;
+    const detail = formatWorkoutDetail(w);
     const tsStr = formatWorkoutTimestamp(w.createdAt);
     const wkShort = formatShortWeek(w.weekKey);
     const timeLabel = tsStr ? `🕒 ${tsStr}${wkShort ? ` · ${wkShort}` : ''}` : '';
@@ -1381,7 +1396,7 @@ async function shareWorkoutPhoto(workoutId) {
   if (!w || !w.photoDataUrl) return;
 
   const who = w.memberName || '同伴';
-  const detail = w.reps > 0 ? `${w.reps} 下` : `${w.minutes} 分鐘`;
+  const detail = formatWorkoutDetail(w);
   const shareUrl = getShareableUrl();
   const shareText = `🏝️ 搶救肝膽計劃打卡！${who} 完成了「${w.exercise} ${detail}」${w.note ? `（${w.note}）` : ''} 💪\n一起加入群島：${shareUrl}`;
 
@@ -2883,9 +2898,38 @@ function updateEnergyPreview() {
 }
 
 function renderWorkoutSheet() {
+  const room = state.room;
   const me = getActiveMember();
   const isStuck = Boolean(me && (me.isStuck || me.isManualStuck || me.autoStuck));
   $('clear-stuck-wrap').classList.toggle('hidden', !isStuck);
+
+  // Prominent active member confirmation & 1-tap switcher so teammates never log as the wrong person
+  if ($('workout-active-name')) {
+    $('workout-active-name').textContent = me ? me.name : '尚未選擇';
+  }
+  const submitBtn = $('btn-submit-workout');
+  if (submitBtn) {
+    submitBtn.textContent = me ? `✅ 以「${me.name}」身分打卡並注入能量` : '完成打卡並注入能量';
+  }
+  const chipsEl = $('workout-member-chips');
+  if (chipsEl && room) {
+    chipsEl.innerHTML = '';
+    for (const m of room.members || []) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `chip ${me && m.id === me.id ? 'selected' : ''}`;
+      btn.style.padding = '4px 10px';
+      btn.style.fontSize = '12px';
+      btn.textContent = m.name;
+      btn.addEventListener('click', () => {
+        saveActiveMemberId(room.code, m.id);
+        audio.playUiTap();
+        renderWorkoutSheet();
+        showToast(`👤 已切換打卡身分為「${m.name}」`);
+      });
+      chipsEl.appendChild(btn);
+    }
+  }
 
   const luckyEx = state.room?.dailyFortune?.exercise;
   const luckyBanner = $('lucky-workout-banner');
@@ -5701,6 +5745,7 @@ function bindEvents() {
         showToast(`💥 發現魔王隱藏弱點！「${state.selectedExercise}」造成 1.5× 破防暴擊！`, 'cheer');
       }
       $('input-note').value = '';
+      if ($('input-reps')) $('input-reps').value = '0';
       setPendingPhoto(null);
       closeSheets(true);
 

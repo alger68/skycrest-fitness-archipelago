@@ -281,6 +281,13 @@
       <button class="close-btn" data-close-sheet type="button" aria-label="關閉">✕</button>
     </div>
     <div class="sheet-body">
+      <div id="workout-identity-card" class="card" style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-color:rgba(56,189,248,0.4);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;">
+          <span>👤 目前打卡身分：<strong id="workout-active-name" style="color:#fde68a;">載入中…</strong></span>
+          <span style="font-size:11px;color:var(--text-muted);">不是你？點下面切換</span>
+        </div>
+        <div id="workout-member-chips" class="chip-row"></div>
+      </div>
       <div id="lucky-workout-banner" class="lucky-banner hidden">
         🎋 今日營火幸運運動：<strong id="lucky-workout-name">伸展</strong>（打卡雙倍基礎能量！）
       </div>
@@ -345,7 +352,7 @@
             <input id="input-minutes" class="input" type="number" min="0" max="300" value="15" />
           </div>
           <div class="field">
-            <label for="input-reps">次數（選填）</label>
+            <label for="input-reps">深蹲／跳躍次數（可填 0）</label>
             <input id="input-reps" class="input" type="number" min="0" max="2000" value="0" />
           </div>
         </div>
