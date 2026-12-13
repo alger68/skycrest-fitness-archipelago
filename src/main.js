@@ -333,7 +333,7 @@ const state = {
   })(),
 };
 
-const virtualInput = { moveX: 0, moveY: 0, jump: false, boost: false };
+const virtualInput = { moveX: 0, moveY: 0, jump: false, boost: false, descend: false };
 
 // ============================================================================
 // Three.js Scene, Renderer, World, Player, Audio
@@ -4450,6 +4450,7 @@ function initMobileControls() {
   }
 
   zone.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
     e.stopPropagation();
     activePointerId = e.pointerId;
     zone.setPointerCapture(e.pointerId);
@@ -4460,6 +4461,7 @@ function initMobileControls() {
 
   zone.addEventListener('pointermove', (e) => {
     if (e.pointerId !== activePointerId) return;
+    e.preventDefault();
     e.stopPropagation();
     updateStick(e.clientX, e.clientY);
   });
@@ -4486,22 +4488,27 @@ function initMobileControls() {
   }
 
   function bindHoldButton(btn, key) {
+    if (!btn) return;
     const setVal = (val) => {
       virtualInput[key] = val;
       btn.classList.toggle('active', val);
       player.setVirtualInput({ ...virtualInput });
     };
     btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
       e.stopPropagation();
       btn.setPointerCapture(e.pointerId);
       setVal(true);
     });
     btn.addEventListener('pointerup', () => setVal(false));
     btn.addEventListener('pointercancel', () => setVal(false));
+    btn.addEventListener('lostpointercapture', () => setVal(false));
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   bindHoldButton($('btn-touch-jump'), 'jump');
   bindHoldButton($('btn-touch-boost'), 'boost');
+  bindHoldButton($('btn-touch-descend'), 'descend');
 }
 
 // ============================================================================
@@ -5303,7 +5310,15 @@ function bindEvents() {
     $('btn-toggle-glide').classList.toggle('active', state.glideControlsOpen);
     audio.playUiTap();
     if (state.glideControlsOpen) {
-      showToast('🪂 虛擬搖桿已開啟，按住「跳躍/滑翔」飛向浮空島！');
+      player.setCameraMode('follow');
+      showToast('🪂 滑翔模式：按住「起飛滑翔」跳起並爬升，鬆開即可平穩滑翔，按「收翼」降落！');
+    } else {
+      virtualInput.moveX = 0;
+      virtualInput.moveY = 0;
+      virtualInput.jump = false;
+      virtualInput.boost = false;
+      virtualInput.descend = false;
+      player.setVirtualInput({ ...virtualInput });
     }
   });
 
@@ -6248,7 +6263,30 @@ function animate(now) {
       Boolean(pState.isGliding)
     );
     if (player.mesh) {
+      player.setBodyVisible?.(!syncedOwn);
       player.mesh.visible = !syncedOwn || Boolean(pState.isGliding);
+    }
+  }
+  if (state.glideControlsOpen && pState) {
+    const gliding = Boolean(pState.isGliding);
+    const jumpBtn = $('btn-touch-jump');
+    const descendBtn = $('btn-touch-descend');
+    const statusPill = $('glide-status-pill');
+    const nextJumpLabel = gliding ? '⬆️ 向上爬升' : '🪂 起飛滑翔';
+    if (jumpBtn && jumpBtn.textContent !== nextJumpLabel) {
+      jumpBtn.textContent = nextJumpLabel;
+    }
+    if (descendBtn) {
+      descendBtn.classList.toggle('hidden', !gliding);
+    }
+    if (statusPill) {
+      statusPill.classList.toggle('hidden', !gliding);
+      if (gliding) {
+        const nextStatus = `🪂 滑翔中 · 高度 ${pState.altitude ?? 0}m`;
+        if (statusPill.textContent !== nextStatus) {
+          statusPill.textContent = nextStatus;
+        }
+      }
     }
   }
   world.update(dt, elapsedSec);

@@ -541,6 +541,42 @@ textarea {
   justify-content: space-between;
   pointer-events: none;
   z-index: 15;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glide-status-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.touch-action-btn.primary-glide {
+  min-width: 112px;
+  min-height: 52px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.78), rgba(56, 189, 248, 0.62));
+  border-color: rgba(186, 230, 253, 0.75);
+}
+
+.touch-action-btn.descend {
+  min-width: 72px;
+  background: rgba(100, 116, 139, 0.68);
+  border-color: rgba(203, 213, 225, 0.45);
 }
 
 .joystick-zone {

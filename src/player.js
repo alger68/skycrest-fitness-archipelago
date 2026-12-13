@@ -79,6 +79,9 @@ function buildPlayerAvatar() {
   const visual = new THREE.Group();
   root.add(visual);
 
+  const bodyGroup = new THREE.Group();
+  visual.add(bodyGroup);
+
   const tunicMat = new THREE.MeshStandardMaterial({
     color: 0x0ea5e9,
     roughness: 0.45,
@@ -133,40 +136,40 @@ function buildPlayerAvatar() {
   const leftLeg = new THREE.Mesh(legGeo, bootMat);
   leftLeg.position.set(-0.18, 0.28, 0);
   leftLeg.castShadow = true;
-  visual.add(leftLeg);
+  bodyGroup.add(leftLeg);
 
   const rightLeg = new THREE.Mesh(legGeo, bootMat);
   rightLeg.position.set(0.18, 0.28, 0);
   rightLeg.castShadow = true;
-  visual.add(rightLeg);
+  bodyGroup.add(rightLeg);
 
   // Torso
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.82, 10), tunicMat);
   torso.position.y = 0.92;
   torso.castShadow = true;
-  visual.add(torso);
+  bodyGroup.add(torso);
 
   // Belt
   const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.355, 0.365, 0.12, 10), trimMat);
   belt.position.y = 0.68;
-  visual.add(belt);
+  bodyGroup.add(belt);
 
   // Scarf collar + flowing tail
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.08, 8, 14), scarfMat);
   collar.rotation.x = Math.PI / 2;
   collar.position.y = 1.32;
-  visual.add(collar);
+  bodyGroup.add(collar);
 
   const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.55), scarfMat);
   scarfTail.position.set(0, 1.28, -0.35);
   scarfTail.rotation.x = -0.25;
-  visual.add(scarfTail);
+  bodyGroup.add(scarfTail);
 
   // Head + Helmet + Visor (faces +Z in local space)
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), skinMat);
   head.position.y = 1.6;
   head.castShadow = true;
-  visual.add(head);
+  bodyGroup.add(head);
 
   const helmet = new THREE.Mesh(
     new THREE.SphereGeometry(0.32, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
@@ -174,11 +177,11 @@ function buildPlayerAvatar() {
   );
   helmet.position.y = 1.62;
   helmet.rotation.x = -0.15;
-  visual.add(helmet);
+  bodyGroup.add(helmet);
 
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.14), visorMat);
   visor.position.set(0, 1.62, 0.24);
-  visual.add(visor);
+  bodyGroup.add(visor);
 
   // Glider Backpack
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.24), bootMat);
@@ -234,6 +237,7 @@ function buildPlayerAvatar() {
   return {
     root,
     visual,
+    bodyGroup,
     leftLeg,
     rightLeg,
     scarfTail,
@@ -332,6 +336,7 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     moveY: 0,
     jump: false,
     boost: false,
+    descend: false,
   };
 
   // Pointer / Touch drag & pinch state
@@ -351,24 +356,30 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
   // Constants
   const WALK_SPEED = 11.5;
   const BOOST_WALK_SPEED = 18.0;
-  const GLIDE_SPEED = 17.5;
-  const BOOST_GLIDE_SPEED = 27.0;
-  const JUMP_VELOCITY = 14.0;
-  const GRAVITY = 27.0;
-  const GLIDE_GRAVITY = 4.2;
-  const GLIDE_MAX_FALL = -2.2;
-  const GLIDE_BOOST_CLIMB = 5.2;
+  const GLIDE_SPEED = 16.5;
+  const BOOST_GLIDE_SPEED = 24.5;
+  const GLIDE_HOVER_SPEED = 4.2;
+  const JUMP_VELOCITY = 15.2;
+  const GRAVITY = 26.0;
+  const GLIDE_GRAVITY = 3.2;
+  const GLIDE_MAX_FALL = -1.35;
+  const GLIDE_CLIMB_SPEED = 6.8;
+  const GLIDE_BOOST_CLIMB = 3.4;
+  const MAX_FLIGHT_ALTITUDE = 65;
   const BASE_FOV = camera.fov || 58;
 
   function setCameraMode(mode) {
     const next = mode === 'orbit' ? 'orbit' : 'follow';
+    if (next === 'follow') {
+      customFocusTarget = null;
+      timeSinceManualLook = 10;
+    }
     if (cameraMode !== next) {
       cameraMode = next;
       if (cameraMode === 'orbit') {
         orbitDistance = clamp(orbitDistance, 14, 90);
         cameraPitch = clamp(cameraPitch, 0.18, 1.25);
       } else {
-        customFocusTarget = null;
         cameraPitch = clamp(cameraPitch, 0.12, 0.95);
       }
       if (onCameraModeChange) onCameraModeChange(cameraMode);
@@ -401,6 +412,9 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     }
     if (typeof input.boost === 'boolean') {
       virtualInput.boost = input.boost;
+    }
+    if (typeof input.descend === 'boolean') {
+      virtualInput.descend = input.descend;
     }
   }
 
@@ -482,25 +496,27 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
 
   function onTouchStart(e) {
     if (e.target !== domElement) return;
+    const touches = e.targetTouches || e.touches;
 
-    if (e.touches.length === 1) {
+    if (touches.length === 1) {
       touchMode = 'drag';
-      touchLastX = e.touches[0].clientX;
-      touchLastY = e.touches[0].clientY;
+      touchLastX = touches[0].clientX;
+      touchLastY = touches[0].clientY;
       touchTotalDist = 0;
-    } else if (e.touches.length >= 2) {
+    } else if (touches.length >= 2) {
       touchMode = 'pinch';
-      pinchStartDist = getTouchPairDistance(e.touches[0], e.touches[1]);
+      pinchStartDist = getTouchPairDistance(touches[0], touches[1]);
       pinchStartOrbitDist = cameraMode === 'orbit' ? orbitDistance : followDistance;
     }
   }
 
   function onTouchMove(e) {
     if (touchMode === 'none') return;
+    const touches = e.targetTouches || e.touches;
 
-    if (touchMode === 'pinch' && e.touches.length >= 2) {
+    if (touchMode === 'pinch' && touches.length >= 2) {
       e.preventDefault();
-      const dist = getTouchPairDistance(e.touches[0], e.touches[1]);
+      const dist = getTouchPairDistance(touches[0], touches[1]);
       if (pinchStartDist > 10) {
         const scale = pinchStartDist / Math.max(10, dist);
         if (cameraMode === 'orbit') {
@@ -512,8 +528,8 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
       return;
     }
 
-    if (touchMode === 'drag' && e.touches.length === 1) {
-      const t = e.touches[0];
+    if (touchMode === 'drag' && touches.length === 1) {
+      const t = touches[0];
       const dx = t.clientX - touchLastX;
       const dy = t.clientY - touchLastY;
       touchLastX = t.clientX;
@@ -531,12 +547,13 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
   }
 
   function onTouchEnd(e) {
-    if (e.touches.length === 0) {
+    const touches = e.targetTouches || e.touches;
+    if (touches.length === 0) {
       touchMode = 'none';
-    } else if (e.touches.length === 1) {
+    } else if (touches.length === 1) {
       touchMode = 'drag';
-      touchLastX = e.touches[0].clientX;
-      touchLastY = e.touches[0].clientY;
+      touchLastX = touches[0].clientX;
+      touchLastY = touches[0].clientY;
       touchTotalDist = 10; // avoid jumping on pinch-to-drag release
     }
   }
@@ -587,6 +604,7 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     const jumpHeld = spaceHeld || vJumpHeld;
     const jumpJustPressed = spaceJustPressed || vJumpJustPressed;
     const boostHeld = keys.has('ShiftLeft') || keys.has('ShiftRight') || virtualInput.boost;
+    const descendHeld = keys.has('KeyE') || keys.has('ControlLeft') || virtualInput.descend;
 
     // If player actively moves while focused on a friend, return orbit focus to player
     if (customFocusTarget && (moveMag > 0.15 || jumpJustPressed)) {
@@ -602,13 +620,14 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
         grounded = false;
       }
     } else {
-      if (jumpJustPressed) {
-        glideToggled = !glideToggled;
-      }
-      if (glideToggled || (jumpHeld && velocity.y < 4.5)) {
-        isGliding = true;
-      } else if (!jumpHeld && !glideToggled) {
+      if (descendHeld) {
+        // Explicit fold-wings / fast descend to land precisely on an island
+        glideToggled = false;
         isGliding = false;
+      } else if (!isGliding && (jumpJustPressed || (jumpHeld && velocity.y < 5.5))) {
+        // Latch glider ON automatically so releasing finger never drops the player
+        glideToggled = true;
+        isGliding = true;
       }
     }
 
@@ -633,7 +652,7 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
       if (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
       turnInput = clamp(angleDiff, -1, 1);
 
-      const turnRate = isGliding ? 4.2 : 10.5;
+      const turnRate = isGliding ? 5.8 : 10.5;
       heading = lerpAngle(heading, targetHeading, 1 - Math.exp(-turnRate * dt));
     }
 
@@ -641,18 +660,25 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     boostAmount = lerp(boostAmount, activeBoost ? 1 : 0, 1 - Math.exp(-8 * dt));
 
     if (isGliding) {
-      // Forward cruise + gentle lift while gliding
-      const targetSpeed = boostHeld ? BOOST_GLIDE_SPEED : GLIDE_SPEED;
-      const forwardSpeed = Math.max(targetSpeed * 0.65, targetSpeed * Math.max(0.7, moveMag));
+      // Controllable speed: release stick to slow-hover for accurate island landings!
+      const maxSpeed = boostHeld ? BOOST_GLIDE_SPEED : GLIDE_SPEED;
+      const forwardSpeed = boostHeld
+        ? maxSpeed
+        : moveMag > 0.08
+          ? lerp(GLIDE_HOVER_SPEED, maxSpeed, moveMag)
+          : GLIDE_HOVER_SPEED;
       const targetVx = Math.sin(heading) * forwardSpeed;
       const targetVz = Math.cos(heading) * forwardSpeed;
 
-      velocity.x = lerp(velocity.x, targetVx, 1 - Math.exp(-3.8 * dt));
-      velocity.z = lerp(velocity.z, targetVz, 1 - Math.exp(-3.8 * dt));
+      velocity.x = lerp(velocity.x, targetVx, 1 - Math.exp(-4.8 * dt));
+      velocity.z = lerp(velocity.z, targetVz, 1 - Math.exp(-4.8 * dt));
 
-      if (boostHeld) {
-        // Gentle thermal climb when boosting in glider so player can soar up to floating sky islands
-        velocity.y = lerp(velocity.y, GLIDE_BOOST_CLIMB, 1 - Math.exp(-3.2 * dt));
+      if (jumpHeld && position.y < MAX_FLIGHT_ALTITUDE) {
+        // Holding Jump/Climb while gliding smoothly catches an updraft to soar up to sky islands
+        velocity.y = lerp(velocity.y, GLIDE_CLIMB_SPEED, 1 - Math.exp(-4.2 * dt));
+      } else if (boostHeld && position.y < MAX_FLIGHT_ALTITUDE) {
+        // Boosting gives high forward speed + gentle lift
+        velocity.y = lerp(velocity.y, GLIDE_BOOST_CLIMB, 1 - Math.exp(-3.5 * dt));
       } else {
         velocity.y -= GLIDE_GRAVITY * dt;
         if (velocity.y < GLIDE_MAX_FALL) {
@@ -780,9 +806,11 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
 
     // 7. Camera Update
     if (cameraMode === 'follow') {
-      // Gently align camera behind player when moving if user hasn't manually rotated recently
-      if (timeSinceManualLook > 1.8 && horizSpeed > 2.0 && moveY >= -0.1) {
-        cameraYaw = lerpAngle(cameraYaw, heading, 1 - Math.exp(-1.6 * dt));
+      // Gently align camera behind player when moving/gliding if user hasn't manually rotated recently
+      const alignDelay = isGliding ? 0.75 : 1.6;
+      const alignSpeed = isGliding ? 2.8 : 1.8;
+      if (timeSinceManualLook > alignDelay && horizSpeed > 1.5 && moveY >= -0.35) {
+        cameraYaw = lerpAngle(cameraYaw, heading, 1 - Math.exp(-alignSpeed * dt));
       }
 
       const activeDist = followDistance + (isGliding ? 2.8 : 0) + boostAmount * 1.6;
@@ -844,9 +872,17 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     return {
       position: position.clone(),
       isGliding,
+      grounded,
+      altitude: Math.max(0, Math.round(position.y - WATER_LEVEL)),
       cameraMode,
       speed: horizSpeed,
     };
+  }
+
+  function setBodyVisible(visible) {
+    if (avatar.bodyGroup) {
+      avatar.bodyGroup.visible = Boolean(visible);
+    }
   }
 
   function dispose() {
@@ -878,6 +914,7 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     update,
     toggleCameraMode,
     setCameraMode,
+    setBodyVisible,
     focusOnPosition,
     setVirtualInput,
     getPosition: () => position.clone(),
