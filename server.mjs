@@ -3915,7 +3915,8 @@ function serveStaticFile(req, res, pathname, rootDir) {
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const etag = `W/"${stats.size}-${Math.floor(stats.mtimeMs)}"`;
-    const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=300';
+    const cacheControl =
+      ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=300';
     const compressible = ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json' || ext === '.svg';
 
     if (req.headers['if-none-match'] === etag) {

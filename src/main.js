@@ -46,6 +46,10 @@ import { createPlayerController } from './player.js';
 import { createAudioManager } from './audio.js';
 import { startCameraCounter } from './fitness_cam.js';
 
+if (typeof window !== 'undefined') {
+  window.__SKYCREST_BOOTED__ = true;
+}
+
 const AVATAR_COLORS = [
   '#38bdf8',
   '#34d399',
@@ -6663,15 +6667,19 @@ function initReminderControls() {
 // ============================================================================
 // Boot
 // ============================================================================
-initColorSwatches();
-initMobileControls();
-bindEvents();
-initReminderControls();
-restoreTimerPersistence();
-initIntroVignette();
-applySkyPreset('daylight', true);
-applyEcoMode(state.ecoMode, true);
-updateCameraButton();
+try {
+  initColorSwatches();
+  initMobileControls();
+  bindEvents();
+  initReminderControls();
+  restoreTimerPersistence();
+  initIntroVignette();
+  applySkyPreset('daylight', true);
+  applyEcoMode(state.ecoMode, true);
+  updateCameraButton();
+} catch (bootErr) {
+  console.error('[Skycrest] Non-fatal boot error:', bootErr);
+}
 fetchRoomState(true);
 if (typeof navigator !== 'undefined' && /Line\//i.test(navigator.userAgent || '')) {
   setTimeout(() => {

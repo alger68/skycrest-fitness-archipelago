@@ -1104,6 +1104,47 @@
   <!-- Confetti Layer -->
   <div id="confetti-layer" aria-hidden="true"></div>
 
-  <script type="module" src="./src/main.js?v=20261214"></script>
+  <script>
+    (function () {
+      window.__SKYCREST_BOOTED__ = false;
+      var bootErrors = [];
+      function showBootDiagnostic(reason) {
+        if (window.__SKYCREST_BOOTED__ && !reason) return;
+        var el = document.getElementById('skycrest-boot-diag');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'skycrest-boot-diag';
+          el.style.cssText =
+            'position:fixed;top:72px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(92vw,420px);padding:14px 16px;border-radius:14px;background:rgba(15,23,42,0.95);border:1px solid rgba(248,113,113,0.7);color:#f8fafc;font-size:13px;line-height:1.5;box-shadow:0 14px 36px rgba(0,0,0,0.55);';
+          document.body.appendChild(el);
+        }
+        var detail = reason || bootErrors.join(' | ') || '無法載入 3D 引擎或腳本（可能是 cdn.jsdelivr.net 被擋或瀏覽器快取衝突）';
+        el.innerHTML =
+          '<div style="font-weight:800;color:#fca5a5;margin-bottom:6px;">⚠️ 頁面啟動異常</div>' +
+          '<div style="font-size:12px;color:#e2e8f0;word-break:break-all;margin-bottom:10px;">' +
+          String(detail).replace(/</g, '&lt;') +
+          '</div>' +
+          '<button type="button" onclick="location.reload()" style="padding:7px 14px;border-radius:999px;border:0;background:#38bdf8;color:#0f172a;font-weight:800;cursor:pointer;">🔄 重新載入</button>';
+      }
+      window.addEventListener('error', function (ev) {
+        var msg = (ev && ev.message) || 'Script error';
+        if (ev && ev.filename) msg += ' (' + ev.filename.split('/').pop() + ':' + ev.lineno + ')';
+        bootErrors.push(msg);
+        if (!window.__SKYCREST_BOOTED__) showBootDiagnostic(msg);
+      });
+      window.addEventListener('unhandledrejection', function (ev) {
+        var r = ev && ev.reason;
+        var msg = (r && r.message) || String(r || 'Promise rejection');
+        bootErrors.push(msg);
+        if (!window.__SKYCREST_BOOTED__) showBootDiagnostic(msg);
+      });
+      setTimeout(function () {
+        if (!window.__SKYCREST_BOOTED__) {
+          showBootDiagnostic(bootErrors.length ? bootErrors.join(' | ') : '');
+        }
+      }, 5000);
+    })();
+  </script>
+  <script type="module" src="./src/main.js?v=20261214b"></script>
 </body>
 </html>
