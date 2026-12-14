@@ -189,9 +189,9 @@ function buildPlayerAvatar() {
   pack.castShadow = true;
   bodyGroup.add(pack);
 
-  // Deployable Grand Overhead Ornate Glider Wings (6 switchable 3D skins)
+  // Deployable Grand Overhead Ornate Glider Wings (aligned cleanly above prone flying pilot)
   const gliderMount = new THREE.Group();
-  gliderMount.position.set(0, 2.78, -0.18);
+  gliderMount.position.set(0, 2.38, 0.12);
   gliderMount.scale.setScalar(1.48);
   visual.add(gliderMount);
 
@@ -1155,6 +1155,8 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
       altitude: Math.max(0, Math.round(position.y - WATER_LEVEL)),
       cameraMode,
       speed: horizSpeed,
+      bank: currentBank,
+      pitch: currentPitchTilt,
     };
   }
 

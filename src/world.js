@@ -5415,7 +5415,22 @@ export function createWorld(scene) {
         isWalkingLive = distSq > 0.02;
       }
 
-      if (entry.celebrateTimer > 0) {
+      if (entry.isGliding) {
+        // Realistic horizontal prone hang-glider flight pose (head forward +Z, feet trailing -Z)
+        const glideFloat = Math.sin(t * 3.4 + entry.phase) * 0.06;
+        entry.bodyGroup.position.set(0, 1.05 + glideFloat, -0.82);
+        entry.bodyGroup.rotation.x = 1.18 + (entry.glidePitch || 0) * 0.45;
+        entry.bodyGroup.rotation.y = 0;
+        entry.bodyGroup.rotation.z = entry.glideBank || 0;
+        if (entry.leftArm) {
+          entry.leftArm.rotation.x = -2.15;
+          entry.leftArm.rotation.z = 0.28;
+        }
+        if (entry.rightArm) {
+          entry.rightArm.rotation.x = -2.15;
+          entry.rightArm.rotation.z = -0.28;
+        }
+      } else if (entry.celebrateTimer > 0) {
         entry.celebrateTimer = Math.max(0, entry.celebrateTimer - safeDt);
         const p = 1 - entry.celebrateTimer / 1.5;
         entry.bodyGroup.position.y = Math.abs(Math.sin(p * Math.PI * 2)) * 1.15;
@@ -6182,7 +6197,7 @@ export function createWorld(scene) {
     });
   }
 
-  function setActiveMemberPose(memberId, pos, yaw = 0, isGliding = false) {
+  function setActiveMemberPose(memberId, pos, yaw = 0, isGliding = false, bank = 0, pitch = 0) {
     if (!memberId || !pos) return false;
     activeDrivenMemberId = memberId;
     dirLight.target.position.set(pos.x, pos.y, pos.z);
@@ -6198,16 +6213,15 @@ export function createWorld(scene) {
     entry.group.position.set(pos.x, pos.y, pos.z);
     entry.baseY = pos.y;
     entry.group.rotation.y = yaw;
+    entry.isGliding = Boolean(isGliding);
+    entry.glideBank = Number.isFinite(bank) ? bank : 0;
+    entry.glidePitch = Number.isFinite(pitch) ? pitch : 0;
     if (entry.pedestal) entry.pedestal.visible = !isGliding;
     if (entry.statusRing) entry.statusRing.visible = !isGliding;
-    if (entry.bodyGroup) {
-      entry.bodyGroup.rotation.x = isGliding ? 0.24 : 0;
-    }
-    if (entry.leftArm) {
-      entry.leftArm.rotation.x = isGliding ? -2.35 : 0;
-    }
-    if (entry.rightArm) {
-      entry.rightArm.rotation.x = isGliding ? -2.35 : 0;
+    if (!isGliding && entry.bodyGroup) {
+      entry.bodyGroup.position.set(0, 0, 0);
+      entry.bodyGroup.rotation.x = 0;
+      entry.bodyGroup.rotation.z = 0;
     }
     return true;
   }

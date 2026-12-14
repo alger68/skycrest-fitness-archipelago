@@ -40,11 +40,11 @@ import {
   reassignWorkout,
   loginMember,
   resetMemberPin,
-} from './api_client.js?v=20261215b';
-import { SKY_PRESETS, createWorld } from './world.js?v=20261215b';
-import { createPlayerController } from './player.js?v=20261215b';
-import { createAudioManager } from './audio.js?v=20261215b';
-import { startCameraCounter } from './fitness_cam.js?v=20261215b';
+} from './api_client.js?v=20261215c';
+import { SKY_PRESETS, createWorld } from './world.js?v=20261215c';
+import { createPlayerController } from './player.js?v=20261215c';
+import { createAudioManager } from './audio.js?v=20261215c';
+import { startCameraCounter } from './fitness_cam.js?v=20261215c';
 
 if (typeof window !== 'undefined') {
   window.__SKYCREST_BOOTED__ = true;
@@ -6416,7 +6416,9 @@ function animate(now) {
       state.activeMemberId,
       pState.position,
       player.mesh ? player.mesh.rotation.y : 0,
-      Boolean(pState.isGliding)
+      Boolean(pState.isGliding),
+      pState.bank || 0,
+      pState.pitch || 0
     );
     if (player.mesh) {
       player.setBodyVisible?.(!syncedOwn);
