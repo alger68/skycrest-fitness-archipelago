@@ -3403,6 +3403,7 @@ export function createWorld(scene) {
       styleExtras,
       group,
       bodyGroup,
+      pedestal,
       leftArm,
       rightArm,
       bodyMat,
@@ -6197,6 +6198,17 @@ export function createWorld(scene) {
     entry.group.position.set(pos.x, pos.y, pos.z);
     entry.baseY = pos.y;
     entry.group.rotation.y = yaw;
+    if (entry.pedestal) entry.pedestal.visible = !isGliding;
+    if (entry.statusRing) entry.statusRing.visible = !isGliding;
+    if (entry.bodyGroup) {
+      entry.bodyGroup.rotation.x = isGliding ? 0.24 : 0;
+    }
+    if (entry.leftArm) {
+      entry.leftArm.rotation.x = isGliding ? -2.35 : 0;
+    }
+    if (entry.rightArm) {
+      entry.rightArm.rotation.x = isGliding ? -2.35 : 0;
+    }
     return true;
   }
 

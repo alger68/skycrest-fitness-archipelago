@@ -162,6 +162,7 @@
     <div class="touch-actions">
       <div id="glide-status-pill" class="glide-status-pill hidden">🪂 滑翔中 · 高度 0m</div>
       <div class="touch-actions-row">
+        <button id="btn-touch-glider-skin" class="touch-action-btn" type="button">✨ 換翼</button>
         <button id="btn-touch-descend" class="touch-action-btn descend hidden" type="button">⬇️ 降落</button>
         <button id="btn-touch-boost" class="touch-action-btn boost" type="button">🔥 加速</button>
       </div>
@@ -498,6 +499,10 @@
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <div class="section-label" style="margin:0;">✨ 華麗裝備穿搭（翅膀 / 武器 / 頭飾）</div>
           <button id="btn-random-gear" class="btn btn-sm btn-cheer" type="button">🎲 隨機華麗穿搭</button>
+        </div>
+        <div class="field">
+          <label>🪂 華麗滑翔翼造型（飛行時展開）</label>
+          <div id="gear-glider-picker" class="gear-picker-grid"></div>
         </div>
         <div class="field">
           <label>背部裝備</label>
@@ -1145,6 +1150,6 @@
       }, 5000);
     })();
   </script>
-  <script type="module" src="./src/main.js?v=20261215"></script>
+  <script type="module" src="./src/main.js?v=20261215b"></script>
 </body>
 </html>

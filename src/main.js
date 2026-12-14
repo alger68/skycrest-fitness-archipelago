@@ -40,11 +40,11 @@ import {
   reassignWorkout,
   loginMember,
   resetMemberPin,
-} from './api_client.js?v=20261215';
-import { SKY_PRESETS, createWorld } from './world.js?v=20261215';
-import { createPlayerController } from './player.js?v=20261215';
-import { createAudioManager } from './audio.js?v=20261215';
-import { startCameraCounter } from './fitness_cam.js?v=20261215';
+} from './api_client.js?v=20261215b';
+import { SKY_PRESETS, createWorld } from './world.js?v=20261215b';
+import { createPlayerController } from './player.js?v=20261215b';
+import { createAudioManager } from './audio.js?v=20261215b';
+import { startCameraCounter } from './fitness_cam.js?v=20261215b';
 
 if (typeof window !== 'undefined') {
   window.__SKYCREST_BOOTED__ = true;
@@ -135,6 +135,15 @@ const CHARACTER_STYLE_LIST = [
   { id: 'lifter', icon: '🏋️', label: '鋼鐵巨力' },
   { id: 'cat', icon: '🐱', label: '活力貓耳俠' },
   { id: 'knight', icon: '🛡️', label: '肝膽騎士' },
+];
+
+const GEAR_GLIDER_LIST = [
+  { id: 'sun_gold', label: '☀️ 黃金太陽翼' },
+  { id: 'seraph_feather', label: '🪽 聖光六翼羽翼' },
+  { id: 'phoenix_flame', label: '🔥 烈焰鳳凰之翼' },
+  { id: 'celestial_star', label: '🌌 星海極光蝶翼' },
+  { id: 'cyber_mecha', label: '⚡ 賽博雷射光翼' },
+  { id: 'sakura_butterfly', label: '🌸 櫻吹雪幻蝶翼' },
 ];
 
 const GEAR_BACK_LIST = [
@@ -380,10 +389,10 @@ function createSafeRenderer(targetCanvas) {
 }
 
 const renderer = createSafeRenderer(canvas);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.shadowMap.enabled = !webglUnavailable;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.BasicShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -720,7 +729,7 @@ function applyEcoMode(enabled, silent = false) {
   } catch {
     // ignore
   }
-  renderer.setPixelRatio(state.ecoMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(state.ecoMode ? 0.9 : Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.shadowMap.enabled = !state.ecoMode;
   renderer.shadowMap.needsUpdate = true;
   world.setEcoMode?.(state.ecoMode);
@@ -896,6 +905,10 @@ function applyRoomData(data) {
 
   world.syncTeamState(room);
   world.syncNewYearWishes?.(room.newYearWishes || []);
+  const activeMeForGlider = getActiveMember();
+  if (activeMeForGlider && player.setGliderSkin) {
+    player.setGliderSkin(activeMeForGlider.avatarGear?.glider || 'sun_gold');
+  }
   renderTopHud();
   if (state.activeSheet === 'team') renderTeamSheet();
   if (state.activeSheet === 'workout') renderWorkoutSheet();
@@ -3502,6 +3515,7 @@ function renderRoomSheet() {
       passiveBox.textContent = `✨ 職業被動：${p.name} — ${p.desc}`;
     }
   }
+  renderGearPicker($('gear-glider-picker'), GEAR_GLIDER_LIST, gear.glider || 'sun_gold', 'glider', unlockedLeg);
   renderGearPicker($('gear-back-picker'), GEAR_BACK_LIST, gear.back || 'none', 'back', unlockedLeg);
   renderGearPicker($('gear-hand-picker'), GEAR_HAND_LIST, gear.hand || 'none', 'hand', unlockedLeg);
   renderGearPicker($('gear-head-picker'), GEAR_HEAD_LIST, gear.head || 'default', 'head', unlockedLeg);
@@ -4619,6 +4633,27 @@ function initMobileControls() {
   bindHoldButton($('btn-touch-jump'), 'jump');
   bindHoldButton($('btn-touch-boost'), 'boost');
   bindHoldButton($('btn-touch-descend'), 'descend');
+
+  $('btn-touch-glider-skin')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const cur = player.getGliderSkin ? player.getGliderSkin() : 'sun_gold';
+    const idx = GEAR_GLIDER_LIST.findIndex((g) => g.id === cur);
+    const next = GEAR_GLIDER_LIST[(idx + 1) % GEAR_GLIDER_LIST.length];
+    player.setGliderSkin?.(next.id);
+    audio.playCrystal();
+    showToast(`🪂 已切換滑翔翼：${next.label}`, 'success');
+    const me = getActiveMember();
+    if (me && state.roomCode) {
+      try {
+        const res = await updateMemberStyle(state.roomCode, me.id, {
+          avatarGear: { ...(me.avatarGear || {}), glider: next.id },
+        });
+        applyRoomData(res);
+      } catch {
+        // keep local visual change even if offline
+      }
+    }
+  });
 }
 
 // ============================================================================
@@ -6143,7 +6178,7 @@ function bindEvents() {
     }
   }
 
-  ['gear-back-picker', 'gear-hand-picker', 'gear-head-picker'].forEach((id) => {
+  ['gear-glider-picker', 'gear-back-picker', 'gear-hand-picker', 'gear-head-picker'].forEach((id) => {
     $(id)?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-gear-slot]');
       if (!btn) return;
@@ -6306,7 +6341,7 @@ function bindEvents() {
     lastWinWidth = w;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(state.ecoMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(state.ecoMode ? 0.9 : Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.setSize(w, h, false);
   });
 }
@@ -6346,10 +6381,21 @@ function checkCrystalProximity(playerPos) {
 }
 
 let lastTime = performance.now();
+let lastRenderMs = 0;
 let elapsedSec = 0;
 
 function animate(now) {
   requestAnimationFrame(animate);
+  // Zero GPU/CPU cost while tab is hidden or session is paused!
+  if ((typeof document !== 'undefined' && document.hidden) || state.sessionPaused) {
+    lastTime = now;
+    return;
+  }
+  // In Eco Mode, cap at ~30 FPS for cool, quiet laptop & phone performance
+  if (state.ecoMode && now - lastRenderMs < 32) {
+    return;
+  }
+  lastRenderMs = now;
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
   elapsedSec += dt;

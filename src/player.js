@@ -183,56 +183,309 @@ function buildPlayerAvatar() {
   visor.position.set(0, 1.62, 0.24);
   bodyGroup.add(visor);
 
-  // Glider Backpack
+  // Glider Backpack (only shown when fallback body is shown)
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.24), bootMat);
   pack.position.set(0, 1.04, -0.32);
   pack.castShadow = true;
-  visual.add(pack);
+  bodyGroup.add(pack);
 
-  // Deployable Glider Wings
+  // Deployable Grand Overhead Ornate Glider Wings (6 switchable 3D skins)
   const gliderMount = new THREE.Group();
-  gliderMount.position.set(0, 1.22, -0.4);
+  gliderMount.position.set(0, 2.78, -0.18);
+  gliderMount.scale.setScalar(1.48);
   visual.add(gliderMount);
 
-  const centerSpar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.28), helmetMat);
-  gliderMount.add(centerSpar);
+  const gliderState = {
+    skin: 'sun_gold',
+    leftWing: null,
+    rightWing: null,
+    crestGroup: null,
+    gemNodes: [],
+  };
 
-  function createWingMesh(sign) {
-    const pivot = new THREE.Group();
-    pivot.position.set(sign * 0.16, 0, 0);
-
-    const mainPanel = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.05, 0.72), wingPrimaryMat);
-    mainPanel.position.set(sign * 0.82, 0, -0.1);
-    mainPanel.rotation.y = sign * -0.2;
-    mainPanel.castShadow = true;
-    pivot.add(mainPanel);
-
-    const tipPanel = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.045, 0.48), wingAccentMat);
-    tipPanel.position.set(sign * 1.72, 0.05, -0.26);
-    tipPanel.rotation.y = sign * -0.35;
-    tipPanel.rotation.z = sign * 0.18;
-    pivot.add(tipPanel);
-
-    // Boost trail cone at wingtip
-    const trailMat = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const trail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 1.8, 6), trailMat);
-    trail.rotation.x = -Math.PI / 2;
-    trail.position.set(sign * 1.85, 0.06, -1.25);
-    pivot.add(trail);
-
-    return { pivot, trail, trailMat };
+  function disposeGroupChildren(grp) {
+    while (grp.children.length > 0) {
+      const child = grp.children[0];
+      grp.remove(child);
+      child.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m?.dispose?.());
+          } else {
+            obj.material.dispose?.();
+          }
+        }
+      });
+    }
   }
 
-  const leftWing = createWingMesh(-1);
-  const rightWing = createWingMesh(1);
-  gliderMount.add(leftWing.pivot);
-  gliderMount.add(rightWing.pivot);
+  function buildGliderSkin(skinId = 'sun_gold') {
+    disposeGroupChildren(gliderMount);
+    gliderState.skin = skinId || 'sun_gold';
+    gliderState.gemNodes = [];
+
+    const PALETTES = {
+      sun_gold: {
+        primary: 0xfbbf24,
+        primaryEmissive: 0xd97706,
+        accent: 0xf43f5e,
+        accentEmissive: 0xe11d48,
+        trim: 0xfef08a,
+        trail: 0xfde047,
+        core: 0xf59e0b,
+      },
+      seraph_feather: {
+        primary: 0xf8fafc,
+        primaryEmissive: 0xbae6fd,
+        accent: 0xfde68a,
+        accentEmissive: 0xf59e0b,
+        trim: 0xfef9c3,
+        trail: 0xe0f2fe,
+        core: 0xfacc15,
+      },
+      phoenix_flame: {
+        primary: 0xef4444,
+        primaryEmissive: 0xdc2626,
+        accent: 0xf97316,
+        accentEmissive: 0xea580c,
+        trim: 0xfde047,
+        trail: 0xfb923c,
+        core: 0xfacc15,
+      },
+      celestial_star: {
+        primary: 0x6366f1,
+        primaryEmissive: 0x4f46e5,
+        accent: 0x22d3ee,
+        accentEmissive: 0x06b6d4,
+        trim: 0xf0abfc,
+        trail: 0x67e8f9,
+        core: 0xe879f9,
+      },
+      cyber_mecha: {
+        primary: 0x1e293b,
+        primaryEmissive: 0x0f172a,
+        accent: 0x06b6d4,
+        accentEmissive: 0x22d3ee,
+        trim: 0xf43f5e,
+        trail: 0x38bdf8,
+        core: 0x22d3ee,
+      },
+      sakura_butterfly: {
+        primary: 0xf9a8d4,
+        primaryEmissive: 0xec4899,
+        accent: 0xfdf2f8,
+        accentEmissive: 0xf472b6,
+        trim: 0xfde68a,
+        trail: 0xfbcfe8,
+        core: 0xf472b6,
+      },
+    };
+    const pal = PALETTES[gliderState.skin] || PALETTES.sun_gold;
+
+    const pMat = new THREE.MeshStandardMaterial({
+      color: pal.primary,
+      emissive: pal.primaryEmissive,
+      emissiveIntensity: gliderState.skin === 'cyber_mecha' ? 0.25 : 0.3,
+      roughness: 0.28,
+      metalness: gliderState.skin === 'cyber_mecha' ? 0.72 : 0.25,
+      side: THREE.DoubleSide,
+      transparent: gliderState.skin === 'celestial_star' || gliderState.skin === 'sakura_butterfly',
+      opacity: gliderState.skin === 'celestial_star' ? 0.88 : gliderState.skin === 'sakura_butterfly' ? 0.92 : 1,
+    });
+    const aMat = new THREE.MeshStandardMaterial({
+      color: pal.accent,
+      emissive: pal.accentEmissive,
+      emissiveIntensity: gliderState.skin === 'cyber_mecha' ? 0.85 : 0.42,
+      roughness: 0.25,
+      metalness: 0.3,
+      side: THREE.DoubleSide,
+    });
+    const trimMatLocal = new THREE.MeshStandardMaterial({
+      color: pal.trim,
+      emissive: pal.trim,
+      emissiveIntensity: 0.5,
+      roughness: 0.2,
+      metalness: 0.55,
+    });
+
+    // Ornate Center Crest / Core + Overhead Hang-Glider Grip Bar
+    const crestGroup = new THREE.Group();
+    gliderMount.add(crestGroup);
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.11, 0.34), trimMatLocal);
+    crestGroup.add(spar);
+
+    // Sleek overhead hang-glider grip handles connecting down to player's raised hands
+    const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.92, 8), trimMatLocal);
+    handleBar.rotation.z = Math.PI / 2;
+    handleBar.position.set(0, -0.62, 0.16);
+    crestGroup.add(handleBar);
+    for (const s of [-1, 1]) {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.68, 6), trimMatLocal);
+      strut.position.set(s * 0.32, -0.31, 0.08);
+      strut.rotation.z = s * -0.22;
+      strut.rotation.x = 0.24;
+      crestGroup.add(strut);
+    }
+
+    if (gliderState.skin === 'seraph_feather') {
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 8, 20), trimMatLocal);
+      halo.position.set(0, 0.34, -0.06);
+      crestGroup.add(halo);
+    } else if (gliderState.skin === 'phoenix_flame' || gliderState.skin === 'celestial_star') {
+      const gem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.22, 0),
+        new THREE.MeshStandardMaterial({
+          color: pal.core,
+          emissive: pal.core,
+          emissiveIntensity: 0.85,
+          roughness: 0.15,
+          metalness: 0.3,
+        })
+      );
+      gem.position.set(0, 0.08, -0.16);
+      crestGroup.add(gem);
+      gliderState.gemNodes.push(gem);
+    } else if (gliderState.skin === 'cyber_mecha') {
+      const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 8, 16), aMat);
+      coreRing.position.set(0, 0.06, -0.15);
+      crestGroup.add(coreRing);
+    } else {
+      const sunDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 12), trimMatLocal);
+      sunDisc.rotation.x = Math.PI / 2;
+      sunDisc.position.set(0, 0.06, -0.14);
+      crestGroup.add(sunDisc);
+    }
+    gliderState.crestGroup = crestGroup;
+
+    function createWingSide(sign) {
+      const pivot = new THREE.Group();
+      pivot.position.set(sign * 0.2, 0, 0);
+
+      if (gliderState.skin === 'seraph_feather') {
+        // 5 sculpted overlapping angel feathers per side
+        const featherSpecs = [
+          { x: 0.72, y: 0.16, z: -0.04, len: 1.45, w: 0.38, ry: -0.12, rz: 0.14, mat: pMat },
+          { x: 1.26, y: 0.24, z: -0.16, len: 1.55, w: 0.34, ry: -0.26, rz: 0.22, mat: pMat },
+          { x: 1.72, y: 0.28, z: -0.32, len: 1.35, w: 0.28, ry: -0.4, rz: 0.26, mat: aMat },
+          { x: 0.92, y: -0.06, z: -0.24, len: 1.25, w: 0.32, ry: -0.22, rz: -0.04, mat: pMat },
+          { x: 1.36, y: -0.1, z: -0.42, len: 1.05, w: 0.26, ry: -0.36, rz: -0.1, mat: aMat },
+        ];
+        for (const f of featherSpecs) {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(f.len, 0.05, f.w), f.mat);
+          mesh.position.set(sign * f.x, f.y, f.z);
+          mesh.rotation.set(0, sign * f.ry, sign * f.rz);
+          mesh.castShadow = true;
+          pivot.add(mesh);
+        }
+        const goldRib = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.065, 0.09), trimMatLocal);
+        goldRib.position.set(sign * 0.98, 0.14, 0.12);
+        goldRib.rotation.set(0, sign * -0.18, sign * 0.16);
+        pivot.add(goldRib);
+      } else if (gliderState.skin === 'phoenix_flame') {
+        // Swept crimson & gold flame plumes
+        const plumes = [
+          { x: 0.8, y: 0.12, z: -0.08, len: 1.65, w: 0.56, ry: -0.18, rz: 0.12, mat: pMat },
+          { x: 1.58, y: 0.26, z: -0.28, len: 1.35, w: 0.42, ry: -0.36, rz: 0.26, mat: aMat },
+          { x: 2.08, y: 0.38, z: -0.5, len: 0.92, w: 0.26, ry: -0.5, rz: 0.34, mat: trimMatLocal },
+          { x: 1.05, y: -0.08, z: -0.36, len: 1.15, w: 0.34, ry: -0.32, rz: -0.08, mat: aMat },
+        ];
+        for (const f of plumes) {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(f.len, 0.055, f.w), f.mat);
+          mesh.position.set(sign * f.x, f.y, f.z);
+          mesh.rotation.set(0, sign * f.ry, sign * f.rz);
+          mesh.castShadow = true;
+          pivot.add(mesh);
+        }
+      } else if (gliderState.skin === 'celestial_star' || gliderState.skin === 'sakura_butterfly') {
+        // Ornate double-lobed butterfly / fairy wings with floating gems
+        const upperLobe = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.72, 0.05, 10), pMat);
+        upperLobe.scale.set(1.22, 1, 0.76);
+        upperLobe.position.set(sign * 1.15, 0.24, -0.08);
+        upperLobe.rotation.set(0.14, sign * -0.18, sign * 0.2);
+        upperLobe.castShadow = true;
+        pivot.add(upperLobe);
+
+        const lowerLobe = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.52, 0.045, 10), aMat);
+        lowerLobe.scale.set(1.05, 1, 0.82);
+        lowerLobe.position.set(sign * 0.85, -0.14, -0.38);
+        lowerLobe.rotation.set(-0.08, sign * -0.28, sign * -0.14);
+        pivot.add(lowerLobe);
+
+        const vein = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.06, 0.08), trimMatLocal);
+        vein.position.set(sign * 1.05, 0.22, 0.06);
+        vein.rotation.set(0, sign * -0.16, sign * 0.2);
+        pivot.add(vein);
+
+        const tipStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), trimMatLocal);
+        tipStar.position.set(sign * 2.15, 0.42, -0.24);
+        pivot.add(tipStar);
+        gliderState.gemNodes.push(tipStar);
+      } else if (gliderState.skin === 'cyber_mecha') {
+        // Metallic frame + 3 glowing holographic energy blades + jet thruster
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.09, 0.34), pMat);
+        frame.position.set(sign * 0.92, 0.14, -0.04);
+        frame.rotation.set(0, sign * -0.22, sign * 0.14);
+        frame.castShadow = true;
+        pivot.add(frame);
+
+        for (let i = 0; i < 3; i++) {
+          const blade = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5 - i * 0.22, 0.035, 0.24),
+            i === 1 ? trimMatLocal : aMat
+          );
+          blade.position.set(sign * (1.02 + i * 0.26), 0.18 - i * 0.14, -0.26 - i * 0.16);
+          blade.rotation.set(0, sign * (-0.28 - i * 0.08), sign * (0.18 - i * 0.06));
+          pivot.add(blade);
+        }
+        const thruster = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.45, 10), pMat);
+        thruster.rotation.x = Math.PI / 2;
+        thruster.position.set(sign * 0.65, 0.02, -0.28);
+        pivot.add(thruster);
+      } else {
+        // Upgraded Sun Gold Royal Glider (layered gold + ruby feather tips + trim rib)
+        const mainPanel = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.055, 0.78), pMat);
+        mainPanel.position.set(sign * 0.9, 0.06, -0.1);
+        mainPanel.rotation.set(0, sign * -0.2, sign * 0.08);
+        mainPanel.castShadow = true;
+        pivot.add(mainPanel);
+
+        const tipPanel = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.05, 0.52), aMat);
+        tipPanel.position.set(sign * 1.88, 0.18, -0.28);
+        tipPanel.rotation.set(0, sign * -0.35, sign * 0.22);
+        pivot.add(tipPanel);
+
+        const goldEdge = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.065, 0.1), trimMatLocal);
+        goldEdge.position.set(sign * 1.08, 0.12, 0.2);
+        goldEdge.rotation.set(0, sign * -0.22, sign * 0.12);
+        pivot.add(goldEdge);
+      }
+
+      // Luminous wingtip energy ribbon / trail
+      const trailMat = new THREE.MeshBasicMaterial({
+        color: pal.trail,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const trail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 2.4, 8), trailMat);
+      trail.rotation.x = -Math.PI / 2;
+      trail.position.set(sign * 2.05, 0.18, -1.55);
+      pivot.add(trail);
+
+      return { pivot, trail, trailMat };
+    }
+
+    gliderState.leftWing = createWingSide(-1);
+    gliderState.rightWing = createWingSide(1);
+    gliderMount.add(gliderState.leftWing.pivot);
+    gliderMount.add(gliderState.rightWing.pivot);
+  }
+
+  buildGliderSkin('sun_gold');
 
   return {
     root,
@@ -241,8 +494,8 @@ function buildPlayerAvatar() {
     leftLeg,
     rightLeg,
     scarfTail,
-    leftWing,
-    rightWing,
+    gliderState,
+    setGliderSkin: buildGliderSkin,
   };
 }
 
@@ -772,24 +1025,39 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
 
     wingDeploy = lerp(wingDeploy, isGliding ? 1 : 0, 1 - Math.exp(-10 * dt));
 
-    // Folded vs Deployed wings
-    const wingScaleX = lerp(0.18, 1.0, wingDeploy);
-    const wingScaleZ = lerp(0.28, 1.0, wingDeploy);
-    const wingFoldY = lerp(1.18, 0.0, wingDeploy);
-    const wingDihedral = lerp(-0.35, 0.08, wingDeploy);
+    // Folded vs Deployed wings + living flap/breathing animation
+    const nowSec = performance.now() * 0.001;
+    const flapFreq = jumpHeld ? 9.0 : boostHeld ? 6.5 : 3.8;
+    const flapAmp = isGliding ? (jumpHeld ? 0.18 : 0.07) : 0;
+    const flapOffset = Math.sin(nowSec * flapFreq) * flapAmp;
 
-    avatar.leftWing.pivot.scale.set(wingScaleX, 1, wingScaleZ);
-    avatar.rightWing.pivot.scale.set(wingScaleX, 1, wingScaleZ);
-    avatar.leftWing.pivot.rotation.set(0, wingFoldY, -wingDihedral);
-    avatar.rightWing.pivot.rotation.set(0, -wingFoldY, wingDihedral);
+    const wingScaleX = lerp(0.18, 1.05, wingDeploy);
+    const wingScaleZ = lerp(0.28, 1.05, wingDeploy);
+    const wingFoldY = lerp(1.18, boostHeld ? 0.16 : 0.0, wingDeploy);
+    const wingDihedral = lerp(-0.35, 0.1, wingDeploy) + flapOffset;
 
-    // Boost wingtip trails
-    const trailOpacity = isGliding ? boostAmount * 0.65 : 0;
-    avatar.leftWing.trailMat.opacity = trailOpacity;
-    avatar.rightWing.trailMat.opacity = trailOpacity;
-    const trailStretch = 0.8 + boostAmount * 0.8;
-    avatar.leftWing.trail.scale.set(1, trailStretch, 1);
-    avatar.rightWing.trail.scale.set(1, trailStretch, 1);
+    const lw = avatar.gliderState.leftWing;
+    const rw = avatar.gliderState.rightWing;
+    if (lw && rw) {
+      lw.pivot.scale.set(wingScaleX, 1, wingScaleZ);
+      rw.pivot.scale.set(wingScaleX, 1, wingScaleZ);
+      lw.pivot.rotation.set(0, wingFoldY, -wingDihedral);
+      rw.pivot.rotation.set(0, -wingFoldY, wingDihedral);
+
+      // Luminous wingtip trails (softly glowing in normal flight, bright flare on climb/boost)
+      const trailOpacity = isGliding ? clamp(0.28 + boostAmount * 0.55 + (jumpHeld ? 0.25 : 0), 0, 0.88) : 0;
+      lw.trailMat.opacity = trailOpacity;
+      rw.trailMat.opacity = trailOpacity;
+      const trailStretch = 0.75 + boostAmount * 0.95 + (jumpHeld ? 0.35 : 0);
+      lw.trail.scale.set(1, trailStretch, 1);
+      rw.trail.scale.set(1, trailStretch, 1);
+    }
+
+    if (avatar.gliderState.gemNodes?.length) {
+      for (const g of avatar.gliderState.gemNodes) {
+        g.rotation.y += dt * 2.4;
+      }
+    }
 
     // Body banking & pitch tilt
     const targetBank = isGliding ? -turnInput * 0.45 : -turnInput * 0.12;
@@ -896,6 +1164,18 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     }
   }
 
+  function setGliderSkin(skinId) {
+    const clean = String(skinId || 'sun_gold').trim().toLowerCase();
+    if (avatar.gliderState.skin !== clean) {
+      avatar.setGliderSkin(clean);
+    }
+    return avatar.gliderState.skin;
+  }
+
+  function getGliderSkin() {
+    return avatar.gliderState.skin;
+  }
+
   function dispose() {
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
@@ -926,6 +1206,8 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     toggleCameraMode,
     setCameraMode,
     setBodyVisible,
+    setGliderSkin,
+    getGliderSkin,
     focusOnPosition,
     setVirtualInput,
     getPosition: () => position.clone(),

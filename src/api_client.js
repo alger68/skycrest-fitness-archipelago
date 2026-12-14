@@ -101,6 +101,7 @@ function computeFeaturedPhoto(workouts) {
 export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_wings', 'sakura_aura', 'phoenix_wings', 'gift_sack', 'snowflake_aura', 'firework_cape'];
 export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane', 'sparkler_wand'];
 export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat', 'sunrise_crown'];
+export const AVATAR_GLIDER_SKINS = ['sun_gold', 'seraph_feather', 'phoenix_flame', 'celestial_star', 'cyber_mecha', 'sakura_butterfly'];
 export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas'];
 export const LUCKY_EXERCISES = ['伸展', '走路', '健走', '深蹲', '跑步', '游泳', '自行車', '有氧', '瑜珈', '重訓', '開合跳'];
 
@@ -198,13 +199,16 @@ export function sanitizeAvatarGear(gear, existing = null) {
   const backRaw = src.back !== undefined ? src.back : base.back;
   const handRaw = src.hand !== undefined ? src.hand : base.hand;
   const headRaw = src.head !== undefined ? src.head : base.head;
+  const gliderRaw = src.glider !== undefined ? src.glider : base.glider;
   const back = String(backRaw || '').trim().toLowerCase();
   const hand = String(handRaw || '').trim().toLowerCase();
   const head = String(headRaw || '').trim().toLowerCase();
+  const glider = String(gliderRaw || '').trim().toLowerCase();
   return {
     back: AVATAR_BACK_GEAR.includes(back) ? back : 'none',
     hand: AVATAR_HAND_GEAR.includes(hand) ? hand : 'none',
     head: AVATAR_HEAD_GEAR.includes(head) ? head : 'default',
+    glider: AVATAR_GLIDER_SKINS.includes(glider) ? glider : 'sun_gold',
   };
 }
 

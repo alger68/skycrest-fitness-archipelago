@@ -128,7 +128,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       assert.ok(AVATAR_HEAD_GEAR.includes(m.avatarGear.head));
       assert.ok(Array.isArray(m.unlockedLegendaryGear));
     }
-    assert.deepEqual(ming.avatarGear, { back: 'cyber_wings', hand: 'sun_blade', head: 'cyber_visor' });
+    assert.deepEqual(ming.avatarGear, { back: 'cyber_wings', hand: 'sun_blade', head: 'cyber_visor', glider: 'sun_gold' });
     assert.ok(body.unopenedBottleCount >= 1, 'DEMO01 should include >= 1 unopened starter bottle');
     assert.ok(body.todayHabits && typeof body.todayHabits.teamWaterTotal === 'number');
 
@@ -970,13 +970,14 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       back: 'angel_wings',
       hand: 'star_staff',
       head: 'gold_crown',
+      glider: 'sun_gold',
     });
 
-    // Partial update + invalid value sanitization
+    // Partial update + invalid value sanitization + glider skin switch
     const res2 = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}/members/${founderId}/style`, {
       method: 'POST',
       body: JSON.stringify({
-        avatarGear: { hand: 'sun_blade', head: 'not_a_real_hat' },
+        avatarGear: { hand: 'sun_blade', head: 'not_a_real_hat', glider: 'phoenix_flame' },
       }),
     });
     assert.equal(res2.status, 200);
@@ -984,6 +985,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       back: 'angel_wings',
       hand: 'sun_blade',
       head: 'default',
+      glider: 'phoenix_flame',
     });
 
     const getRes = await jsonRequest(ctx.baseUrl, `/api/rooms/${roomCode}`);
@@ -992,6 +994,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       back: 'angel_wings',
       hand: 'sun_blade',
       head: 'default',
+      glider: 'phoenix_flame',
     });
   });
 
@@ -1226,6 +1229,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       head: 'santa_hat',
       back: 'gift_sack',
       hand: 'candy_cane',
+      glider: 'sun_gold',
     });
 
     // Claim daily Christmas gift box
@@ -1288,6 +1292,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
       back: 'firework_cape',
       hand: 'sparkler_wand',
       head: 'sunrise_crown',
+      glider: 'sun_gold',
     });
 
     // Post first 2027 wish (+15 energy)
