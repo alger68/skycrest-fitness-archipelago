@@ -339,14 +339,46 @@ const virtualInput = { moveX: 0, moveY: 0, jump: false, boost: false, descend: f
 // Three.js Scene, Renderer, World, Player, Audio
 // ============================================================================
 const canvas = $('game-canvas');
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: true,
-  powerPreference: 'high-performance',
-});
+let webglUnavailable = false;
+
+function createSafeRenderer(targetCanvas) {
+  try {
+    return new THREE.WebGLRenderer({
+      canvas: targetCanvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+  } catch (e1) {
+    console.warn('[Skycrest] High-perf WebGL failed, retrying default WebGL:', e1);
+  }
+  try {
+    return new THREE.WebGLRenderer({
+      canvas: targetCanvas,
+      antialias: false,
+      powerPreference: 'default',
+      failIfMajorPerformanceCaveat: false,
+    });
+  } catch (e2) {
+    console.warn('[Skycrest] WebGL unavailable, running in 2D UI fallback mode:', e2);
+    webglUnavailable = true;
+    return {
+      isFallback: true,
+      domElement: targetCanvas,
+      shadowMap: { enabled: false, type: THREE.PCFSoftShadowMap, needsUpdate: false },
+      toneMapping: THREE.ACESFilmicToneMapping,
+      toneMappingExposure: 1.08,
+      outputColorSpace: THREE.SRGBColorSpace,
+      setPixelRatio() {},
+      setSize() {},
+      render() {},
+    };
+  }
+}
+
+const renderer = createSafeRenderer(canvas);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !webglUnavailable;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
@@ -6896,6 +6928,12 @@ if (typeof document !== 'undefined') {
       fetchRoomState(false);
     }
   });
+}
+
+if (webglUnavailable) {
+  setTimeout(() => {
+    showToast('⚠️ 瀏覽器 3D 畫面暫時無法啟動（建議重開 Chrome 更新即可恢復 3D），目前仍可正常登入、打卡與聊天！', 'warn');
+  }, 600);
 }
 
 requestAnimationFrame(animate);
