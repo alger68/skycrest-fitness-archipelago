@@ -331,6 +331,7 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
   const keys = new Set();
   let prevSpaceHeld = false;
   let prevVirtualJump = false;
+  let pendingJumpPress = false;
   const virtualInput = {
     moveX: 0,
     moveY: 0,
@@ -408,6 +409,9 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
       virtualInput.moveY = clamp(input.moveY, -1, 1);
     }
     if (typeof input.jump === 'boolean') {
+      if (input.jump && !virtualInput.jump) {
+        pendingJumpPress = true;
+      }
       virtualInput.jump = input.jump;
     }
     if (typeof input.boost === 'boolean') {
@@ -424,6 +428,7 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
 
     if (e.code === 'Space') {
       e.preventDefault();
+      if (!e.repeat) pendingJumpPress = true;
     }
 
     if (handleCameraHotkey && e.code === 'KeyC' && !e.repeat) {
@@ -602,7 +607,8 @@ export function createPlayerController(scene, camera, domElement, options = {}) 
     prevVirtualJump = vJumpHeld;
 
     const jumpHeld = spaceHeld || vJumpHeld;
-    const jumpJustPressed = spaceJustPressed || vJumpJustPressed;
+    const jumpJustPressed = spaceJustPressed || vJumpJustPressed || pendingJumpPress;
+    pendingJumpPress = false;
     const boostHeld = keys.has('ShiftLeft') || keys.has('ShiftRight') || virtualInput.boost;
     const descendHeld = keys.has('KeyE') || keys.has('ControlLeft') || virtualInput.descend;
 

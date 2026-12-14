@@ -40,11 +40,11 @@ import {
   reassignWorkout,
   loginMember,
   resetMemberPin,
-} from './api_client.js';
-import { SKY_PRESETS, createWorld } from './world.js';
-import { createPlayerController } from './player.js';
-import { createAudioManager } from './audio.js';
-import { startCameraCounter } from './fitness_cam.js';
+} from './api_client.js?v=20261215';
+import { SKY_PRESETS, createWorld } from './world.js?v=20261215';
+import { createPlayerController } from './player.js?v=20261215';
+import { createAudioManager } from './audio.js?v=20261215';
+import { startCameraCounter } from './fitness_cam.js?v=20261215';
 
 if (typeof window !== 'undefined') {
   window.__SKYCREST_BOOTED__ = true;
