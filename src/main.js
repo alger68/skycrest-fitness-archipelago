@@ -579,32 +579,56 @@ function updateGatePinHint() {
     : `🆕「${m.name}」尚未設定密碼：本次輸入的 4 位數字將成為你的專屬密碼（之後只有你能登入！）`;
 }
 
+function showGateError(msg) {
+  const el = $('gate-error-msg');
+  if (!el) return;
+  if (!msg) {
+    el.textContent = '';
+    el.classList.add('hidden');
+  } else {
+    el.textContent = `⚠️ ${msg}`;
+    el.classList.remove('hidden');
+  }
+}
+
+let lastGateMembersSig = '';
+
 function openIdentityGate(room) {
   const ov = $('identity-gate-overlay');
   if (!ov || !room) return;
-  closeSheets(true);
+  const alreadyOpen = !ov.classList.contains('hidden');
+  if (!alreadyOpen) {
+    closeSheets(true);
+    showGateError('');
+  }
   if ($('gate-room-title')) {
     $('gate-room-title').textContent = `歡迎上島「${room.name || room.code}」！`;
   }
   const sel = $('gate-member-select');
-  if (sel) {
+  const members = room.members || [];
+  const membersSig = members.map((m) => `${m.id}:${m.name}:${m.hasPin ? 1 : 0}:${m.isAdmin ? 1 : 0}`).join('|');
+  if (sel && (!alreadyOpen || (membersSig !== lastGateMembersSig && document.activeElement !== sel))) {
     const prevVal = sel.value;
-    sel.innerHTML = (room.members || [])
+    sel.innerHTML = members
       .map(
         (m) =>
           `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}${m.isAdmin ? ' 👑' : ''}${m.hasPin ? ' 🔒' : '（未設密碼）'}</option>`
       )
       .join('');
-    if (prevVal && (room.members || []).some((m) => m.id === prevVal)) {
+    if (prevVal && members.some((m) => m.id === prevVal)) {
       sel.value = prevVal;
     }
+    lastGateMembersSig = membersSig;
   }
-  if ($('gate-pin-input')) $('gate-pin-input').value = '';
+  if (!alreadyOpen) {
+    if ($('gate-pin-input')) $('gate-pin-input').value = '';
+    ov.classList.remove('hidden');
+  }
   updateGatePinHint();
-  ov.classList.remove('hidden');
 }
 
 function closeIdentityGate() {
+  showGateError('');
   $('identity-gate-overlay')?.classList.add('hidden');
 }
 
@@ -6714,21 +6738,44 @@ $('btn-admin-reset-pin')?.addEventListener('click', async () => {
     showToast(`重設密碼失敗：${err.message}`, 'warn');
   }
 });
-$('gate-member-select')?.addEventListener('change', updateGatePinHint);
+$('gate-member-select')?.addEventListener('change', () => {
+  showGateError('');
+  updateGatePinHint();
+  $('gate-pin-input')?.focus();
+});
+$('gate-pin-input')?.addEventListener('input', () => showGateError(''));
 $('gate-pin-input')?.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
     $('btn-gate-login')?.click();
   }
 });
+$('gate-new-pin')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    $('btn-gate-register')?.click();
+  }
+});
 $('btn-gate-login')?.addEventListener('click', async () => {
+  const btn = $('btn-gate-login');
   const memberId = $('gate-member-select')?.value;
   const pin = ($('gate-pin-input')?.value || '').trim();
   const remember = $('gate-remember-me') ? $('gate-remember-me').checked : true;
-  if (!memberId) return;
-  if (!/^\d{4}$/.test(pin)) {
-    showToast('請輸入 4 位數字密碼（例如 1234）', 'warn');
+  if (!memberId) {
+    showGateError('請先選擇你的名字');
     return;
+  }
+  if (!/^\d{4}$/.test(pin)) {
+    const msg = '請輸入剛好 4 位數字密碼（例如 1234）';
+    showGateError(msg);
+    showToast(msg, 'warn');
+    $('gate-pin-input')?.focus();
+    return;
+  }
+  showGateError('');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ 登入驗證中...';
   }
   try {
     const res = await loginMember(state.roomCode, memberId, pin);
@@ -6745,20 +6792,41 @@ $('btn-gate-login')?.addEventListener('click', async () => {
       'success'
     );
   } catch (err) {
-    showToast(err.message || '密碼錯誤，請再試一次', 'warn');
+    const msg = err.message || '密碼錯誤，請再試一次';
+    showGateError(msg);
+    showToast(msg, 'warn');
+    $('gate-pin-input')?.focus();
+    $('gate-pin-input')?.select?.();
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '✅ 登入進入房間';
+    }
   }
 });
 $('btn-gate-register')?.addEventListener('click', async () => {
+  const btn = $('btn-gate-register');
   const memberName = ($('gate-new-name')?.value || '').trim();
   const pin = ($('gate-new-pin')?.value || '').trim();
   const remember = $('gate-remember-me') ? $('gate-remember-me').checked : true;
   if (!memberName) {
-    showToast('請輸入你的暱稱', 'warn');
+    const msg = '請先輸入你的暱稱';
+    showGateError(msg);
+    showToast(msg, 'warn');
+    $('gate-new-name')?.focus();
     return;
   }
   if (!/^\d{4}$/.test(pin)) {
-    showToast('請設定 4 位數字專屬密碼（例如 1234）', 'warn');
+    const msg = '請設定 4 位數字專屬密碼（例如 1234）';
+    showGateError(msg);
+    showToast(msg, 'warn');
+    $('gate-new-pin')?.focus();
     return;
+  }
+  showGateError('');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ 建立帳號中...';
   }
   try {
     const res = await joinRoom(state.roomCode, { memberName, pin });
@@ -6770,7 +6838,14 @@ $('btn-gate-register')?.addEventListener('click', async () => {
     audio.playCrystal();
     showToast(`🎉 歡迎新夥伴「${memberName}」上島！已記住帳號，下次自動登入！`, 'success');
   } catch (err) {
-    showToast(`建立帳號失敗：${err.message}`, 'warn');
+    const msg = `建立帳號失敗：${err.message}`;
+    showGateError(msg);
+    showToast(msg, 'warn');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🚀 建立新帳號並上島';
+    }
   }
 });
 $('btn-admin-force-logout')?.addEventListener('click', async () => {

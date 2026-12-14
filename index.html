@@ -1069,8 +1069,9 @@
       </div>
       <div class="field">
         <label for="gate-pin-input">4 位數字專屬密碼</label>
-        <input id="gate-pin-input" class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="請輸入 4 位數字（例如 1234）" />
+        <input id="gate-pin-input" class="input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" placeholder="請輸入 4 位數字（例如 1234）" />
       </div>
+      <div id="gate-error-msg" class="hidden" style="font-size:12px;color:#fecaca;background:rgba(239,68,68,0.2);border:1px solid rgba(248,113,113,0.45);border-radius:10px;padding:7px 10px;line-height:1.4;"></div>
       <label class="gate-remember-row" style="display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;cursor:pointer;user-select:none;">
         <input id="gate-remember-me" type="checkbox" checked style="width:16px;height:16px;accent-color:#38bdf8;cursor:pointer;" />
         <span>記住我的帳號（下次打開自動登入，免重複輸入）</span>
