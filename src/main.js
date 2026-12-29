@@ -1042,13 +1042,21 @@ function renderTopHud() {
 }
 
 function formatHolidayCountdownShort(adv) {
-  if (!adv) return '🎄 聖誕驚喜季';
+  if (!adv) return '🎆 2027 跨年慶典';
+  if (adv.phase === 'newyear') {
+    const md = String(adv.todayKey || '').slice(5);
+    if (md === '12-29') return '🎆 2027 跨年倒數 2 天';
+    if (md === '12-30') return '🎆 2027 跨年倒數 1 天';
+    if (md === '12-31') return '🎆 2027 跨年夜煙火大典';
+    if (md === '01-01') return '🌅 2027 元旦快樂！新年第一動';
+    return '🎆 2027 跨年元旦慶典';
+  }
   const d = Number(adv.daysUntilChristmas);
   if (d > 1) return `⏳ 距聖誕還有 ${d} 天`;
   if (d === 1) return '🌟 明天就是聖誕節！平安夜';
   if (d === 0) return '🎅 今天是聖誕節！領超級大禮包';
   if (d >= -3) return `🎉 聖誕後第 ${Math.abs(d)} 天慶典`;
-  return '🎄 聖誕驚喜季';
+  return '🎆 2027 跨年慶典';
 }
 
 function renderHolidayBanner(room) {
@@ -1057,12 +1065,23 @@ function renderHolidayBanner(room) {
   const me = getActiveMember();
   const isXmas = room.islandTheme === 'christmas';
   const adv = room.holidayAdvent || {};
+  const isNewYear = adv.phase === 'newyear';
   const habits = room.todayHabits || {};
   const myHolidayGift = Boolean(
     me && (habits.holidayGiftByMember?.[me.id] || (adv.claimedByMember?.[me.id] || []).includes(adv.todayKey))
   );
-  const todayGift = adv.todayGift || { icon: '🎁', title: '今日聖誕驚喜', energy: 15 };
+  const todayGift = adv.todayGift || { icon: '🎆', title: '今日跨年驚喜', energy: 40 };
   const cdText = formatHolidayCountdownShort(adv);
+
+  if (isNewYear) {
+    if (!myHolidayGift) {
+      xmasBannerText.textContent = `${cdText} · 點此拆「${todayGift.icon} ${todayGift.title}」(+${todayGift.energy}) ＆寫 2027 許願牆`;
+    } else {
+      const myDays = me ? (adv.claimedByMember?.[me.id] || []).length : 0;
+      xmasBannerText.textContent = `${cdText} · 今日已拆「${todayGift.icon}」· 累積 ${myDays} 天（點此放煙火＆許願）`;
+    }
+    return;
+  }
 
   if (!isXmas) {
     xmasBannerText.textContent = `${cdText} · 點擊開啟飄雪與「${todayGift.icon} ${todayGift.title}」`;
