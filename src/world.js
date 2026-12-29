@@ -11,7 +11,7 @@ import {
 } from './terrain_math.js';
 
 export const SKY_PRESETS = ['daylight', 'sunset', 'starlight'];
-export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas'];
+export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas', 'newyear'];
 
 const THEME_CONFIGS = {
   emerald: {
@@ -72,6 +72,18 @@ const THEME_CONFIGS = {
     oceanDeep: 0x0f2557,
     motesA: 0xfde047,
     motesB: 0xfca5a5,
+  },
+  newyear: {
+    terrain: [0x1e1b4b, 0x7c2d12, 0xfde68a, 0x312e81, 0x4338ca, 0x6d28d9, 0xc2410c, 0xfef08a],
+    skyIslandDeck: 0xfbbf24,
+    skyIslandEmissive: 0x78350f,
+    pineFoliage: 0xb91c1c,
+    treeCanopy: [0xdc2626, 0xf59e0b, 0xfef08a],
+    treeEmissive: [0x7f1d1d, 0x92400e, 0xd97706],
+    oceanShallow: 0xf59e0b,
+    oceanDeep: 0x1e1b4b,
+    motesA: 0xfde047,
+    motesB: 0xfb7185,
   },
 };
 
@@ -4869,6 +4881,72 @@ export function createWorld(scene) {
   const snowPoints = new THREE.Points(snowGeo, snowMatPoints);
   christmasDecorGroup.add(snowPoints);
 
+  // --- 2027 New Year Celebration 3D Decor (Floating Sky Lanterns + Golden Crown Rings + Auto Fireworks) ---
+  const newYearDecorGroup = new THREE.Group();
+  newYearDecorGroup.name = 'NewYear2027Decor';
+  newYearDecorGroup.visible = false;
+  root.add(newYearDecorGroup);
+
+  const nyLanterns = [];
+  const nyLanternGeo = new THREE.CylinderGeometry(0.42, 0.28, 0.72, 8);
+  const nyLanternGlowGeo = new THREE.SphereGeometry(0.2, 8, 6);
+  const nyLanternColors = [0xfef08a, 0xfb923c, 0xf43f5e, 0xfbbf24];
+  for (let i = 0; i < 26; i += 1) {
+    const lGroup = new THREE.Group();
+    const cHex = nyLanternColors[i % nyLanternColors.length];
+    const lMat = new THREE.MeshStandardMaterial({
+      color: cHex,
+      emissive: cHex,
+      emissiveIntensity: 0.75,
+      roughness: 0.3,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const body = new THREE.Mesh(nyLanternGeo, lMat);
+    lGroup.add(body);
+    const flame = new THREE.Mesh(
+      nyLanternGlowGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    flame.position.y = -0.22;
+    lGroup.add(flame);
+
+    const ang = (i / 26) * Math.PI * 2 + (i % 3) * 0.25;
+    const rad = 12 + (i % 5) * 9.5;
+    const startY = 8 + (i * 2.3) % 44;
+    lGroup.position.set(Math.cos(ang) * rad, startY, Math.sin(ang) * rad);
+    newYearDecorGroup.add(lGroup);
+    nyLanterns.push({
+      group: lGroup,
+      baseX: Math.cos(ang) * rad,
+      baseZ: Math.sin(ang) * rad,
+      speed: 1.15 + (i % 4) * 0.35,
+      phase: i * 0.7,
+    });
+  }
+
+  // Golden 2027 Celebration Halo Rings above Giant Ancient Tree
+  const nyHaloGroup = new THREE.Group();
+  nyHaloGroup.position.set(0, getTerrainHeight(0, 0) + 18.8, 0);
+  const nyRingMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.9,
+    roughness: 0.2,
+    metalness: 0.65,
+  });
+  const nyRingA = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.14, 10, 32), nyRingMat);
+  nyRingA.rotation.x = Math.PI / 2;
+  nyHaloGroup.add(nyRingA);
+  const nyRingB = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.1, 10, 28), nyRingMat);
+  nyRingB.rotation.x = Math.PI / 2.6;
+  nyHaloGroup.add(nyRingB);
+  const nyStarCore = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), nyRingMat);
+  nyHaloGroup.add(nyStarCore);
+  newYearDecorGroup.add(nyHaloGroup);
+
+  let nyFireworkCooldown = 2.0;
+
   let featuredPhotoKey = '';
 
   function syncFeaturedBillboard(featured) {
@@ -5243,8 +5321,9 @@ export function createWorld(scene) {
     }
     mAttr.needsUpdate = true;
 
-    // 6. Toggle Christmas Holiday 3D decorations & snowfall
+    // 6. Toggle Holiday 3D decorations (Christmas snow/sleigh vs 2027 New Year lanterns/fireworks)
     christmasDecorGroup.visible = validTheme === 'christmas';
+    newYearDecorGroup.visible = validTheme === 'newyear';
 
     return activeIslandTheme;
   }
@@ -5692,6 +5771,31 @@ export function createWorld(scene) {
         sPos.setXYZ(i, sxPos, syPos, szPos);
       }
       sPos.needsUpdate = true;
+    }
+
+    // 5a-3c. Animate 2027 New Year Celebration Scene (Sky Lanterns, Golden Halo, Periodic Fireworks)
+    if (newYearDecorGroup.visible) {
+      nyRingA.rotation.z += safeDt * 0.45;
+      nyRingB.rotation.y -= safeDt * 0.65;
+      nyStarCore.rotation.y += safeDt * 1.4;
+      nyStarCore.scale.setScalar(0.92 + Math.sin(t * 3.0) * 0.14);
+      for (let i = 0; i < nyLanterns.length; i += 1) {
+        const lan = nyLanterns[i];
+        lan.group.position.y += lan.speed * safeDt;
+        lan.group.position.x = lan.baseX + Math.sin(t * 0.7 + lan.phase) * 1.4;
+        lan.group.position.z = lan.baseZ + Math.cos(t * 0.6 + lan.phase) * 1.4;
+        lan.group.rotation.y += safeDt * 0.4;
+        if (lan.group.position.y > 58) {
+          lan.group.position.y = 6 + Math.random() * 4;
+        }
+      }
+      if (!ecoMode) {
+        nyFireworkCooldown -= safeDt;
+        if (nyFireworkCooldown <= 0) {
+          nyFireworkCooldown = 4.6;
+          triggerFireworks(2);
+        }
+      }
     }
 
     // 5a-4. Miracle Weather: Shooting Stars (starlight preset or boss defeated)

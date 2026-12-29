@@ -168,7 +168,7 @@ export const AVATAR_BACK_GEAR = ['none', 'angel_wings', 'royal_cape', 'cyber_win
 export const AVATAR_HAND_GEAR = ['none', 'star_staff', 'sun_blade', 'gold_dumbbells', 'lantern', 'golden_drumstick', 'candy_cane', 'sparkler_wand'];
 export const AVATAR_HEAD_GEAR = ['default', 'gold_crown', 'star_halo', 'flower_wreath', 'cyber_visor', 'star_tiara', 'santa_hat', 'sunrise_crown'];
 export const AVATAR_GLIDER_SKINS = ['sun_gold', 'seraph_feather', 'phoenix_flame', 'celestial_star', 'cyber_mecha', 'sakura_butterfly'];
-export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas'];
+export const ISLAND_THEMES = ['emerald', 'sakura', 'glacier', 'oasis', 'christmas', 'newyear'];
 
 export const LEGENDARY_GEAR_RULES = {
   phoenix_wings: {

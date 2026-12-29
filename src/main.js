@@ -40,11 +40,11 @@ import {
   reassignWorkout,
   loginMember,
   resetMemberPin,
-} from './api_client.js?v=20261215c';
-import { SKY_PRESETS, createWorld } from './world.js?v=20261215c';
-import { createPlayerController } from './player.js?v=20261215c';
-import { createAudioManager } from './audio.js?v=20261215c';
-import { startCameraCounter } from './fitness_cam.js?v=20261215c';
+} from './api_client.js?v=20261229b';
+import { SKY_PRESETS, createWorld } from './world.js?v=20261229b';
+import { createPlayerController } from './player.js?v=20261229b';
+import { createAudioManager } from './audio.js?v=20261229b';
+import { startCameraCounter } from './fitness_cam.js?v=20261229b';
 
 if (typeof window !== 'undefined') {
   window.__SKYCREST_BOOTED__ = true;
@@ -185,6 +185,7 @@ function getStyleMeta(styleId) {
 }
 
 const ISLAND_THEME_LIST = [
+  { id: 'newyear', icon: '🎆', label: '2027 跨年煙火', sub: '滿天煙火・祈福天燈・金紅慶典' },
   { id: 'emerald', icon: '🏝️', label: '翡翠群島', sub: '青翠草地・碧藍海' },
   { id: 'sakura', icon: '🌸', label: '櫻花溫泉鄉', sub: '粉紅花海・落櫻紛飛' },
   { id: 'glacier', icon: '❄️', label: '極光雪境', sub: '銀白冰原・雪花飄落' },
@@ -4879,6 +4880,21 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 
+async function handleEnableNewYearMode() {
+  try {
+    world.setIslandTheme?.('newyear');
+    applySkyPreset('starlight', true);
+    audio.setBgmMood('starlight');
+    audio.playCrystal();
+    const res = await updateIslandTheme(state.roomCode, 'newyear', state.activeMemberId || '');
+    applyRoomData(res);
+    world.triggerFireworks?.(4);
+    showToast('🎆 已切換成「2027 跨年煙火主題」！祈福天燈、金色光環與慶祝煙火已全面啟動！', 'success');
+  } catch (err) {
+    showToast(`切換跨年主題失敗：${err.message}`, 'warn');
+  }
+}
+
 async function handleEnableChristmasMode() {
   try {
     world.setIslandTheme?.('christmas');
@@ -4940,6 +4956,16 @@ function bindEvents() {
   });
   $('btn-quests-hud')?.addEventListener('click', () => openSheet('quests'));
   $('btn-holiday-banner')?.addEventListener('click', () => {
+    const isNewYearPhase = state.room?.holidayAdvent?.phase === 'newyear';
+    if (isNewYearPhase) {
+      if (state.room?.islandTheme !== 'newyear') {
+        handleEnableNewYearMode();
+      } else {
+        state.bossTab = 'quests';
+        openSheet('boss');
+      }
+      return;
+    }
     if (state.room?.islandTheme !== 'christmas') {
       handleEnableChristmasMode();
     } else {

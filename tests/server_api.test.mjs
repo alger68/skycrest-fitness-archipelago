@@ -109,7 +109,7 @@ test('Skycrest REST API end-to-end room lifecycle', async (t) => {
     assert.ok(ming.badges.some((b) => b.id === 'mvp'), 'DEMO01 top damage dealer 阿明 should have mvp badge');
 
     // v10 + v16: Island theme default on DEMO01 (incl. christmas)
-    assert.deepEqual(ISLAND_THEMES, ['emerald', 'sakura', 'glacier', 'oasis', 'christmas']);
+    assert.deepEqual(ISLAND_THEMES, ['emerald', 'sakura', 'glacier', 'oasis', 'christmas', 'newyear']);
     assert.equal(body.islandTheme, 'emerald', 'DEMO01 should default islandTheme to emerald');
 
     // v11: Daily Quests & Guardian Spirit Pet on DEMO01
